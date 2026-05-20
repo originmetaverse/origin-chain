@@ -39,7 +39,8 @@
 pub use origin_chain_types::{
     AccountId, AssetAttestation, AssetHash, AssetQualityTier, BridgeDestination, ChainBridge,
     ChainError, FeeCalculator, ForeignTxId, GovernanceProposal, HardwareTier, Ogc, OgcLedger,
-    OperationKind, ProposalId, ProvenanceLedger, Signature, Vote, VoteStance,
+    OperationKind, OriginFees, OriginProvenance, OriginValidatorEconomy, ProposalId,
+    ProvenanceLedger, Signature, SlashReason, Vote, VoteStance,
 };
 
 /// Canonical runtime configuration. Substrate `Config` traits implement when
