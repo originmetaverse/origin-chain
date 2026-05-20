@@ -1,0 +1,13 @@
+[package]
+name = "origin-chain-bridges"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Cross-chain bridges export-first: Polkadot Agile Coretime + Ethereum L2 + KILT per CHN-5. STUB v0.0.1 — implementation lands Phase 7 of Charon roadmap."
+
+[dependencies]
+origin-chain-types.workspace = true

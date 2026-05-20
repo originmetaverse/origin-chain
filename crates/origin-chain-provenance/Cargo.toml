@@ -1,0 +1,15 @@
+[package]
+name = "origin-chain-provenance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Asset attestation ledger: BLAKE3 + Ed25519 + Merkle anchoring per CHN-7. STUB v0.0.1 — implementation lands Phase 2 of Charon roadmap."
+
+[dependencies]
+origin-chain-types.workspace = true
+blake3.workspace = true
+ed25519-dalek.workspace = true
