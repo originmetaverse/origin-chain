@@ -7,6 +7,8 @@ members = [
     "crates/origin-chain-provenance",
     "crates/origin-chain-bridges",
     "crates/origin-chain-governance",
+    "crates/origin-chain-runtime",
+    "crates/origin-chain-node",
 ]
 
 [workspace.package]
@@ -42,6 +44,8 @@ origin-coin-tokenomics = { path = "crates/origin-coin-tokenomics", version = "0.
 origin-chain-provenance = { path = "crates/origin-chain-provenance", version = "0.0.1" }
 origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1" }
 origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1" }
+origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1" }
+origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 
 [profile.release]
 lto = "thin"

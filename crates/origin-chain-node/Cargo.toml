@@ -1,0 +1,18 @@
+[package]
+name = "origin-chain-node"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Origin Chain node binary: validator (Aura+GRANDPA PoA), block production + finality + RPC. SCAFFOLD v0.0.2 — full implementation lands Phase 1.6 of Charon roadmap."
+
+[[bin]]
+name = "origin-chain-node"
+path = "src/main.rs"
+
+[dependencies]
+origin-chain-runtime.workspace = true
+log.workspace = true

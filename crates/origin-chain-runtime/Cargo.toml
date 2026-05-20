@@ -1,0 +1,29 @@
+[package]
+name = "origin-chain-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Origin Chain Substrate runtime composition: FRAME pallets + consensus + tokenomics + provenance integration. SCAFFOLD v0.0.2 — Substrate deps land Phase 1.2 (pallet_aura + pallet_grandpa)."
+
+[dependencies]
+origin-chain-types.workspace = true
+origin-chain-consensus.workspace = true
+origin-coin-tokenomics.workspace = true
+origin-chain-provenance.workspace = true
+origin-chain-governance.workspace = true
+log.workspace = true
+
+# Substrate deps land Phase 1.2:
+# sp-runtime = { version = "...", default-features = false }
+# frame-system = { version = "...", default-features = false }
+# frame-support = { version = "...", default-features = false }
+# pallet-aura = { version = "...", default-features = false }
+# pallet-grandpa = { version = "...", default-features = false }
+# pallet-balances = { version = "...", default-features = false }
+# pallet-session = { version = "...", default-features = false }
+# pallet-identity = { version = "...", default-features = false }
+# pallet-contracts = { version = "...", default-features = false }  # ink!

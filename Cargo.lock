@@ -213,12 +213,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "origin-chain-node"
+version = "0.0.1"
+dependencies = [
+ "log",
+ "origin-chain-runtime",
+]
+
+[[package]]
 name = "origin-chain-provenance"
 version = "0.0.1"
 dependencies = [
  "blake3",
  "ed25519-dalek",
  "origin-chain-types",
+]
+
+[[package]]
+name = "origin-chain-runtime"
+version = "0.0.1"
+dependencies = [
+ "log",
+ "origin-chain-consensus",
+ "origin-chain-governance",
+ "origin-chain-provenance",
+ "origin-chain-types",
+ "origin-coin-tokenomics",
 ]
 
 [[package]]

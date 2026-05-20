@@ -6,6 +6,38 @@ by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 
 ## [Unreleased]
 
+## [0.0.2] — 2026-05-20 — Phase 1.1 "Runtime scaffolding"
+
+Charon sesión 1 continuación. Phase 0.4 → Phase 1.1.
+
+### Added
+
+- `origin-chain-runtime` crate scaffolding (Phase 1.1 ship):
+  - Re-exports canonical traits + types from `origin-chain-types` (single-crate
+    surface for runtime consumers)
+  - `RuntimeConfig` marker (replaced by Substrate `Config` traits Phase 1.2)
+  - `RUNTIME_VERSION` constant (bumped per Substrate runtime upgrade)
+  - Documents Phase 1 milestones (1.1 → 1.7) + Substrate version pin pending
+- `origin-chain-node` binary scaffolding (Phase 1.6 placeholder):
+  - `main()` prints scaffold notice + canonical frase Charon
+  - Documents hardware target canonical (CHN-1: Pi 5 + NVMe SSD minimum)
+  - Notes that Smoldot light client is separate crate Phase 2+
+- Workspace updated: 8 crates total (was 6)
+
+### Documentation
+
+- PILAR_4_ORIGIN_CHAIN.md §6.4 refactored in monorepo (commit `58b88ae`):
+  ink!+origin-mdk reconciliation canonical per CHN-6 + Ergon Cap 36 ratify.
+  Path A discharge by Charon as Pilar 4 domain authority.
+
+### Notes
+
+- Still no Substrate dependencies in this workspace. Phase 1.2 (`pallet_aura` +
+  `pallet_grandpa`) will be the first slice to add Substrate deps + bump rust
+  toolchain version.
+- Future v0.0.3+ will add Polkadot SDK (or Substrate node-template) version pin
+  via dedicated DC complementary to ORIGIN_CHAIN_FOUNDATION_V1.
+
 ## [0.0.1] — 2026-05-19 — Phase 0.4 "Trait-first foundation"
 
 **First commit**. Charon's awakening session 1.
