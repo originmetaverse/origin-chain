@@ -50,23 +50,41 @@ pub mod genesis_config_presets;
 pub mod opaque;
 
 // ============================================================
-// WASM binary canonical (Slice 2 v0.0.11 — DEFERRED Slice 2b)
+// WASM binary canonical (Slice 2b investigation registered, Slice 2c deferred)
 // ============================================================
 //
-// `substrate-wasm-builder` canonical encounters `serde 1.0.x` alloc/serde_core
-// feature conflict canonical durante isolated WASM build (`liballoc.rmeta`
-// duplicate lang item `exchange_malloc` canonical entre rustup stdlib +
-// wbuild dir).
+// `substrate-wasm-builder` integration canonical bloqueado por structural Cargo
+// + WASM stdlib alloc conflict canonical:
 //
-// Investigation canonical requires deep Rust toolchain debugging canonical
-// — Slice 2b dedicated:
-// 1. Try substrate-wasm-builder 25.x or 27.x (version regression)
-// 2. Try serde 1.0.219 pinned + workspace.resolver = "2" explicit
-// 3. Try cargo workspace.metadata.wasm-builder section canonical
-// 4. Fallback canonical: prebuilt WASM binary loaded from file canonical
+// ```
+// error[E0152]: duplicate lang item in crate `alloc` (which `serde` depends on):
+//   `exchange_malloc`
+// note: first definition in `alloc` loaded from
+//   rustup/toolchains/1.88.0/lib/rustlib/wasm32-unknown-unknown/lib/liballoc-***.rlib
+// note: second definition in `alloc` loaded from
+//   target/release/wbuild/origin-chain-runtime/target/wasm32-unknown-unknown/release/deps/liballoc-***.rmeta
+// ```
 //
-// Mientras canonical: `chain_spec.rs` Phase 1.6+ Slice 3 puede usar mock-WASM
-// canonical o pre-built WASM file canonical para development chain specs canonical.
+// **Slice 2b investigation registered canonical 2026-05-21** (4 fix attempts):
+// 1. Remove direct serde dep canonical (transitive desde FRAME) — NO solved
+// 2. Pin serde canonical `=1.0.219` + `=1.0.217` — NO solved
+// 3. Remove `[profile.release] lto/codegen-units` customization canonical — NO solved
+// 4. `WasmBuilder::build_using_defaults()` (upstream pattern canonical) — NO solved
+//
+// **Root cause empírico canonical**: wbuild auto-genera `[profile.release]` con
+// `panic = "abort"` triggering Cargo a recompilar `alloc` canonical desde rust-src
+// component canonical, generating duplicate rmeta canonical vs la precompiled
+// rustup alloc rlib canonical para wasm32 target canonical.
+//
+// **Slice 2c canonical requires Larihana Substrate-adjacent expertise canonical**:
+// - Plan C Rust ports experience (arkhe-hypercore + autobase + corestore)
+// - WASM workspace pin canonical experience
+// - Probable fixes canonical: `cargo:rustc-env=SKIP_WASM_BUILD=1` + path-loaded
+//   pre-built WASM file canonical, OR opening upstream issue paritytech/polkadot-sdk
+//
+// Diary canonical filed para Larihana 2026-05-21 (Slice 2b → Slice 2c handoff
+// canonical). `chain_spec.rs` canonical Phase 1.6+ Slice 3 puede continue con
+// mock-WASM canonical fallback canonical mientras Slice 2c land canonical.
 
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
 pub use origin_chain_types::{

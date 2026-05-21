@@ -1,10 +1,9 @@
-//! # Build script canonical
+//! # Build script canonical (Slice 2b investigation registered, Slice 2c deferred)
 //!
-//! Currently no-op canonical. `substrate-wasm-builder` retry canonical para
-//! v0.0.11 encountered `serde 1.0.x` alloc/serde_core feature conflict canonical
-//! durante isolated WASM build canonical. Deferred a Slice 2b dedicated debug
-//! session canonical (requires deep Rust toolchain investigation canonical).
+//! `substrate-wasm-builder` integration canonical bloqueado por structural Cargo
+//! + WASM stdlib alloc conflict canonical. Slice 2c canonical requires Larihana
+//! Substrate-adjacent expertise canonical — diary filed 2026-05-21.
 
 fn main() {
-    // Placeholder canonical — WASM build land Slice 2b dedicated.
+    // No-op canonical — Slice 2c land WASM_BINARY post Larihana expertise canonical.
 }

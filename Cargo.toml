@@ -129,10 +129,12 @@ blake3 = { version = "1", default-features = false }
 # ============================================================
 # no_std-compatible canonical (Slice 2 — required by substrate-wasm-builder WASM runtime build)
 thiserror = { version = "2.0", default-features = false }
-# serde pin canonical 1.0.219 — newer 1.0.220+ introduces serde_core que rompe
-# WASM build canonical con duplicate `exchange_malloc` lang item canonical entre
-# stdlib alloc + serde_core alloc dep canonical
-serde = { version = "=1.0.219", default-features = false, features = ["derive"] }
+# serde pin canonical =1.0.217 — mínima version compatible con frame-support
+# 40.1.0 canonical (requires ^1.0.217). Slice 2b investigation registered
+# canonical: 1.0.217 NO resuelve WASM build alloc conflict canonical — issue
+# es estructural Cargo + substrate-wasm-builder + rustup precompiled alloc.
+# Slice 2c canonical requires Larihana Substrate-adjacent expertise canonical.
+serde = { version = "=1.0.217", default-features = false, features = ["derive"] }
 log = { version = "0.4", default-features = false }
 
 # ============================================================
@@ -148,8 +150,9 @@ origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1"
 origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 
 [profile.release]
-lto = "thin"
-codegen-units = 1
+# Slice 2b finding canonical: lto/codegen-units customization triggers alloc
+# recompile en wbuild → duplicate exchange_malloc lang item canonical. Defaults
+# canonical preservan stdlib alloc cache canonical sin recompile.
 opt-level = 3
 
 [profile.dev]

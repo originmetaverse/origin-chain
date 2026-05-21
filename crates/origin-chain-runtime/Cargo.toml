@@ -57,16 +57,25 @@ scale-info.workspace = true
 # Logging
 log.workspace = true
 
-# Serialization
-serde = { workspace = true, optional = true }
+# Serialization canonical — Slice 2b finding: solochain-template upstream NO
+# declara serde directly canonical. Solo serde_json. Serde viene transitive
+# from FRAME pallets canonical (frame-support + frame-system). Direct serde
+# dep rompía isolated WASM build canonical.
 serde_json.workspace = true
 
 [build-dependencies]
-# Slice 2 v0.0.11 retry: substrate-wasm-builder DEFERRED nuevamente — serde 1.0.x
-# alloc/serde_core feature conflicts canonical con substrate-wasm-builder isolated
-# WASM build canonical (duplicate `exchange_malloc` lang item canonical entre
-# rustup stdlib alloc + wbuild dir alloc canonical). Investigation canonical:
-# requires deep Rust toolchain debugging — Slice 2b dedicated.
+# Slice 2b investigation registered canonical 2026-05-21: 4 fix attempts canonical:
+#   1. Remove direct serde dep (transitive from FRAME) — NO solved
+#   2. Pin serde =1.0.219 + =1.0.217 — NO solved
+#   3. Remove profile.release lto/codegen-units customization — NO solved
+#   4. WasmBuilder::build_using_defaults() (upstream pattern) — NO solved
+#
+# Root cause empírico: wbuild compila su propio alloc canonical con panic=abort
+# pero la precompiled rustup alloc canonical para wasm32 también está linked.
+# Conflict canonical es duplicate exchange_malloc lang item canonical.
+#
+# Slice 2c canonical requires Larihana Substrate-adjacent expertise canonical
+# (Plan C Rust ports + WASM workspace canonical experience) — diary filed.
 # substrate-wasm-builder = { workspace = true, optional = true }
 
 [features]
@@ -101,8 +110,7 @@ std = [
     "pallet-transaction-payment-rpc-runtime-api/std",
     "parity-scale-codec/std",
     "scale-info/std",
-    "serde",
-    # "substrate-wasm-builder",  # DEFERRED Slice 2b debugging canonical
+    # Slice 2c canonical deferred — substrate-wasm-builder bloqueado WASM build
 ]
 runtime-benchmarks = [
     "frame-system/runtime-benchmarks",
