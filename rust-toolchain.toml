@@ -1,0 +1,19 @@
+# Origin Chain canonical Rust toolchain pin per DC ORIGIN_CHAIN_SUBSTRATE_FOUNDATION_V1 SBS-3.
+#
+# Why 1.88.0:
+# - Upstream Substrate canonical para polkadot-stable2512-3 (per release notes).
+# - Tested ABI compatibility con FRAME pallets 40.x + sp-runtime 41.x.
+# - 1.94+ NOT testeado por Parity en Substrate pipeline — riesgo de breakages.
+#
+# Components canonical:
+# - rustc + cargo: build toolchain
+# - rust-src: required para wasm32-unknown-unknown runtime compilation
+# - rust-analyzer: IDE support
+# - clippy + rustfmt: code quality gates pre-commit
+# - llvm-tools: required para wasm runtime profiling
+
+[toolchain]
+channel = "1.88.0"
+components = ["rustc", "cargo", "rust-src", "rust-analyzer", "clippy", "rustfmt", "llvm-tools"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

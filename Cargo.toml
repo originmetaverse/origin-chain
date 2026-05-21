@@ -14,7 +14,7 @@ members = [
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 authors = [
     "Charon <charon@originmetaverse.com>",
@@ -28,16 +28,53 @@ keywords = ["blockchain", "substrate", "ink", "origin-metaverse", "ogc"]
 categories = ["cryptography::cryptocurrencies", "no-std", "wasm"]
 
 [workspace.dependencies]
-# Cryptography (canonical: Ed25519 + BLAKE3 per CHN-7)
+# ============================================================
+# Polkadot SDK canonical pin per DC SUBSTRATE_FOUNDATION_V1 SBS-1
+# Release: polkadot-stable2512-3 (2026-03-23)
+# Support window canonical: hasta 2027-03 (cubre testnet Q3 2026 + mainnet Q1 2027)
+# ============================================================
+
+# Substrate Primitives (sp-*) — types foundationals canonical
+sp-core = { version = "36.1.0", default-features = false }
+sp-runtime = { version = "41.1.0", default-features = false }
+sp-io = { version = "40.0.1", default-features = false }
+sp-std = { version = "14.0.0", default-features = false }
+sp-version = { version = "39.0.0", default-features = false }
+sp-api = { version = "36.0.1", default-features = false }
+sp-block-builder = { version = "36.0.0", default-features = false }
+sp-transaction-pool = { version = "36.0.0", default-features = false }
+sp-inherents = { version = "36.0.0", default-features = false }
+sp-offchain = { version = "36.0.0", default-features = false }
+sp-session = { version = "37.0.0", default-features = false }
+sp-consensus-aura = { version = "0.42.0", default-features = false }
+sp-consensus-grandpa = { version = "23.0.0", default-features = false }
+
+# FRAME canonical — runtime composition framework
+frame-system = { version = "40.1.0", default-features = false }
+frame-support = { version = "40.1.0", default-features = false }
+frame-executive = { version = "40.0.0", default-features = false }
+frame-benchmarking = { version = "40.0.0", default-features = false }
+
+# SCALE codec canonical (canonical Substrate serialization)
+parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }
+scale-info = { version = "2.11", default-features = false, features = ["derive"] }
+
+# ============================================================
+# Cryptography canonical (CHN-7 + SBS-4 + tu choice canonical)
+# ============================================================
 ed25519-dalek = { version = "2", default-features = false }
 blake3 = { version = "1", default-features = false }
 
-# Error handling + serialization
+# ============================================================
+# Error handling + serialization canonical
+# ============================================================
 thiserror = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 
-# Internal crates (workspace path deps)
+# ============================================================
+# Internal crates canonical (workspace path deps)
+# ============================================================
 origin-chain-types = { path = "crates/origin-chain-types", version = "0.0.1" }
 origin-chain-consensus = { path = "crates/origin-chain-consensus", version = "0.0.1" }
 origin-coin-tokenomics = { path = "crates/origin-coin-tokenomics", version = "0.0.1" }

@@ -7,23 +7,48 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Origin Chain Substrate runtime composition: FRAME pallets + consensus + tokenomics + provenance integration. SCAFFOLD v0.0.2 — Substrate deps land Phase 1.2 (pallet_aura + pallet_grandpa)."
+description = "Origin Chain Substrate runtime canonical. Pilar 4: consensus Aura+GRANDPA + OGC tokenomics + provenance ledger + ink! smart contracts + bridges + governance. Phase 1.2 scaffold v0.0.4."
 
 [dependencies]
+# Origin Chain canonical traits + types
 origin-chain-types.workspace = true
-origin-chain-consensus.workspace = true
-origin-coin-tokenomics.workspace = true
-origin-chain-provenance.workspace = true
-origin-chain-governance.workspace = true
+
+# Substrate Primitives canonical (per SBS-1 polkadot-stable2512-3)
+sp-core.workspace = true
+sp-runtime.workspace = true
+sp-std.workspace = true
+sp-version.workspace = true
+sp-api.workspace = true
+
+# FRAME canonical
+frame-system.workspace = true
+frame-support.workspace = true
+
+# SCALE codec canonical
+parity-scale-codec.workspace = true
+scale-info.workspace = true
+
+# Logging
 log.workspace = true
 
-# Substrate deps land Phase 1.2:
-# sp-runtime = { version = "...", default-features = false }
-# frame-system = { version = "...", default-features = false }
-# frame-support = { version = "...", default-features = false }
-# pallet-aura = { version = "...", default-features = false }
-# pallet-grandpa = { version = "...", default-features = false }
-# pallet-balances = { version = "...", default-features = false }
-# pallet-session = { version = "...", default-features = false }
-# pallet-identity = { version = "...", default-features = false }
-# pallet-contracts = { version = "...", default-features = false }  # ink!
+# Serialization opcional canonical
+serde = { workspace = true, optional = true }
+
+[features]
+default = ["std"]
+std = [
+    "sp-core/std",
+    "sp-runtime/std",
+    "sp-std/std",
+    "sp-version/std",
+    "sp-api/std",
+    "frame-system/std",
+    "frame-support/std",
+    "parity-scale-codec/std",
+    "scale-info/std",
+    "serde",
+]
+runtime-benchmarks = [
+    "frame-system/runtime-benchmarks",
+    "frame-support/runtime-benchmarks",
+]
