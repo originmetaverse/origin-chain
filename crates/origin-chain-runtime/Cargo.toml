@@ -44,6 +44,17 @@ pallet-grandpa.workspace = true
 # FRAME pallets Phase 1.5 — Session rotation per CHN-1 4h epochs
 pallet-session.workspace = true
 
+# pallet-identity DEFERRED a Phase 2.7 (canonical decision empírica 2026-05-21)
+# pallet-identity.workspace = true
+
+# RuntimeAPI canonical (sp_api::impl_runtime_apis! consumers)
+sp-offchain.workspace = true
+sp-genesis-builder.workspace = true
+sp-transaction-pool.workspace = true
+sp-session.workspace = true
+frame-system-rpc-runtime-api.workspace = true
+pallet-transaction-payment-rpc-runtime-api.workspace = true
+
 # SCALE codec canonical
 parity-scale-codec.workspace = true
 scale-info.workspace = true
@@ -76,6 +87,12 @@ std = [
     "pallet-aura/std",
     "pallet-grandpa/std",
     "pallet-session/std",
+    "sp-offchain/std",
+    "sp-genesis-builder/std",
+    "sp-transaction-pool/std",
+    "sp-session/std",
+    "frame-system-rpc-runtime-api/std",
+    "pallet-transaction-payment-rpc-runtime-api/std",
     "parity-scale-codec/std",
     "scale-info/std",
     "serde",

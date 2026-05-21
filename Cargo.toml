@@ -45,7 +45,8 @@ sp-block-builder = { version = "36.0.0", default-features = false }
 sp-transaction-pool = { version = "36.0.0", default-features = false }
 sp-inherents = { version = "36.0.0", default-features = false }
 sp-offchain = { version = "36.0.0", default-features = false }
-sp-session = { version = "37.0.0", default-features = false }
+sp-session = { version = "38.1.0", default-features = false }
+sp-genesis-builder = { version = "0.17.0", default-features = false }
 sp-consensus-aura = { version = "0.42.0", default-features = false, features = ["serde"] }
 sp-consensus-grandpa = { version = "23.1.0", default-features = false, features = ["serde"] }
 
@@ -67,6 +68,16 @@ pallet-grandpa = { version = "40.0.0", default-features = false }
 
 # FRAME pallets canonical Phase 1.5 — Session rotation per CHN-1 4h epochs
 pallet-session = { version = "40.0.1", default-features = false }
+
+# pallet-identity DEFERRED a Phase 2.7 — canonical decision empírica 2026-05-21:
+# pallet-identity 41.0.0 usa ReservableCurrency trait (deprecated en stable2512,
+# replaced por fungible::Mutate). Compat work canonical es scope Phase 2.7 cuando
+# se introduce `pallet_agent_identity` custom canonical (Inmutable #41 AGI DID).
+# pallet-identity = { version = "41.0.0", default-features = false }
+
+# RuntimeAPI canonical (consumed by node binary + RPC server Phase 1.6+)
+frame-system-rpc-runtime-api = { version = "36.0.0", default-features = false }
+pallet-transaction-payment-rpc-runtime-api = { version = "40.0.0", default-features = false }
 
 # SCALE codec canonical (canonical Substrate serialization)
 parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }

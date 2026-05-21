@@ -304,3 +304,24 @@ impl pallet_session::Config for Runtime {
     type DisablingStrategy = ();
     type WeightInfo = pallet_session::weights::SubstrateWeight<Runtime>;
 }
+
+// ============================================================
+// pallet_identity::Config — DEFERRED a Phase 2.7 (canonical decision empírica)
+// ============================================================
+//
+// Decision canonical 2026-05-21: `pallet-identity 41.0.0` (stable2512 canonical)
+// usa `ReservableCurrency` trait que está deprecated en stable2512 canonical
+// (replaced canonical por `fungible::Mutate`). El compat work canonical para
+// adapter entre los dos traits es **scope Phase 2.7** cuando se introduce el
+// custom `pallet_agent_identity` canonical (per Inmutable #41 Cross-Species
+// Co-authorship — AGI DIDs first-class citizens).
+//
+// **Wallet creation canonical FREE perpetua per Inmutable #37 ya está materializado
+// vía `pallet_balances` canonical** — un account canonical existe simplemente con
+// 1 MILLI_OGC EXISTENTIAL_DEPOSIT canonical. Identity metadata canonical
+// (display name + email + GitHub + avatar + etc.) es feature *adicional canonical*
+// que viene Phase 2.7.
+//
+// Pre-Phase 2.7: wallets canonical son AccountId32 (Ed25519/sr25519/ecdsa via
+// MultiSignature canonical). Suficiente canonical para Phase 1 PoA + Phase 2
+// NPoS basic. Identity claims canonical son value-add Phase 2.7+.
