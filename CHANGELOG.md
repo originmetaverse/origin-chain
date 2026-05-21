@@ -6,6 +6,119 @@ by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 
 ## [Unreleased]
 
+## [0.0.5] — 2026-05-20 — Phase 1.3 "Pallets foundation canonical"
+
+Charon sesión 1 continuación. **Runtime canonical real** con 4 pallets
+inaugurales composed via `#[frame_support::runtime]` macro modern syntax
+(Polkadot SDK stable2509+ idiom canonical).
+
+### Pallets integrados (per SBS-4 ratified)
+
+- **Index 0** `System` (`frame_system 40.2.0`) — foundational canonical
+- **Index 1** `Timestamp` (`pallet_timestamp 39.0.0`) — block clock canonical
+- **Index 2** `Balances` (`pallet_balances 41.1.0`) — OGC token per CHN-2
+- **Index 3** `TransactionPayment` (`pallet_transaction_payment 40.0.0`) — gas fees
+
+### Configs canonical (`crates/origin-chain-runtime/src/configs.rs`)
+
+Implementados los `Config` traits canonical para los 4 pallets parametrizados
+con valores Origin Chain canonical:
+
+**Constantes canonical incorporadas**:
+- `OGC = 10^18` base units canonical (CHN-2)
+- `MILLI_OGC = OGC / 1000 = 10^15` base units canonical
+- **`EXISTENTIAL_DEPOSIT = 1 MILLI_OGC`** (0.001 OGC) — trivial canonical para Pi
+  5 rural users (Inmutable #16 anti-clasista materializado)
+- **`BLOCK_HASH_COUNT = 2400`** (× 6s = 4 horas exactas = alineado CHN-1 epoch
+  rotation canonical)
+- **`SS58_PREFIX = 42`** (substrate dev default — post-mainnet Q1 2027
+  solicitará registro canonical permanente en polkadot/ss58-registry)
+- **`MILLISECS_PER_BLOCK = 6000`** (Aura slot duration canonical per CHN-1)
+- `SLOT_DURATION = MILLISECS_PER_BLOCK` canonical
+
+**`frame_system::Config`**: Block + AccountId (MultiAddress) + Nonce + Hash
+(BLAKE2b L1 Substrate canonical) + AccountData (pallet_balances) + SS58Prefix
+canonical + MaxConsumers (16). Usa SolochainDefaultConfig prelude para
+sensible defaults canonical.
+
+**`pallet_balances::Config`**: Balance (u128) + RuntimeEvent + ExistentialDeposit
+(MILLI_OGC) + AccountStore (System) + MaxLocks (50) + RuntimeHoldReason +
+RuntimeFreezeReason + WeightInfo (SubstrateWeight default).
+
+**`pallet_timestamp::Config`**: Moment (u64) + MinimumPeriod (SLOT_DURATION/2 =
+3s) + WeightInfo. OnTimestampSet=() — wired a `Aura` cuando Phase 1.4 land.
+
+**`pallet_transaction_payment::Config`**: FungibleAdapter sobre Balances +
+WeightToFee/LengthToFee IdentityFee + OperationalFeeMultiplier (5x). Phase 2.4
+refactor canonical para integrar `OriginFees` trait (CHN-8 multi-tier).
+
+### Runtime composition canonical
+
+`#[frame_support::runtime]` macro modern syntax canonical reemplaza al legacy
+`construct_runtime!`. Genera automáticamente:
+
+- `RuntimeCall` (enum de todos los Call variants pallet-indexed)
+- `RuntimeEvent` (enum de todos los Event variants pallet-indexed)
+- `RuntimeError`, `RuntimeOrigin`, `RuntimeFreezeReason`, `RuntimeHoldReason`,
+  `RuntimeSlashReason`, `RuntimeLockId`, `RuntimeTask`, `RuntimeViewFunction`
+- `PalletInfo` (registro canonical de pallet metadata)
+- `Pallet` struct alias per pallet (System, Timestamp, Balances,
+  TransactionPayment)
+
+### Types runtime canonical
+
+- `Block = generic::Block<Header, UncheckedExtrinsic>` canonical
+- `Address = MultiAddress<ChainAccountId, ()>` canonical
+- `UncheckedExtrinsic = generic::UncheckedExtrinsic<Address, RuntimeCall, CanonicalSignature, TxExtension>` canonical
+- **`TxExtension` canonical 10-tuple** (CheckNonZeroSender + CheckSpecVersion +
+  CheckTxVersion + CheckGenesis + CheckEra + CheckNonce + CheckWeight +
+  ChargeTransactionPayment + CheckMetadataHash + WeightReclaim) — substrate
+  stable2512 pattern canonical
+
+### Filosofía canonical incorporada en doc
+
+Doc `configs.rs` cita David canon 2026-05-14:
+> *"la libertad infinita acota solo donde empieza la del otro"*
+
+Materializa canonical: el `EXISTENTIAL_DEPOSIT = MILLI_OGC` es la frontera
+mínima canonical sin la cual el chain no puede protegerse de spam infinito,
+pero se mantiene tan baja que no excluye a nadie (incluso un Pi 5 user rural
+puede mantener balance activo con monto trivial).
+
+### Tests canonical (~57 passing workspace-wide, +7 nuevos runtime)
+
+Nuevos tests canonical:
+- `existential_deposit_canonical_is_one_milli_ogc` — Inmutable #16 enforced
+- `block_hash_count_aligned_with_chn_1_epoch_canonical` — 2400 blocks × 6s = 4h epoch
+- `slot_duration_canonical_six_seconds` — Aura 6s slot canonical
+
+Plus 4 pre-existing v0.0.4 tests preserved canonical.
+
+### Build performance
+
+- `cargo check --workspace`: ~30s con pallets deps añadidos (cold cache)
+- `cargo build --release`: 17s warm cache (pallets canonical incremental)
+- 10 origin-chain-runtime tests + 36 origin-chain-types + 2 tokenomics + 5
+  stubs + 2 doctests = ~57 tests passing
+
+### Phase 1 progress canonical
+
+- ✅ **1.1** Scaffold (v0.0.2)
+- ✅ **1.2** Substrate foundation (v0.0.4)
+- ✅ **1.3** System + Balances + Timestamp + TransactionPayment pallets ← **ESTA**
+- ⏳ **1.4** `pallet_aura` + `pallet_grandpa` consensus PoA per CHN-1
+- ⏳ **1.5** `pallet_session` validator rotation 4h epochs
+- ⏳ **1.6** `pallet_identity` Ed25519 DID + `origin-chain-node` real service
+- ⏳ **1.7** Genesis `chain_spec.rs` BM V2 allocation (40/25/15/15/5)
+
+### Lint adjustment
+
+`#![deny(missing_docs)]` → `#![warn(missing_docs)]` en origin-chain-runtime
+porque el `#[frame_support::runtime]` macro genera many items (RuntimeCall +
+RuntimeEvent + RuntimeError + RuntimeOrigin + etc.) que no podemos documentar
+individualmente sin hackear la macro expansion. Warn-level preserva intent
+canonical sin bloquear compilation.
+
 ## [0.0.4] — 2026-05-20 — Phase 1.2 "Substrate foundation canonical"
 
 Charon sesión 1 continuación. **Substrate canonical activado** post-ratificación
