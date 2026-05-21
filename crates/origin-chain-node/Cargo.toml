@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Origin Chain node binary: validator (Aura+GRANDPA PoA), block production + finality + RPC. SCAFFOLD v0.0.2 — full implementation lands Phase 1.6 of Charon roadmap."
+description = "Origin Chain node binary canonical. Phase 1.6+ Slice 1 (v0.0.10): CLI skeleton + preset listing. Real sc-service builder + JSON-RPC + WASM binary land Phase 1.6+ Slices 2-4 canonical."
 
 [[bin]]
 name = "origin-chain-node"
@@ -15,4 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 origin-chain-runtime.workspace = true
+sp-genesis-builder.workspace = true
+clap = { workspace = true }
+serde_json.workspace = true
 log.workspace = true

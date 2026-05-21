@@ -87,6 +87,33 @@ pallet-transaction-payment-rpc-runtime-api = { version = "40.0.0", default-featu
 # values que sp-keyring usaría but sin la dep brittle canonical.
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 
+# WASM builder canonical (Phase 1.6+ runtime WASM build para chain_spec)
+substrate-wasm-builder = { version = "26.0.1" }
+
+# Substrate client canonical (Phase 1.6+ node binary service builder)
+sc-cli = { version = "0.51.0" }
+sc-service = { version = "0.50.0" }
+sc-executor = { version = "0.42.0" }
+sc-network = { version = "0.49.1" }
+sc-consensus = { version = "0.48.0" }
+sc-consensus-aura = { version = "0.49.0" }
+sc-consensus-grandpa = { version = "0.34.0" }
+sc-transaction-pool = { version = "39.0.0" }
+sc-transaction-pool-api = { version = "39.0.0" }
+sc-client-api = { version = "39.0.0" }
+sc-basic-authorship = { version = "0.49.0" }
+sc-telemetry = { version = "28.1.0" }
+sc-offchain = { version = "44.0.0" }
+
+# RPC server canonical (jsonrpsee)
+jsonrpsee = { version = "0.24.3", features = ["server"] }
+substrate-frame-rpc-system = { version = "43.0.0" }
+pallet-transaction-payment-rpc = { version = "43.0.0" }
+
+# CLI + async canonical
+clap = { version = "4.5.13", features = ["derive"] }
+futures = { version = "0.3.31", features = ["thread-pool"] }
+
 # SCALE codec canonical (canonical Substrate serialization)
 parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }
 scale-info = { version = "2.11", default-features = false, features = ["derive"] }

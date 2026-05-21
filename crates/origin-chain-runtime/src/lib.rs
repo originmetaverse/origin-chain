@@ -49,6 +49,19 @@ pub mod configs;
 pub mod genesis_config_presets;
 pub mod opaque;
 
+// ============================================================
+// WASM binary canonical — DEFERRED a v0.0.11+ (canonical decision empírica)
+// ============================================================
+//
+// `WASM_BINARY` via `substrate-wasm-builder` requiere que TODAS las dependencias
+// transitivas del runtime sean no_std-compatible canonical. Actualmente
+// `origin-chain-types` no es fully no_std canonical (uses std `String` + `Vec`
+// directly sin `alloc::` prefix). Refactor canonical es Phase 1.6+ Slice 2
+// (substantial scope canonical: 5-10+ files affected canonical).
+//
+// Mientras canonical: el `chain_spec.rs` node-side puede usar mock-WASM o
+// pre-built WASM file canonical (path-loaded en runtime canonical).
+
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
 pub use origin_chain_types::{
     AccountId, AssetAttestation, AssetHash, AssetQualityTier, BridgeDestination, ChainBridge,

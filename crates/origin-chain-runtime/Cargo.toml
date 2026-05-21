@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Origin Chain Substrate runtime canonical. Pilar 4: System+Balances+Timestamp+TransactionPayment+Aura+Grandpa pallets integrated (Phase 1.4 v0.0.6 consensus PoA per CHN-1). Roadmap: session+identity+provenance+ink!+bridges+governance progressivos."
+description = "Origin Chain Substrate runtime canonical. Pilar 4: 7 pallets integrated (System+Timestamp+Balances+TransactionPayment+Aura+Grandpa+Session) + 11 Runtime APIs + 3 Genesis presets (dev+local+mainnet BM V2). Phase 1 COMPLETE canonical."
 
 [dependencies]
 # Origin Chain canonical traits + types
@@ -32,20 +32,15 @@ frame-support.workspace = true
 frame-executive.workspace = true
 frame-metadata-hash-extension.workspace = true
 
-# FRAME pallets Phase 1.3 (per SBS-4 ratified)
+# FRAME pallets Phase 1.3-1.5 (per SBS-4 ratified)
 pallet-balances.workspace = true
 pallet-timestamp.workspace = true
 pallet-transaction-payment.workspace = true
-
-# FRAME pallets Phase 1.4 — Consensus PoA per CHN-1 ratified
 pallet-aura.workspace = true
 pallet-grandpa.workspace = true
-
-# FRAME pallets Phase 1.5 — Session rotation per CHN-1 4h epochs
 pallet-session.workspace = true
 
 # pallet-identity DEFERRED a Phase 2.7 (canonical decision empírica 2026-05-21)
-# pallet-identity.workspace = true
 
 # RuntimeAPI canonical (sp_api::impl_runtime_apis! consumers)
 sp-offchain.workspace = true
@@ -55,10 +50,6 @@ sp-session.workspace = true
 frame-system-rpc-runtime-api.workspace = true
 pallet-transaction-payment-rpc-runtime-api.workspace = true
 
-# Genesis canonical Phase 1.7 — chain_spec BM V2 allocation
-# (sp-keyring removed canonical — hardcoded dev account bytes para version stability)
-serde_json.workspace = true
-
 # SCALE codec canonical
 parity-scale-codec.workspace = true
 scale-info.workspace = true
@@ -66,8 +57,9 @@ scale-info.workspace = true
 # Logging
 log.workspace = true
 
-# Serialization opcional
+# Serialization
 serde = { workspace = true, optional = true }
+serde_json.workspace = true
 
 [features]
 default = ["std"]
@@ -108,8 +100,5 @@ runtime-benchmarks = [
     "pallet-balances/runtime-benchmarks",
     "pallet-timestamp/runtime-benchmarks",
     "pallet-transaction-payment/runtime-benchmarks",
-    # pallet-aura 39.0.0 + pallet-grandpa 40.0.0 NO exponen feature
-    # runtime-benchmarks en stable2512 canonical. Wire-up canonical Phase 1.5+
-    # cuando pallet_session se integre + benchmark scaffolding land.
     "pallet-grandpa/try-runtime",
 ]
