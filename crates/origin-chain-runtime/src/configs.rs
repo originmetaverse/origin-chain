@@ -40,8 +40,7 @@ use crate::{
 };
 use frame_support::derive_impl;
 use frame_support::parameter_types;
-use frame_support::traits::VariantCountOf;
-use sp_runtime::traits::ConstU32;
+use frame_support::traits::{ConstBool, ConstU32, ConstU64, VariantCountOf};
 
 // ============================================================
 // Canonical constants (per CHN-1/2/8 + SBS-3)
@@ -141,7 +140,10 @@ parameter_types! {
 
 impl pallet_timestamp::Config for Runtime {
     type Moment = u64;
-    type OnTimestampSet = (); // Phase 1.2: Aura wired aquí cuando se integre
+    /// `Aura` wired canonical post Phase 1.4: cada nuevo timestamp triggera el
+    /// Aura slot advance canonical. Materializa el coupling consensus↔clock que
+    /// hace posible 6-segundo block production deterministic canonical.
+    type OnTimestampSet = crate::Aura;
     type MinimumPeriod = MinimumPeriod;
     type WeightInfo = pallet_timestamp::weights::SubstrateWeight<Runtime>;
 }
@@ -167,4 +169,63 @@ impl pallet_transaction_payment::Config for Runtime {
     type LengthToFee = frame_support::weights::IdentityFee<Balance>;
     type FeeMultiplierUpdate = ();
     type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
+}
+
+// ============================================================
+// pallet_aura::Config canonical (CHN-1 — block production PoA)
+// ============================================================
+
+/// Canonical Aura authority id type. `sr25519` canonical per Substrate
+/// standard — más eficiente que Ed25519 para slot signing canonical (Schnorr
+/// signature aggregation futuro). Wallet identity sigue Ed25519 (CHN-7), pero
+/// validator authority keys sr25519 per Substrate convention canonical.
+pub type AuraId = sp_consensus_aura::sr25519::AuthorityId;
+
+impl pallet_aura::Config for Runtime {
+    type AuthorityId = AuraId;
+    /// `DisabledValidators = ()`: Phase 1 PoA simple — no disable mechanism
+    /// canonical. Phase 2 NPoS introduces pallet_session disabling vía slashing.
+    type DisabledValidators = ();
+    /// `MaxAuthorities = 32`: canonical para Phase 1 PoA (5-7 validators
+    /// inaugurales + room para growth pre-NPoS). Aligned con polkadot-stable2512
+    /// solochain-template default canonical.
+    type MaxAuthorities = ConstU32<32>;
+    /// `AllowMultipleBlocksPerSlot = false`: canonical Substrate — un block por
+    /// slot. Disallow multiplicity para deterministic block time canonical Pi 5.
+    type AllowMultipleBlocksPerSlot = ConstBool<false>;
+    /// Slot duration canonical = `pallet_aura::MinimumPeriodTimesTwo<Runtime>` —
+    /// derivado automáticamente del `pallet_timestamp::MinimumPeriod` config
+    /// canonical. Garantiza coupling canonical entre clock + consensus slot.
+    type SlotDuration = pallet_aura::MinimumPeriodTimesTwo<Runtime>;
+}
+
+// ============================================================
+// pallet_grandpa::Config canonical (CHN-1 — finality gadget)
+// ============================================================
+
+/// Canonical GRANDPA authority id type. `Ed25519` canonical per GRANDPA spec —
+/// signature aggregation matemáticamente diferente a Aura sr25519 pero
+/// canonical convention.
+pub type GrandpaId = sp_consensus_grandpa::AuthorityId;
+
+impl pallet_grandpa::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    /// `WeightInfo = ()`: Phase 1 PoA simple. Phase 2 NPoS introduces real
+    /// weights para equivocation reporting + on_finalize hooks canonical.
+    type WeightInfo = ();
+    /// `MaxAuthorities = 32`: aligned con Aura canonical para 1:1 mapping
+    /// validator ↔ finalizer Phase 1 PoA (mismo set canonical).
+    type MaxAuthorities = ConstU32<32>;
+    /// `MaxNominators = 0`: Phase 1 PoA simple — no nominators canonical (no
+    /// stake delegation aún). Phase 2 NPoS bump canonical a 256 nominators.
+    type MaxNominators = ConstU32<0>;
+    /// `MaxSetIdSessionEntries = 0`: Phase 1 simple — no historical session
+    /// proofs canonical. Phase 2 NPoS introduces session tracking.
+    type MaxSetIdSessionEntries = ConstU64<0>;
+    /// `KeyOwnerProof = sp_core::Void`: Phase 1 simple — no equivocation proof
+    /// type. Phase 2 NPoS introduces real `MembershipProof` canonical.
+    type KeyOwnerProof = sp_core::Void;
+    /// `EquivocationReportSystem = ()`: Phase 1 PoA simple — equivocation
+    /// reports not handled. Phase 2 NPoS introduces real handler canonical.
+    type EquivocationReportSystem = ();
 }

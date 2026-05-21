@@ -44,6 +44,7 @@
 extern crate alloc;
 
 pub mod configs;
+pub mod opaque;
 
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
 pub use origin_chain_types::{
@@ -56,12 +57,12 @@ pub use origin_chain_types::{
 // Substrate canonical types re-export para runtime consumers + node binary.
 pub use sp_core::H256;
 pub use sp_runtime::traits::{BlakeTwo256, IdentifyAccount, Verify};
-pub use sp_runtime::{generic, MultiAddress, MultiSignature};
+pub use sp_runtime::{generic, impl_opaque_keys, MultiAddress, MultiSignature};
 
 // Re-export configs canonical para downstream consumers + node binary.
 pub use configs::{
-    BLOCK_HASH_COUNT, EXISTENTIAL_DEPOSIT, MILLI_OGC, MILLISECS_PER_BLOCK, OGC, SLOT_DURATION,
-    SS58_PREFIX,
+    AuraId, GrandpaId, BLOCK_HASH_COUNT, EXISTENTIAL_DEPOSIT, MILLI_OGC, MILLISECS_PER_BLOCK,
+    OGC, SLOT_DURATION, SS58_PREFIX,
 };
 
 /// Canonical block number type. `u32` canonical: 6-second blocks × 4B = 817+ años
@@ -204,6 +205,18 @@ mod runtime {
     /// — Phase 2.4 refactor canonical para integrar `OriginFees` multi-tier).
     #[runtime::pallet_index(3)]
     pub type TransactionPayment = pallet_transaction_payment::Pallet<Runtime>;
+
+    /// Aura pallet canonical (block production PoA per CHN-1). 6-segundo slots
+    /// canonical Round-Robin selección validators. Pi 5 + NVMe SSD hardware
+    /// target canonical (Inmutable #16 anti-clasista from block 0).
+    #[runtime::pallet_index(4)]
+    pub type Aura = pallet_aura::Pallet<Runtime>;
+
+    /// GRANDPA pallet canonical (finality gadget per CHN-1). 2/3 honest majority
+    /// canonical para irreversible block confirmation. Separa production cadence
+    /// (Aura ~6s) de finality cadence (canonical ~6-12s combined).
+    #[runtime::pallet_index(5)]
+    pub type Grandpa = pallet_grandpa::Pallet<Runtime>;
 }
 
 #[cfg(test)]
