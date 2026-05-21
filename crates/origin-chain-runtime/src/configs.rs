@@ -229,3 +229,78 @@ impl pallet_grandpa::Config for Runtime {
     /// reports not handled. Phase 2 NPoS introduces real handler canonical.
     type EquivocationReportSystem = ();
 }
+
+// ============================================================
+// pallet_session::Config canonical (CHN-1 — 4h epoch rotation)
+// ============================================================
+//
+// Filosofía canonical: PoA Phase 1 preserva el mismo validator set canonical
+// genesis através de cada session rotation (SessionManager = `()`). El "epoch
+// rotation" canonical materializa el ritmo institucional canonical (cada 4h se
+// emite SessionEvent canonical observable on-chain) sin cambiar canonical el
+// validator set hasta Phase 2 NPoS — cuando pallet_staking introduce dynamic
+// validator selection basado en stake + nominator delegation.
+//
+// CHN-1 ratificado canonical: "Epoch rotation every 4 hours selecting 100-150
+// active validators from millions of Pi 5 nodes eligible". Phase 1 PoA tiene
+// 5-7 static validators canonical; el "selecting 100-150" materializa Phase 2
+// NPoS canonical. Esta integration Phase 1.5 establece el substrate canonical
+// para que Phase 2 NPoS herede el rotation mechanism sin breakage.
+
+parameter_types! {
+    /// Canonical session period: 2400 bloques × 6s = 14400s = **4 horas exactas**
+    /// per CHN-1 ratified canonical. Alineado canonical con BLOCK_HASH_COUNT
+    /// (mismo valor) — block hash proof valid durante todo el epoch en curso.
+    pub const SessionPeriod: BlockNumber = BLOCK_HASH_COUNT;
+    /// Canonical session offset: 0 — sesiones canonical start at block 0 (sin
+    /// offset canonical). Phase 2 NPoS puede introducir offset si necesario
+    /// para alinear con extramo institucional (e.g. UTC midnight epoch starts).
+    pub const SessionOffset: BlockNumber = 0;
+}
+
+/// Canonical converter `ChainAccountId → Option<ChainAccountId>`.
+///
+/// Phase 1 PoA simple: cada AccountId IS a ValidatorId canonical (identidad
+/// trivial). Phase 2 NPoS introduces real Stash/Controller separation canonical
+/// where ValidatorId derives from Stash account via pallet_staking::StashOf.
+pub struct AccountIdIsValidatorId;
+
+impl sp_runtime::traits::Convert<ChainAccountId, Option<ChainAccountId>>
+    for AccountIdIsValidatorId
+{
+    fn convert(account: ChainAccountId) -> Option<ChainAccountId> {
+        Some(account)
+    }
+}
+
+impl pallet_session::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    /// ValidatorId canonical = ChainAccountId (Phase 1 PoA identidad trivial).
+    type ValidatorId = ChainAccountId;
+    /// ValidatorIdOf canonical: identity mapping AccountId → ValidatorId.
+    type ValidatorIdOf = AccountIdIsValidatorId;
+    /// ShouldEndSession canonical: PeriodicSessions every 2400 blocks (4h epoch
+    /// per CHN-1 canonical). Cada 2400 bloques emite SessionEvent::NewSession.
+    type ShouldEndSession = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
+    /// NextSessionRotation canonical: same PeriodicSessions — predecible
+    /// canonical para validators saber cuándo será el next rotation slot.
+    type NextSessionRotation = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
+    /// SessionManager canonical = `()`: Phase 1 PoA preserves genesis validators
+    /// canonical across all sessions (no rotation of validator SET, only
+    /// SessionId increment canonical). Phase 2 NPoS introduces pallet_staking
+    /// como SessionManager canonical para real rotation per nominator stake.
+    type SessionManager = ();
+    /// SessionHandler canonical: deriva desde opaque::SessionKeys (aura sr25519
+    /// + grandpa Ed25519). Cuando una nueva session begins canonical, los
+    /// session keys de cada validator se distribute al consensus pallets canonical
+    /// (Aura recibe nuevo AuraId set + Grandpa recibe nuevo GrandpaId set).
+    type SessionHandler =
+        <crate::opaque::SessionKeys as sp_runtime::traits::OpaqueKeys>::KeyTypeIdProviders;
+    /// Keys canonical = opaque::SessionKeys struct (defined en opaque.rs).
+    type Keys = crate::opaque::SessionKeys;
+    /// DisablingStrategy canonical = `()`: Phase 1 PoA simple — no validator
+    /// disable mechanism. Phase 2 NPoS introduces `UpToLimitWithReEnablingDisablingStrategy`
+    /// canonical para slashing-based validator disabling per CHN-3.
+    type DisablingStrategy = ();
+    type WeightInfo = pallet_session::weights::SubstrateWeight<Runtime>;
+}

@@ -217,6 +217,13 @@ mod runtime {
     /// (Aura ~6s) de finality cadence (canonical ~6-12s combined).
     #[runtime::pallet_index(5)]
     pub type Grandpa = pallet_grandpa::Pallet<Runtime>;
+
+    /// Session pallet canonical (validator rotation per CHN-1 4h epochs).
+    /// Phase 1 PoA: preserves genesis validators canonical across rotations.
+    /// Phase 2 NPoS: pallet_staking will be SessionManager canonical para real
+    /// rotation per nominator stake + Pi 5 hardware tier weight.
+    #[runtime::pallet_index(6)]
+    pub type Session = pallet_session::Pallet<Runtime>;
 }
 
 #[cfg(test)]

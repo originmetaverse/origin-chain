@@ -41,6 +41,9 @@ pallet-transaction-payment.workspace = true
 pallet-aura.workspace = true
 pallet-grandpa.workspace = true
 
+# FRAME pallets Phase 1.5 — Session rotation per CHN-1 4h epochs
+pallet-session.workspace = true
+
 # SCALE codec canonical
 parity-scale-codec.workspace = true
 scale-info.workspace = true
@@ -72,6 +75,7 @@ std = [
     "pallet-transaction-payment/std",
     "pallet-aura/std",
     "pallet-grandpa/std",
+    "pallet-session/std",
     "parity-scale-codec/std",
     "scale-info/std",
     "serde",

@@ -65,6 +65,9 @@ pallet-transaction-payment = { version = "40.0.0", default-features = false }
 pallet-aura = { version = "39.0.0", default-features = false }
 pallet-grandpa = { version = "40.0.0", default-features = false }
 
+# FRAME pallets canonical Phase 1.5 — Session rotation per CHN-1 4h epochs
+pallet-session = { version = "40.0.1", default-features = false }
+
 # SCALE codec canonical (canonical Substrate serialization)
 parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }
 scale-info = { version = "2.11", default-features = false, features = ["derive"] }

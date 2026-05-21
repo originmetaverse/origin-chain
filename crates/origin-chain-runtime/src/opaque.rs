@@ -15,7 +15,6 @@
 //! (puede correr cualquier runtime WASM compatible) + runtime sovereignty (puede
 //! evolucionar pallets sin breakar node binaries).
 
-use crate::{AuraId, GrandpaId};
 use sp_runtime::impl_opaque_keys;
 
 impl_opaque_keys! {
