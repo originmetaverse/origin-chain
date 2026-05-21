@@ -45,6 +45,8 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 pub mod configs;
+#[cfg(feature = "std")]
+pub mod genesis_config_presets;
 pub mod opaque;
 
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
@@ -411,15 +413,35 @@ impl_runtime_apis! {
         }
 
         fn get_preset(id: &Option<sp_genesis_builder::PresetId>) -> Option<Vec<u8>> {
-            frame_support::genesis_builder_helper::get_preset::<RuntimeGenesisConfig>(
-                id,
-                |_| None, // Phase 1.7 chain_spec presets land aquí canonical
-            )
+            // Canonical Phase 1.7: 3 presets disponibles canonical (development +
+            // local_testnet + mainnet_genesis). Cuando feature `std` activo
+            // (chain_spec generation time), delegamos canonical al
+            // `genesis_config_presets::get_preset`. En no_std (WASM runtime),
+            // siempre return None canonical — los presets canonical solo se
+            // consultan en chain_spec generation, no en runtime execution.
+            #[cfg(feature = "std")]
+            {
+                frame_support::genesis_builder_helper::get_preset::<RuntimeGenesisConfig>(
+                    id,
+                    genesis_config_presets::get_preset,
+                )
+            }
+            #[cfg(not(feature = "std"))]
+            {
+                let _ = id;
+                None
+            }
         }
 
         fn preset_names() -> Vec<sp_genesis_builder::PresetId> {
-            // Phase 1.7 chain_spec presets (dev, local, mainnet) land aquí canonical
-            Vec::new()
+            #[cfg(feature = "std")]
+            {
+                genesis_config_presets::preset_names()
+            }
+            #[cfg(not(feature = "std"))]
+            {
+                Vec::new()
+            }
         }
     }
 }

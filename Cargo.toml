@@ -79,6 +79,14 @@ pallet-session = { version = "40.0.1", default-features = false }
 frame-system-rpc-runtime-api = { version = "36.0.0", default-features = false }
 pallet-transaction-payment-rpc-runtime-api = { version = "40.0.0", default-features = false }
 
+# Genesis canonical Phase 1.7 — chain_spec BM V2 allocation
+# Nota canonical 2026-05-21: sp-keyring NO incluido — version conflict canonical
+# con sp_core stable2512 (sp-keyring 42 trae sp_core diferente). En su lugar,
+# hardcodeo canonical bytes de Substrate well-known dev accounts canonical
+# (Alice/Bob/Charlie/Dave/Eve) en genesis_config_presets.rs — same canonical
+# values que sp-keyring usaría but sin la dep brittle canonical.
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
 # SCALE codec canonical (canonical Substrate serialization)
 parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }
 scale-info = { version = "2.11", default-features = false, features = ["derive"] }

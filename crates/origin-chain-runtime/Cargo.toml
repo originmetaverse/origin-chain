@@ -55,6 +55,10 @@ sp-session.workspace = true
 frame-system-rpc-runtime-api.workspace = true
 pallet-transaction-payment-rpc-runtime-api.workspace = true
 
+# Genesis canonical Phase 1.7 — chain_spec BM V2 allocation
+# (sp-keyring removed canonical — hardcoded dev account bytes para version stability)
+serde_json.workspace = true
+
 # SCALE codec canonical
 parity-scale-codec.workspace = true
 scale-info.workspace = true
@@ -91,6 +95,7 @@ std = [
     "sp-genesis-builder/std",
     "sp-transaction-pool/std",
     "sp-session/std",
+    "serde_json/std",
     "frame-system-rpc-runtime-api/std",
     "pallet-transaction-payment-rpc-runtime-api/std",
     "parity-scale-codec/std",
