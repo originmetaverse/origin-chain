@@ -127,9 +127,13 @@ blake3 = { version = "1", default-features = false }
 # ============================================================
 # Error handling + serialization canonical
 # ============================================================
-thiserror = "1.0"
-serde = { version = "1.0", features = ["derive"] }
-log = "0.4"
+# no_std-compatible canonical (Slice 2 — required by substrate-wasm-builder WASM runtime build)
+thiserror = { version = "2.0", default-features = false }
+# serde pin canonical 1.0.219 — newer 1.0.220+ introduces serde_core que rompe
+# WASM build canonical con duplicate `exchange_malloc` lang item canonical entre
+# stdlib alloc + serde_core alloc dep canonical
+serde = { version = "=1.0.219", default-features = false, features = ["derive"] }
+log = { version = "0.4", default-features = false }
 
 # ============================================================
 # Internal crates canonical (workspace path deps)

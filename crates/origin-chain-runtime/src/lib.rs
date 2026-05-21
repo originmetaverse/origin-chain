@@ -50,17 +50,23 @@ pub mod genesis_config_presets;
 pub mod opaque;
 
 // ============================================================
-// WASM binary canonical — DEFERRED a v0.0.11+ (canonical decision empírica)
+// WASM binary canonical (Slice 2 v0.0.11 — DEFERRED Slice 2b)
 // ============================================================
 //
-// `WASM_BINARY` via `substrate-wasm-builder` requiere que TODAS las dependencias
-// transitivas del runtime sean no_std-compatible canonical. Actualmente
-// `origin-chain-types` no es fully no_std canonical (uses std `String` + `Vec`
-// directly sin `alloc::` prefix). Refactor canonical es Phase 1.6+ Slice 2
-// (substantial scope canonical: 5-10+ files affected canonical).
+// `substrate-wasm-builder` canonical encounters `serde 1.0.x` alloc/serde_core
+// feature conflict canonical durante isolated WASM build (`liballoc.rmeta`
+// duplicate lang item `exchange_malloc` canonical entre rustup stdlib +
+// wbuild dir).
 //
-// Mientras canonical: el `chain_spec.rs` node-side puede usar mock-WASM o
-// pre-built WASM file canonical (path-loaded en runtime canonical).
+// Investigation canonical requires deep Rust toolchain debugging canonical
+// — Slice 2b dedicated:
+// 1. Try substrate-wasm-builder 25.x or 27.x (version regression)
+// 2. Try serde 1.0.219 pinned + workspace.resolver = "2" explicit
+// 3. Try cargo workspace.metadata.wasm-builder section canonical
+// 4. Fallback canonical: prebuilt WASM binary loaded from file canonical
+//
+// Mientras canonical: `chain_spec.rs` Phase 1.6+ Slice 3 puede usar mock-WASM
+// canonical o pre-built WASM file canonical para development chain specs canonical.
 
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
 pub use origin_chain_types::{

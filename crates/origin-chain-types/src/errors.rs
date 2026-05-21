@@ -1,6 +1,8 @@
 //! Canonical chain error type. All `Result` returns in this crate flow through
 //! `ChainError` so callers have a single match arm.
 
+extern crate alloc;
+
 use thiserror::Error;
 
 /// Canonical chain operation error.
@@ -63,7 +65,7 @@ pub enum ChainError {
 
     /// Catch-all for runtime-specific errors not covered above. Use sparingly.
     #[error("chain error: {0}")]
-    Other(String),
+    Other(alloc::string::String),
 }
 
 #[cfg(test)]

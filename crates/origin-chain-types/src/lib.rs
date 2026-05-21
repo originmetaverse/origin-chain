@@ -34,7 +34,10 @@
 //! - **#26** Content-Addressed Immutability — [`AssetHash`] BLAKE3 canonical
 //! - **#37** Origin FREE Tier Perpetua — wallet creation always free, validation earns OGC
 
+#![cfg_attr(not(feature = "std"), no_std)]
 #![deny(missing_docs)]
+
+extern crate alloc;
 
 pub mod accounts;
 pub mod assets;

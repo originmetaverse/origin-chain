@@ -8,6 +8,8 @@
 //! Charon validates the signature, anchors the attestation in a Merkle root, and
 //! emits an event that Palace KG observes for cross-substrate provenance.
 
+extern crate alloc;
+
 use crate::{AccountId, AssetHash, ChainError, Signature};
 
 /// Canonical attestation record stored on-chain. Compact (~100 bytes) so it fits
@@ -25,7 +27,7 @@ pub struct AssetAttestation {
     /// Optional AGI co-author chain. Empty for purely human-authored assets;
     /// populated for Synthesizer / Forge / Skill outputs that include AGI input
     /// (per Inmutable #41 cross-species co-authorship).
-    pub agent_chain: Vec<AccountId>,
+    pub agent_chain: alloc::vec::Vec<AccountId>,
 }
 
 /// Canonical provenance ledger. Consumed by Trinity (Phanes), Codex,

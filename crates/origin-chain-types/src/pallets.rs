@@ -11,6 +11,8 @@
 //! live in `pallet-origin-*` crates that will be added to the workspace at
 //! their respective phases (Substrate deps required).
 
+extern crate alloc;
+
 use crate::{AccountId, AssetAttestation, AssetHash, AssetQualityTier, ChainError, HardwareTier, Ogc, OperationKind};
 
 // ============================================================================
@@ -35,7 +37,7 @@ pub trait OriginProvenance {
 
     /// Batch-attest a set of assets in a single extrinsic. Bounded length (max
     /// 64 per call to avoid block-weight overrun on Pi 5 validators).
-    fn batch_attest(&self, attestations: Vec<AssetAttestation>) -> Result<u32, ChainError>;
+    fn batch_attest(&self, attestations: alloc::vec::Vec<AssetAttestation>) -> Result<u32, ChainError>;
 
     /// Query whether an asset hash exists in the provenance ledger without
     /// fetching the full attestation. Cheaper than `verify_provenance` —

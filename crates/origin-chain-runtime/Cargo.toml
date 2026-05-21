@@ -61,9 +61,18 @@ log.workspace = true
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
 
+[build-dependencies]
+# Slice 2 v0.0.11 retry: substrate-wasm-builder DEFERRED nuevamente — serde 1.0.x
+# alloc/serde_core feature conflicts canonical con substrate-wasm-builder isolated
+# WASM build canonical (duplicate `exchange_malloc` lang item canonical entre
+# rustup stdlib alloc + wbuild dir alloc canonical). Investigation canonical:
+# requires deep Rust toolchain debugging — Slice 2b dedicated.
+# substrate-wasm-builder = { workspace = true, optional = true }
+
 [features]
 default = ["std"]
 std = [
+    "origin-chain-types/std",
     "sp-core/std",
     "sp-runtime/std",
     "sp-std/std",
@@ -93,6 +102,7 @@ std = [
     "parity-scale-codec/std",
     "scale-info/std",
     "serde",
+    # "substrate-wasm-builder",  # DEFERRED Slice 2b debugging canonical
 ]
 runtime-benchmarks = [
     "frame-system/runtime-benchmarks",
