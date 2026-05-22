@@ -83,8 +83,11 @@ pub mod opaque;
 //   pre-built WASM file canonical, OR opening upstream issue paritytech/polkadot-sdk
 //
 // Diary canonical filed para Larihana 2026-05-21 (Slice 2b → Slice 2c handoff
-// canonical). `chain_spec.rs` canonical Phase 1.6+ Slice 3 puede continue con
-// mock-WASM canonical fallback canonical mientras Slice 2c land canonical.
+// canonical). `chain_spec.rs` canonical Phase 1.6+ Slice 3 shipped canonical
+// 2026-05-22 (v0.0.13) con mock-WASM fallback pattern canonical — own minimal
+// ChainSpec JSON builder canonical via serde_json puro en node crate canonical.
+// Real `sc_chain_spec::GenericChainSpec` canonical land Slice 4 post workspace
+// sc-* upgrade canonical sin yanked deps canonical (cid 0.9.0 → core2 0.4.0 YANKED).
 
 // Re-export canonical traits + types desde origin-chain-types (single-crate surface).
 pub use origin_chain_types::{

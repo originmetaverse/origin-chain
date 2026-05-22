@@ -93,6 +93,12 @@ substrate-wasm-builder = { version = "26.0.1" }
 # Substrate client canonical (Phase 1.6+ node binary service builder)
 sc-cli = { version = "0.51.0" }
 sc-service = { version = "0.50.0" }
+# Slice 3 (v0.0.13) canonical — `sc_chain_spec::GenericChainSpec` builder canonical
+# para Phase 1.6+ ChainSpec serialization. Pattern canonical mock-WASM fallback:
+# `ChainSpec::builder(MOCK_WASM, None).with_genesis_config_patch(preset_json)`
+# bypassa runtime WASM execution — depends on Slice 2c land canonical solo para
+# `node run` real (Slice 4 territory). JSON serialization funciona canonical.
+# sc-chain-spec canonical EVITADA Slice 3 (see comentario superior canonical)
 sc-executor = { version = "0.42.0" }
 sc-network = { version = "0.49.1" }
 sc-consensus = { version = "0.48.0" }

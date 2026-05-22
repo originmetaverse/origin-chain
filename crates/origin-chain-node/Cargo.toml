@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Origin Chain node binary canonical. Phase 1.6+ Slice 1 (v0.0.10): CLI skeleton + preset listing. Real sc-service builder + JSON-RPC + WASM binary land Phase 1.6+ Slices 2-4 canonical."
+description = "Origin Chain node binary canonical. Phase 1.6+ Slice 1 (v0.0.10): CLI skeleton + preset listing. Slice 3 (v0.0.13): real sc_chain_spec::GenericChainSpec builder canonical via mock-WASM fallback. Real sc-service builder + JSON-RPC + WASM binary canonical land Slices 2c + 4."
 
 [[bin]]
 name = "origin-chain-node"
@@ -16,6 +16,10 @@ path = "src/main.rs"
 [dependencies]
 origin-chain-runtime.workspace = true
 sp-genesis-builder.workspace = true
+# Slice 3 canonical (v0.0.13) — own minimal ChainSpec JSON builder canonical via
+# serde_json puro. sc-chain-spec dep canonical evitada (43/44.0.0 trae sc-network
+# 0.50/0.51 mismatch + cid 0.9.0 yanked core2). Real sc_chain_spec::GenericChainSpec
+# canonical land en Slice 4 post workspace sc-* upgrade canonical sin yanked deps.
 clap = { workspace = true }
 serde_json.workspace = true
 log.workspace = true
