@@ -496,6 +496,25 @@ impl_runtime_apis! {
             }
         }
     }
+
+    // ============================================================
+    // PROV-8 canonical: Provenance Runtime API canonical (Phase 2.1 v0.0.17)
+    // ============================================================
+    //
+    // Light clients + indexers + cross-pillar consumers (Trinity / Codex /
+    // Codex origindocs / Ethos / Atelier) pueden query attestation status
+    // via RPC sin full node access canonical.
+    //
+    // Pattern canonical: light client sends BLAKE3 hash → recibe Option<AssetAttestation>
+    // (Some si attested previamente, None si nunca attested canonical).
+
+    impl origin_chain_provenance::ProvenanceApi<Block> for Runtime {
+        fn verify_provenance(
+            hash: origin_chain_types::AssetHash,
+        ) -> Option<origin_chain_types::AssetAttestation> {
+            Provenance::attestation_of(hash)
+        }
+    }
 }
 
 // ============================================================

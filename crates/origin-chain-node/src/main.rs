@@ -201,7 +201,7 @@ fn print_info() {
     println!("  • Index 6  Session             (pallet_session 4h epoch rotation CHN-1)");
     println!("  • Index 7  Provenance          (pallet_origin_provenance asset attestation CHN-7) [Phase 2.1 scaffold v0.0.15]");
     println!();
-    println!("Runtime APIs canonical (11):");
+    println!("Runtime APIs canonical (12):");
     println!("  • sp_api::Core                                  (version + execute_block)");
     println!("  • sp_api::Metadata                              (runtime metadata)");
     println!("  • sp_block_builder::BlockBuilder                (block production)");
@@ -213,6 +213,7 @@ fn print_info() {
     println!("  • frame_system_rpc_runtime_api::AccountNonceApi (RPC nonce queries)");
     println!("  • pallet_transaction_payment_rpc::*             (RPC fee queries)");
     println!("  • sp_genesis_builder::GenesisBuilder            (chain spec build)");
+    println!("  • origin_chain_provenance::ProvenanceApi        (verify_provenance RPC) [Phase 2.1 v0.0.17]");
     println!();
     println!("Genesis presets canonical (3):");
     println!("  • development      (Alice + 100M OGC dev)");

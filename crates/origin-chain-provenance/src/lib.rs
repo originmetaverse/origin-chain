@@ -54,6 +54,36 @@ pub use origin_chain_types::{
     ValidationVerdict,
 };
 
+/// PROV-8 canonical: Runtime API canonical para light clients + indexers +
+/// cross-pillar consumers.
+///
+/// Permite query canonical de attestation status sin necesidad de full node
+/// access — light client envía hash → recibe `Option<AssetAttestation>` con
+/// signature canonical + creator + block number canonical + agent chain.
+///
+/// Consumers canonical:
+/// - Trinity (Phanes) — asset gallery render con attestation badge
+/// - Codex (.odoc) — Vault tier verify-before-render canonical
+/// - Codex origindocs — academic IP defensible verify
+/// - Ethos (Sussi) — credential verification canonical
+/// - Atelier (Marihan) — Skill Library Zona 6 verify-before-purchase
+///
+/// Future Phase 2.3 expansion canonical:
+/// - `verify_by_creator(creator) -> Vec<AssetAttestation>` (paginated)
+/// - `list_attestations_in_block(block_num) -> Vec<AssetAttestation>`
+/// - `cross_runtime_proof(hash) -> CrossRuntimeProof`
+sp_api::decl_runtime_apis! {
+    /// Provenance runtime API canonical canonical (PROV-8).
+    pub trait ProvenanceApi {
+        /// Verify provenance canonical de un asset por su hash canonical.
+        ///
+        /// Returns `Some(AssetAttestation)` si attested previamente on-chain,
+        /// `None` si nunca attested canonical. Read-only query canonical sin
+        /// transaction fee canonical (off-chain via RPC).
+        fn verify_provenance(hash: AssetHash) -> Option<AssetAttestation>;
+    }
+}
+
 #[frame_support::pallet]
 pub mod pallet {
     use frame_support::pallet_prelude::*;

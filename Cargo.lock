@@ -2206,6 +2206,7 @@ dependencies = [
  "origin-chain-types",
  "parity-scale-codec",
  "scale-info",
+ "sp-api",
 ]
 
 [[package]]

@@ -17,6 +17,9 @@ origin-chain-types = { workspace = true }
 frame-support = { workspace = true }
 frame-system = { workspace = true }
 
+# Runtime API canonical (v0.0.17 PROV-8 — verify_provenance read-only RPC query)
+sp-api = { workspace = true }
+
 # Crypto canonical
 blake3 = { workspace = true }
 ed25519-dalek = { workspace = true }
@@ -31,6 +34,7 @@ std = [
     "origin-chain-types/std",
     "frame-support/std",
     "frame-system/std",
+    "sp-api/std",
     "parity-scale-codec/std",
     "scale-info/std",
 ]
