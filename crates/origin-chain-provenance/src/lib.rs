@@ -72,12 +72,10 @@ pub mod pallet {
 
     /// Pallet definition canonical.
     ///
-    /// `without_storage_info` canonical (scaffold v0.0.14): bypass MaxEncodedLen
-    /// requirement para `AssetAttestation` (que tiene Vec<AccountId> agent_chain
-    /// sin bound). Post v0.0.15: replace con BoundedVec<AccountId, ConstU32<10>>
-    /// + remove without_storage_info canonical.
+    /// v0.0.15: `AssetAttestation.agent_chain` ahora es `BoundedVec<AccountId,
+    /// ConstU32<10>>` canonical → MaxEncodedLen ahora satisfied canonical →
+    /// `#[pallet::without_storage_info]` ya NO necesario canonical.
     #[pallet::pallet]
-    #[pallet::without_storage_info]
     pub struct Pallet<T>(_);
 
     /// PROV-2 canonical: `StorageMap<AssetHash, AssetAttestation>` canonical.
@@ -215,8 +213,8 @@ pub mod pallet {
                 hash: asset_hash,
                 creator: origin_chain_types::AccountId::new([0u8; 32]), // SCAFFOLD placeholder
                 signature: origin_chain_types::Signature::new(validation_attestation.signature),
-                anchored_at_block: 0, // SCAFFOLD — block_number wire post v0.0.15
-                agent_chain: alloc::vec![],
+                anchored_at_block: 0, // SCAFFOLD — block_number wire post v0.0.16
+                agent_chain: origin_chain_types::AgentChain::default(), // BoundedVec empty
             };
 
             Attestations::<T>::insert(asset_hash, attestation);

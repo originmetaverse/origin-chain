@@ -268,6 +268,18 @@ mod runtime {
     #[runtime::pallet_index(6)]
     pub type Session = pallet_session::Pallet<Runtime>;
 
+    /// Provenance pallet canonical (Phase 2.1 v0.0.15 scaffold wired canonical
+    /// per CHN-7 + DC PROVENANCE_PALLET_V1). Asset attestation ledger BLAKE3 +
+    /// Ed25519 canonical para cross-pillar consumers (Trinity, Codex, Ethos,
+    /// Atelier). Scaffold-level canonical: dispatchable `attest_asset` flow
+    /// básico working, real Ed25519 verify post Ergon arkhe-noesis-attestation-types
+    /// Cap 42+ ship (v0.0.16 next slice).
+    ///
+    /// Naming canonical: alias `Provenance` (NO `OriginProvenance` que conflictaría
+    /// con el trait existente del mismo nombre en `origin_chain_types::pallets`).
+    #[runtime::pallet_index(7)]
+    pub type Provenance = origin_chain_provenance::Pallet<Runtime>;
+
     // Identity pallet DEFERRED a Phase 2.7 (canonical decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7

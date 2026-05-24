@@ -60,7 +60,7 @@ pub use fees::{FeeCalculator, OperationKind};
 pub use governance::{GovernanceProposal, ProposalId, Vote, VoteStance};
 pub use ogc::{Ogc, OgcLedger};
 pub use pallets::{OriginFees, OriginProvenance, OriginValidatorEconomy, SlashReason};
-pub use provenance::{AssetAttestation, ProvenanceLedger};
+pub use provenance::{AgentChain, AgentChainBound, AssetAttestation, ProvenanceLedger};
 pub use tiers::{AssetQualityTier, HardwareTier};
 
 /// Bridge trait for cross-chain asset export. Export-first per CHN-5 — Origin

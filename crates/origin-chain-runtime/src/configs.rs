@@ -325,3 +325,20 @@ impl pallet_session::Config for Runtime {
 // Pre-Phase 2.7: wallets canonical son AccountId32 (Ed25519/sr25519/ecdsa via
 // MultiSignature canonical). Suficiente canonical para Phase 1 PoA + Phase 2
 // NPoS basic. Identity claims canonical son value-add Phase 2.7+.
+
+// ============================================================
+// origin_chain_provenance::Config — Phase 2.1 v0.0.15 wired
+// ============================================================
+//
+// pallet-origin-provenance scaffold canonical (DC PROVENANCE_PALLET_V1 5/10
+// firmas, ratify target 2026-05-29). Scaffold-level Config canonical: solo
+// RuntimeEvent association. Future canonical fields post DC ratify + Ergon
+// arkhe-noesis-attestation-types Cap 42+ ship:
+//
+// - `OitFeeSchedule: Arc<dyn arkhe_amis_server::OitFeeSchedule>` (post OCAFB)
+// - Custom origin canonical para validator-restricted attestation
+// - Pallet weights canonical desde benchmarking real
+
+impl origin_chain_provenance::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+}
