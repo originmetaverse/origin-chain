@@ -3,21 +3,24 @@
 //! Asset attestation pallet canonical per CHN-7 + DC PROVENANCE_PALLET_V1
 //! (5/10 firmas hoy 2026-05-24, deadline ratificación 2026-05-29).
 //!
-//! ## Status canonical: SCAFFOLD v0.0.14 (trait-first foundation pattern)
+//! ## Status canonical: v0.0.16 — Real Ed25519 verification implementada
 //!
-//! Este crate provee la **structural skeleton** del pallet:
-//! - Storage layout canonical `StorageMap<AssetHash, AssetAttestation>` (PROV-2)
-//! - Dispatchable canonical `attest_asset(origin, ValidationAttestation)` (PROV-3)
-//! - Events canonical `AssetAttested` + `AttestationRejected` (PROV-7)
-//! - Errors canonical (PROV-4/5/6)
-//! - Pallet Config trait canonical
+//! Este crate provee:
+//! - Storage layout canonical `StorageMap<AssetHash, AssetAttestation>` (PROV-2) ✅
+//! - Dispatchable canonical `attest_asset(origin, ValidationAttestation)` (PROV-3) ✅
+//! - **Real Ed25519 verify canonical via ed25519-dalek (PROV-4) ✅ v0.0.16**
+//! - OIT Level >= 3 enforcement canonical (PROV-5) ✅
+//! - is_anchorable check canonical (PROV-6) ✅
+//! - Events canonical `AssetAttested` + `AttestationRejected` (PROV-7) ✅
+//! - Errors canonical (PROV-4/5/6) ✅
+//! - Pallet Config trait canonical ✅
 //!
-//! ## Lo que NO funciona aún (real impl post-Ergon sub-crate Cap 42+)
+//! ## Lo que NO funciona aún (post-Ergon sub-crate Cap 42+)
 //!
-//! - Ed25519 verification real canonical (PROV-4) — `todo!()` placeholder
-//! - OIT Level >= 3 enforcement canonical (PROV-5) — preparado pero no live
-//! - is_anchorable check canonical (PROV-6) — preparado pero no live
 //! - Real `ValidationAttestation` consumption — usa vendor copy interim Option B
+//!   (signing_payload usa SCALE encoding canonical; Ergon real sub-crate usará
+//!   postcard encoding — swap canonical post Cap 42+ sin breaking pallet logic)
+//! - Runtime API canonical `verify_provenance` (PROV-8) — v0.0.17 next slice
 //!
 //! Per Ergon decision (diary `3f773a03` 2026-05-24): él ships
 //! `arkhe-noesis-attestation-types` standalone canonical Cap 42+ (target
@@ -201,10 +204,31 @@ pub mod pallet {
                 Error::<T>::NotAnchorable
             );
 
-            // PROV-4 Ed25519 verification canonical — SCAFFOLD placeholder.
-            // Real impl post Ergon Cap 42+ sub-crate. Por ahora skip verify canonical
-            // (any caller signed origin can attest — testing canonical only).
-            // TODO Phase 2.1 v0.0.16: ed25519_dalek verify canonical aquí.
+            // PROV-4 canonical: Real Ed25519 verification via ed25519-dalek (v0.0.16).
+            //
+            // Pattern canonical:
+            // 1. Reconstruct VerifyingKey desde validator_oit.public_key (32 bytes)
+            // 2. Reconstruct Signature desde attestation.signature (64 bytes)
+            // 3. Compute signing_payload canonical (SCALE encoding interim Option B)
+            // 4. verify_strict canonical (rejects malleable signatures + zero-keys)
+            //
+            // Cuando Ergon arkhe-noesis-attestation-types ship Cap 42+, swap canonical
+            // a postcard encoding canonical sin breaking pallet logic — verify call site
+            // remains identical canonical.
+            let pubkey = ed25519_dalek::VerifyingKey::from_bytes(
+                &validation_attestation.validator_oit.public_key,
+            )
+            .map_err(|_| Error::<T>::InvalidSignature)?;
+
+            let signature = ed25519_dalek::Signature::from_bytes(
+                &validation_attestation.signature,
+            );
+
+            let payload = validation_attestation.signing_payload();
+
+            pubkey
+                .verify_strict(&payload, &signature)
+                .map_err(|_| Error::<T>::InvalidSignature)?;
 
             // PROV-2 canonical: convert + insert canonical.
             // SCAFFOLD: minimal AssetAttestation construction (without creator/sig
@@ -236,20 +260,101 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+    use origin_chain_types::{OitIdentity, SeverityTier, ValidationAttestation, ValidationVerdict};
 
-    // Compile-time API surface verification canonical (scaffold-level).
-    // Real functional tests post v0.0.15 + mock runtime + Ergon sub-crate land.
+    // Compile-time + Ed25519 verify standalone tests canonical.
+    // Mock runtime integration tests canonical = Phase 2.1 v0.0.17 next slice.
+
+    fn signed_attestation(verdict: ValidationVerdict, severity: SeverityTier) -> ValidationAttestation {
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+
+        let mut att = ValidationAttestation {
+            schema_version: *b"1.0.0   ",
+            asset_id: origin_chain_types::AssetHash::new([1u8; 32]),
+            validator_oit: OitIdentity {
+                public_key: verifying_key.to_bytes(),
+                level: 3,
+            },
+            validated_at_us: 1234567890,
+            verdict,
+            severity,
+            constraints_checked: 42,
+            signature: [0u8; 64], // placeholder, replaced post sign
+        };
+
+        let payload = att.signing_payload();
+        let signature = signing_key.sign(&payload);
+        att.signature = signature.to_bytes();
+        att
+    }
+
+    #[test]
+    fn ed25519_verify_real_valid_signature_canonical() {
+        // PROV-4 canonical: signed attestation canonical verifies correctamente.
+        let att = signed_attestation(ValidationVerdict::Passed, SeverityTier::Info);
+        let pubkey = ed25519_dalek::VerifyingKey::from_bytes(
+            &att.validator_oit.public_key,
+        )
+        .expect("valid pubkey canonical");
+        let sig = ed25519_dalek::Signature::from_bytes(&att.signature);
+        let payload = att.signing_payload();
+        assert!(pubkey.verify_strict(&payload, &sig).is_ok());
+    }
+
+    #[test]
+    fn ed25519_verify_tampered_signature_rejected_canonical() {
+        // PROV-4 canonical: tampered signature canonical rejected.
+        let mut att = signed_attestation(ValidationVerdict::Passed, SeverityTier::Info);
+        // Flip a bit en signature canonical.
+        att.signature[0] ^= 0xFF;
+        let pubkey = ed25519_dalek::VerifyingKey::from_bytes(
+            &att.validator_oit.public_key,
+        )
+        .expect("valid pubkey canonical");
+        let sig = ed25519_dalek::Signature::from_bytes(&att.signature);
+        let payload = att.signing_payload();
+        assert!(pubkey.verify_strict(&payload, &sig).is_err());
+    }
+
+    #[test]
+    fn ed25519_verify_tampered_payload_rejected_canonical() {
+        // PROV-4 canonical: tampered payload canonical (signing_payload mismatch) rejected.
+        let mut att = signed_attestation(ValidationVerdict::Passed, SeverityTier::Info);
+        let original_sig = att.signature;
+        // Flip a bit en asset_id (cambia signing_payload pero mantiene signature original).
+        att.asset_id = origin_chain_types::AssetHash::new([99u8; 32]);
+        let pubkey = ed25519_dalek::VerifyingKey::from_bytes(
+            &att.validator_oit.public_key,
+        )
+        .expect("valid pubkey canonical");
+        let sig = ed25519_dalek::Signature::from_bytes(&original_sig);
+        let payload = att.signing_payload(); // payload canonical NEW (con asset_id tampered)
+        assert!(pubkey.verify_strict(&payload, &sig).is_err());
+    }
+
+    #[test]
+    fn ed25519_zero_signature_fails_verify_canonical() {
+        // PROV-4 canonical: all-zero signature canonical rejected por verify_strict.
+        // (Note: ed25519-dalek `from_bytes` acepta all-zero pubkey/sig — son
+        // valid Edwards points; el rejection canonical pasa en verify_strict.)
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+        let payload = b"any payload canonical";
+        let zero_sig = ed25519_dalek::Signature::from_bytes(&[0u8; 64]);
+        assert!(verifying_key.verify_strict(payload, &zero_sig).is_err());
+    }
 
     #[test]
     fn pallet_scaffold_compiles_canonical() {
         // Scaffold compiles — verified by cargo check.
-        // Real tests require mock runtime canonical (Phase 2.1 v0.0.15+).
+        // Real mock runtime integration tests = Phase 2.1 v0.0.17.
     }
 
     #[test]
     fn rejection_reason_variants_canonical() {
         // Verify enum variants canonical exist + Marihan refinement included.
-        // Use std-only assertion via discriminant.
         let r1 = RejectionReason::InvalidSignature;
         let r2 = RejectionReason::ValidatorTierInsufficient;
         let _r3 = RejectionReason::NotAnchorable;
