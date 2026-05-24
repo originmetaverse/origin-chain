@@ -2201,7 +2201,11 @@ version = "0.0.1"
 dependencies = [
  "blake3",
  "ed25519-dalek",
+ "frame-support",
+ "frame-system",
  "origin-chain-types",
+ "parity-scale-codec",
+ "scale-info",
 ]
 
 [[package]]
@@ -2244,6 +2248,8 @@ dependencies = [
 name = "origin-chain-types"
 version = "0.0.1"
 dependencies = [
+ "parity-scale-codec",
+ "scale-info",
  "serde",
  "serde-big-array",
  "serde_json",

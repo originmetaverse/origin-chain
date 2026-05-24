@@ -12,9 +12,10 @@ extern crate alloc;
 
 use crate::{AccountId, AssetHash, ChainError, Signature};
 
-/// Canonical attestation record stored on-chain. Compact (~100 bytes) so it fits
+/// Canonical attestation record stored on-chain. Compact (~140 bytes) so it fits
 /// in a single extrinsic without bloating block size.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode, scale_info::TypeInfo)]
 pub struct AssetAttestation {
     /// BLAKE3 32-byte content hash of the asset bytes (off-chain).
     pub hash: AssetHash,

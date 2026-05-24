@@ -11,6 +11,8 @@
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub struct AccountId(pub [u8; 32]);
 
 impl AccountId {
@@ -34,6 +36,8 @@ use serde_big_array::BigArray;
 
 /// Canonical signature — Ed25519, 64 bytes.
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub struct Signature(#[serde(with = "BigArray")] pub [u8; 64]);
 
 impl core::fmt::Debug for Signature {

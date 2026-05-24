@@ -16,6 +16,9 @@ categories = ["no-std", "cryptography::cryptocurrencies"]
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde-big-array = { version = "0.5", default-features = false }
+# SCALE codec canonical (added Phase 2.1 scaffold v0.0.14 — ValidationAttestation vendor)
+parity-scale-codec = { workspace = true }
+scale-info = { workspace = true }
 
 [dev-dependencies]
 serde_json = "1"
@@ -25,4 +28,6 @@ default = ["std"]
 std = [
     "thiserror/std",
     "serde/std",
+    "parity-scale-codec/std",
+    "scale-info/std",
 ]

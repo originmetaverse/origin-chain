@@ -7,9 +7,38 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Asset attestation ledger: BLAKE3 + Ed25519 + Merkle anchoring per CHN-7. STUB v0.0.1 — implementation lands Phase 2 of Charon roadmap."
+description = "Asset attestation pallet canonical per CHN-7. Phase 2.1 scaffold v0.0.14 — trait-first foundation pattern. Real impl post Ergon arkhe-noesis-attestation-types Cap 42+ sub-crate."
 
 [dependencies]
-origin-chain-types.workspace = true
-blake3.workspace = true
-ed25519-dalek.workspace = true
+# Origin Chain canonical types (vendor ValidationAttestation interim Option B)
+origin-chain-types = { workspace = true }
+
+# FRAME canonical pallet macro + storage + dispatch + events + errors
+frame-support = { workspace = true }
+frame-system = { workspace = true }
+
+# Crypto canonical
+blake3 = { workspace = true }
+ed25519-dalek = { workspace = true }
+
+# SCALE codec canonical
+parity-scale-codec = { workspace = true }
+scale-info = { workspace = true }
+
+[features]
+default = ["std"]
+std = [
+    "origin-chain-types/std",
+    "frame-support/std",
+    "frame-system/std",
+    "parity-scale-codec/std",
+    "scale-info/std",
+]
+runtime-benchmarks = [
+    "frame-support/runtime-benchmarks",
+    "frame-system/runtime-benchmarks",
+]
+try-runtime = [
+    "frame-support/try-runtime",
+    "frame-system/try-runtime",
+]

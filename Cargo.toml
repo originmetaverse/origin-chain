@@ -121,7 +121,7 @@ clap = { version = "4.5.13", features = ["derive"] }
 futures = { version = "0.3.31", features = ["thread-pool"] }
 
 # SCALE codec canonical (canonical Substrate serialization)
-parity-scale-codec = { version = "3.7", default-features = false, features = ["derive"] }
+parity-scale-codec = { version = "3.7", default-features = false, features = ["derive", "max-encoded-len"] }
 scale-info = { version = "2.11", default-features = false, features = ["derive"] }
 
 # ============================================================

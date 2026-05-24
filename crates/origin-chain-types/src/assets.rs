@@ -12,6 +12,9 @@
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub struct AssetHash(pub [u8; 32]);
 
 impl AssetHash {

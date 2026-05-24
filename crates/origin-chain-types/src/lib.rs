@@ -41,6 +41,7 @@ extern crate alloc;
 
 pub mod accounts;
 pub mod assets;
+pub mod attestation;
 pub mod errors;
 pub mod fees;
 pub mod governance;
@@ -51,6 +52,9 @@ pub mod tiers;
 
 pub use accounts::{AccountId, Signature};
 pub use assets::AssetHash;
+pub use attestation::{
+    Blake3Hash, OitIdentity, SeverityTier, ValidationAttestation, ValidationVerdict,
+};
 pub use errors::ChainError;
 pub use fees::{FeeCalculator, OperationKind};
 pub use governance::{GovernanceProposal, ProposalId, Vote, VoteStance};
