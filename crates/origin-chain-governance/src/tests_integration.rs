@@ -1,0 +1,274 @@
+//! # Integration tests canonical v0.0.30 — Mock runtime E2E CHN-4 flow
+//!
+//! 10 scenarios canonical canonical governance lifecycle end-to-end:
+//!
+//! 1. scenario_1_submit_proposal — Happy path canonical
+//! 2. scenario_2_stake_insufficient_rejected — CHN-4 5.3 MIN_PROPOSAL_STAKE
+//! 3. scenario_3_vote_aye_tally_updated — Voting canonical Aye
+//! 4. scenario_4_vote_nay_tally_updated — Voting canonical Nay
+//! 5. scenario_5_double_vote_rejected — AlreadyVoted enforcement
+//! 6. scenario_6_finalize_voting_open_rejected — VotingPeriodOpen guard
+//! 7. scenario_7_finalize_approved_yes_majority — Tally canonical Approved
+//! 8. scenario_8_finalize_rejected_nay_majority — Tally canonical Rejected
+//! 9. scenario_9_vote_closed_period_rejected — VotingPeriodClosed guard
+//! 10. scenario_10_lifecycle_walkthrough — Full submit→vote→finalize canonical
+
+#![cfg(test)]
+
+use crate::mock::{
+    alice_account, alice_origin, bob_account, bob_origin, charlie_account, charlie_origin,
+    new_test_ext, run_to_block, Governance, RuntimeEvent, System, Test,
+};
+use crate::pallet::{Proposal, ProposalStatus, MIN_PROPOSAL_STAKE};
+use crate::{derive_proposal_id, Error, Event, Proposals, Votes};
+use frame_support::{assert_noop, assert_ok};
+use origin_chain_types::{AccountId, VoteStance};
+
+const TITLE_HASH: [u8; 32] = [10u8; 32];
+const BODY_HASH: [u8; 32] = [20u8; 32];
+const VOTING_PERIOD: u64 = 100;
+
+fn submit_default(origin: frame_system::pallet_prelude::OriginFor<Test>) -> ProposalId {
+    let alice_bytes = alice_account_bytes();
+    let proposer = AccountId::new(alice_bytes);
+    let id = derive_proposal_id(&proposer, &TITLE_HASH, &BODY_HASH);
+    assert_ok!(Governance::submit_proposal(
+        origin,
+        TITLE_HASH,
+        BODY_HASH,
+        VOTING_PERIOD,
+        MIN_PROPOSAL_STAKE,
+    ));
+    id
+}
+
+fn alice_account_bytes() -> [u8; 32] {
+    use parity_scale_codec::Encode;
+    let encoded = alice_account().encode();
+    let mut bytes = [0u8; 32];
+    bytes[..encoded.len().min(32)].copy_from_slice(&encoded[..encoded.len().min(32)]);
+    bytes
+}
+
+use origin_chain_types::ProposalId;
+
+// ─── Scenario 1: Submit proposal canonical happy path ───────────────
+
+#[test]
+fn scenario_1_submit_proposal_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        let proposal = Proposals::<Test>::get(id).expect("stored canonical");
+        assert_eq!(proposal.id, id);
+        assert_eq!(proposal.title_hash, TITLE_HASH);
+        assert_eq!(proposal.body_hash, BODY_HASH);
+        assert_eq!(proposal.stake, MIN_PROPOSAL_STAKE);
+        assert_eq!(proposal.start_block, 1);
+        assert_eq!(proposal.end_block, 1 + VOTING_PERIOD);
+        assert!(matches!(proposal.status, ProposalStatus::Voting));
+        assert_eq!(proposal.yes_weight, 0);
+        assert_eq!(proposal.nay_weight, 0);
+
+        System::assert_last_event(RuntimeEvent::Governance(Event::ProposalSubmitted {
+            id,
+            proposer: alice_account(),
+            voting_period: VOTING_PERIOD,
+        }));
+    });
+}
+
+// ─── Scenario 2: Stake insufficient rejected canonical (CHN-4 5.3) ───
+
+#[test]
+fn scenario_2_stake_insufficient_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        // stake < MIN_PROPOSAL_STAKE → rejected
+        assert_noop!(
+            Governance::submit_proposal(
+                alice_origin(),
+                TITLE_HASH,
+                BODY_HASH,
+                VOTING_PERIOD,
+                MIN_PROPOSAL_STAKE - 1,
+            ),
+            Error::<Test>::StakeInsufficient
+        );
+    });
+}
+
+// ─── Scenario 3: Vote Aye tally updated canonical ───────────────────
+
+#[test]
+fn scenario_3_vote_aye_tally_updated_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Aye,
+            500,
+        ));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert_eq!(proposal.yes_weight, 500);
+        assert_eq!(proposal.nay_weight, 0);
+        assert_eq!(proposal.abstain_weight, 0);
+
+        let vote = Votes::<Test>::get(id, &bob_account()).unwrap();
+        assert!(matches!(vote, VoteStance::Aye));
+    });
+}
+
+// ─── Scenario 4: Vote Nay tally updated canonical ───────────────────
+
+#[test]
+fn scenario_4_vote_nay_tally_updated_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Nay,
+            750,
+        ));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert_eq!(proposal.nay_weight, 750);
+        assert_eq!(proposal.yes_weight, 0);
+    });
+}
+
+// ─── Scenario 5: Double vote rejected canonical ─────────────────────
+
+#[test]
+fn scenario_5_double_vote_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // First vote canonical OK
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 500));
+
+        // Second vote canonical same account → AlreadyVoted
+        assert_noop!(
+            Governance::cast_vote(bob_origin(), id, VoteStance::Nay, 500),
+            Error::<Test>::AlreadyVoted
+        );
+    });
+}
+
+// ─── Scenario 6: Finalize voting open rejected canonical ────────────
+
+#[test]
+fn scenario_6_finalize_voting_open_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // Voting period STILL OPEN (block 1, end_block = 1 + 100 = 101)
+        assert_noop!(
+            Governance::finalize_proposal(alice_origin(), id),
+            Error::<Test>::VotingPeriodOpen
+        );
+    });
+}
+
+// ─── Scenario 7: Finalize Approved (yes majority) canonical ─────────
+
+#[test]
+fn scenario_7_finalize_approved_yes_majority_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // Vote Aye 1000 + Nay 500 → Aye majority
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 500));
+
+        // Advance past voting period
+        run_to_block(200);
+
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(proposal.status, ProposalStatus::Approved));
+
+        System::assert_last_event(RuntimeEvent::Governance(Event::ProposalFinalized {
+            id,
+            status: ProposalStatus::Approved,
+            yes_weight: 1000,
+            nay_weight: 500,
+        }));
+    });
+}
+
+// ─── Scenario 8: Finalize Rejected (nay majority) canonical ─────────
+
+#[test]
+fn scenario_8_finalize_rejected_nay_majority_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // Vote Aye 300 + Nay 700 → Nay majority
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 300));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 700));
+
+        run_to_block(200);
+
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(proposal.status, ProposalStatus::Rejected));
+    });
+}
+
+// ─── Scenario 9: Vote closed period rejected canonical ──────────────
+
+#[test]
+fn scenario_9_vote_closed_period_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // Advance past voting period
+        run_to_block(200);
+
+        // Vote after end_block → VotingPeriodClosed
+        assert_noop!(
+            Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 500),
+            Error::<Test>::VotingPeriodClosed
+        );
+    });
+}
+
+// ─── Scenario 10: Full lifecycle walkthrough canonical ──────────────
+
+#[test]
+fn scenario_10_lifecycle_walkthrough_canonical() {
+    new_test_ext().execute_with(|| {
+        // Step 1: submit canonical
+        let id = submit_default(alice_origin());
+        assert!(Proposals::<Test>::get(id).is_some());
+
+        // Step 2: vote canonical (3 voters: bob Aye, charlie Aye, alice Nay = 2 Aye vs 1 Nay)
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1500));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Aye, 2000));
+        assert_ok!(Governance::cast_vote(alice_origin(), id, VoteStance::Nay, 1000));
+
+        // Verify tally canonical
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert_eq!(proposal.yes_weight, 3500);
+        assert_eq!(proposal.nay_weight, 1000);
+
+        // Step 3: advance + finalize canonical
+        run_to_block(200);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+
+        // Verify final status canonical
+        let final_proposal = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(final_proposal.status, ProposalStatus::Approved));
+
+        // Verify votes still stored canonical
+        let vote_bob = Votes::<Test>::get(id, &bob_account()).unwrap();
+        assert!(matches!(vote_bob, VoteStance::Aye));
+    });
+}
