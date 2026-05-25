@@ -625,6 +625,20 @@ impl_runtime_apis! {
             let runtime_voter = ChainAccountId::from(voter.0);
             Governance::query_vote_of(proposal_id, &runtime_voter)
         }
+
+        // Phase 5.2 v0.0.33 canonical Council query APIs
+        fn is_council_member(account: origin_chain_types::AccountId) -> bool {
+            let runtime_account = ChainAccountId::from(account.0);
+            Governance::is_council_member(&runtime_account)
+        }
+
+        fn current_council_size() -> u32 {
+            Governance::current_council_size()
+        }
+
+        fn veto_votes_count(proposal_id: origin_chain_types::ProposalId) -> u32 {
+            Governance::veto_count_of(proposal_id)
+        }
     }
 }
 

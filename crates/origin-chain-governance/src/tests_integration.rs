@@ -383,6 +383,144 @@ fn council_scenario_6_max_size_enforcement_canonical() {
     });
 }
 
+// ─── Scenario Council Veto 1: 1 vetoer / 1 council → reject canonical ──
+
+#[test]
+fn council_veto_scenario_1_solo_council_veto_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Setup: 1 council member (alice) + active proposal
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Chair,
+        ));
+        let id = submit_default(alice_origin());
+
+        // Alice vetoes → council size 1, threshold 1, veto count 1 → Rejected
+        assert_ok!(Governance::veto_proposal(alice_origin(), id));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(proposal.status, ProposalStatus::Rejected));
+
+        System::assert_last_event(RuntimeEvent::Governance(Event::ProposalVetoed {
+            id,
+            veto_count: 1,
+            council_size: 1,
+        }));
+    });
+}
+
+// ─── Scenario Council Veto 2: 2/3 council vote canonical ────────────
+
+#[test]
+fn council_veto_scenario_2_two_of_three_council_threshold_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Setup: 3 council members (alice, bob, charlie)
+        for acc in [alice_account(), bob_account(), charlie_account()] {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                acc,
+                CouncilRole::Member,
+            ));
+        }
+        assert_eq!(Governance::current_council_size(), 3);
+        assert_eq!(Governance::required_veto_votes(), 2); // ceiling(6/3) = 2
+
+        // Submit proposal canonical
+        let id = submit_default(alice_origin());
+
+        // 1st veto → CouncilVetoVoteCast event canonical (not yet threshold)
+        assert_ok!(Governance::veto_proposal(bob_origin(), id));
+        let proposal_after_1 = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(proposal_after_1.status, ProposalStatus::Voting));
+
+        // 2nd veto → threshold reached → Rejected
+        assert_ok!(Governance::veto_proposal(charlie_origin(), id));
+        let proposal_after_2 = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(proposal_after_2.status, ProposalStatus::Rejected));
+    });
+}
+
+// ─── Scenario Council Veto 3: non-council member rejected canonical ──
+
+#[test]
+fn council_veto_scenario_3_non_council_member_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // Bob NOT council member → NotCouncilMember
+        assert_noop!(
+            Governance::veto_proposal(bob_origin(), id),
+            Error::<Test>::NotCouncilMember
+        );
+    });
+}
+
+// ─── Scenario Council Veto 4: double veto same member rejected ──────
+
+#[test]
+fn council_veto_scenario_4_double_veto_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Setup: 3 council members (so 1 veto doesn't auto-reject)
+        for acc in [alice_account(), bob_account(), charlie_account()] {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                acc,
+                CouncilRole::Member,
+            ));
+        }
+        let id = submit_default(alice_origin());
+
+        // First veto canonical OK
+        assert_ok!(Governance::veto_proposal(bob_origin(), id));
+
+        // Second veto same account → AlreadyVetoed
+        assert_noop!(
+            Governance::veto_proposal(bob_origin(), id),
+            Error::<Test>::AlreadyVetoed
+        );
+    });
+}
+
+// ─── Scenario Council Veto 5: query API methods canonical ───────────
+
+#[test]
+fn council_veto_scenario_5_query_apis_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Empty initial state
+        assert_eq!(Governance::current_council_size(), 0);
+        assert!(!Governance::is_council_member(&alice_account()));
+
+        // Add member
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Chair,
+        ));
+        assert_eq!(Governance::current_council_size(), 1);
+        assert!(Governance::is_council_member(&alice_account()));
+
+        // Submit + veto
+        let id = submit_default(alice_origin());
+        assert_eq!(crate::VetoCount::<Test>::get(id), 0);
+
+        assert_ok!(Governance::veto_proposal(alice_origin(), id));
+        assert_eq!(crate::VetoCount::<Test>::get(id), 1);
+    });
+}
+
 // ─── Scenario Council 7: 2/3 threshold canonical compile-detect ─────
 
 #[test]
