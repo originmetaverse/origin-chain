@@ -2237,6 +2237,7 @@ dependencies = [
  "frame-system",
  "frame-system-rpc-runtime-api",
  "log",
+ "origin-chain-fees",
  "origin-chain-provenance",
  "origin-chain-types",
  "pallet-aura",

@@ -151,6 +151,7 @@ origin-chain-types = { path = "crates/origin-chain-types", version = "0.0.1" }
 origin-chain-consensus = { path = "crates/origin-chain-consensus", version = "0.0.1" }
 origin-coin-tokenomics = { path = "crates/origin-coin-tokenomics", version = "0.0.1" }
 origin-chain-provenance = { path = "crates/origin-chain-provenance", version = "0.0.1" }
+origin-chain-fees = { path = "crates/origin-chain-fees", version = "0.0.1" }
 origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1" }
 origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1" }
 origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1" }

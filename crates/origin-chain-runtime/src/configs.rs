@@ -342,3 +342,21 @@ impl pallet_session::Config for Runtime {
 impl origin_chain_provenance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
 }
+
+// ============================================================
+// origin_chain_fees::Config — Phase 2.4 v0.0.21 wired
+// ============================================================
+//
+// pallet-origin-fees scaffold canonical (DC `origin_chain_amis_fee_bridge_v1`
+// OCAFB-1..6 sesión 3+ 6/7 firmas, ratify target 2026-06-21). Scaffold-level
+// Config canonical v0.0.21: solo RuntimeEvent association. Future canonical
+// fields post-OCAFB ratify + Mathi sub-crate ship:
+//
+// - `OitFeeSchedule: Arc<dyn arkhe_amis_server::OitFeeSchedule>` (post-OCAFB
+//   ratify swap canonical cross-workspace)
+// - Pallet weights canonical desde benchmarking real (post-Phase 4 testnet)
+// - Custom origin canonical para fee waiver scenarios (governance Phase 5)
+
+impl origin_chain_fees::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+}

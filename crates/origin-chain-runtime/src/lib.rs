@@ -280,6 +280,21 @@ mod runtime {
     #[runtime::pallet_index(7)]
     pub type Provenance = origin_chain_provenance::Pallet<Runtime>;
 
+    /// Fees pallet canonical (Phase 2.4 v0.0.21 wired canonical per OCAFB-1..6 +
+    /// DC `origin_chain_amis_fee_bridge_v1` 6/7 firmas sesión 3+ Charon ratified).
+    /// Cross-pillar fee economy consumer Mathi `OitFeeSchedule` trait (commit
+    /// `ce4fafb` 2026-05-24 `arkhe-amis-server/src/fee_schedule.rs`) via vendor
+    /// copy interim Option B (swap canonical post-OCAFB ratify o post Mathi
+    /// sub-crate ship). Scaffold-level v0.0.21: dispatchable
+    /// `compute_fee_for_action` placeholder, real impl v0.0.22 + Runtime API
+    /// v0.0.23.
+    ///
+    /// Naming canonical: alias `Fees` (NO `OriginFees` que conflictaría con
+    /// el trait existente del mismo nombre en `origin_chain_types::pallets`,
+    /// pattern análogo Provenance Index 7).
+    #[runtime::pallet_index(8)]
+    pub type Fees = origin_chain_fees::Pallet<Runtime>;
+
     // Identity pallet DEFERRED a Phase 2.7 (canonical decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7
