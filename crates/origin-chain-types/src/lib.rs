@@ -40,6 +40,7 @@
 extern crate alloc;
 
 pub mod accounts;
+pub mod actions;
 pub mod assets;
 pub mod attestation;
 pub mod errors;
@@ -51,6 +52,7 @@ pub mod provenance;
 pub mod tiers;
 
 pub use accounts::{AccountId, Signature};
+pub use actions::ChainAction;
 pub use assets::AssetHash;
 pub use attestation::{
     Blake3Hash, OitIdentity, SeverityTier, ValidationAttestation, ValidationVerdict,
@@ -61,7 +63,7 @@ pub use governance::{GovernanceProposal, ProposalId, Vote, VoteStance};
 pub use ogc::{Ogc, OgcLedger};
 pub use pallets::{OriginFees, OriginProvenance, OriginValidatorEconomy, SlashReason};
 pub use provenance::{AgentChain, AgentChainBound, AssetAttestation, ProvenanceLedger};
-pub use tiers::{AssetQualityTier, HardwareTier};
+pub use tiers::{AssetQualityTier, HardwareTier, SubscriptionTier};
 
 /// Bridge trait for cross-chain asset export. Export-first per CHN-5 — Origin
 /// assets attested locally then bridged outward (Polkadot, Ethereum L2). External

@@ -5,6 +5,7 @@ members = [
     "crates/origin-chain-consensus",
     "crates/origin-coin-tokenomics",
     "crates/origin-chain-provenance",
+    "crates/origin-chain-fees",
     "crates/origin-chain-bridges",
     "crates/origin-chain-governance",
     "crates/origin-chain-runtime",

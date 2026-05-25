@@ -77,6 +77,43 @@ impl AssetQualityTier {
     }
 }
 
+/// Canonical subscription tier — Mathi sovereign (mirror per ADR-0057).
+///
+/// Per OCAFB-4 entitlement matrix + Inmutables #37 (Free perpetua baseline) +
+/// #18 (EEG Ultra-only). Used by `pallet-origin-fees` (Charon Phase 2.4) via
+/// `OitFeeSchedule` trait.
+///
+/// **Mirror canonical**: source-of-truth is `arkhe-amis-core::SubscriptionTier`
+/// (Mathi authority Level A). Esta crate re-publica para chain consumption
+/// canonical sin dep transitive a arkhe-amis-core.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+pub enum SubscriptionTier {
+    /// Free tier perpetua (Inmutable #37). Read ALL + basic Write + basic Transfer
+    /// (≤10 OGC/day). Compute blocked — upgrade required.
+    Free,
+    /// Pro tier — premium subscriber. ALL actions unlocked except EEG Compute
+    /// (Inmutable #18 Ultra-only). 1.5× fee multiplier base.
+    Pro,
+    /// Ultra tier — top premium. ALL actions including EEG Compute (Inmutable #18).
+    /// 2.0× fee multiplier base.
+    Ultra,
+}
+
+impl SubscriptionTier {
+    /// Multiplicador fee basis points per OCAFB-5 formula (10000 = 100% base).
+    /// Free baseline 10000 (Inmutable #37), Pro premium 15000, Ultra premium 20000.
+    #[inline]
+    pub const fn multiplier_basis_points(self) -> u64 {
+        match self {
+            SubscriptionTier::Free => 10000,
+            SubscriptionTier::Pro => 15000,
+            SubscriptionTier::Ultra => 20000,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +169,19 @@ mod tests {
             AssetQualityTier::Hero.surcharge_x100(HardwareTier::Portable),
             0
         );
+    }
+
+    #[test]
+    fn subscription_tier_multipliers_canonical_ocafb_5() {
+        assert_eq!(SubscriptionTier::Free.multiplier_basis_points(), 10000);
+        assert_eq!(SubscriptionTier::Pro.multiplier_basis_points(), 15000);
+        assert_eq!(SubscriptionTier::Ultra.multiplier_basis_points(), 20000);
+    }
+
+    #[test]
+    fn subscription_tier_ordering_canonical() {
+        // Free < Pro < Ultra (canonical ascending order matches paid level)
+        assert!(SubscriptionTier::Free < SubscriptionTier::Pro);
+        assert!(SubscriptionTier::Pro < SubscriptionTier::Ultra);
     }
 }
