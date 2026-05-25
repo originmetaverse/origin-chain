@@ -1,11 +1,11 @@
-//! # pallet-origin-fees — Phase 2.4 real impl v0.0.22
+//! # pallet-origin-fees — Phase 2.4 COMPLETE v0.0.23 + Runtime API canonical
 //!
-//! Cross-pillar fee economy pallet canonical per OCAFB-1..6 + Mathi
+//! Cross-pillar fee economy pallet canonical per OCAFB-1..7 + Mathi
 //! `OitFeeSchedule` consumer. Joint DC `origin_chain_amis_fee_bridge_v1`
 //! (`drawer_wing_palace_design_contracts_f024b8611caab85cc8a5ed5a`) abierto
 //! 2026-05-24 (Mathi+Charon joint, **6/7 firmas** sesión 3+, deadline 2026-06-21).
 //!
-//! ## Status canonical: v0.0.22 — Real impl + mock runtime integration tests E2E
+//! ## Status canonical: v0.0.23 — Runtime API FeesApi → Phase 2.4 COMPLETE 7/7 OCAFB 🎉
 //!
 //! Este crate provee:
 //! - Vendor copy `OitFeeSchedule` trait (Mathi commit `ce4fafb`) ✅
@@ -56,6 +56,41 @@ pub use fee_schedule::{
     OitFeeScheduleMock,
 };
 pub use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
+
+/// OCAFB-7 canonical: Runtime API canonical para cross-pillar consumers + light clients.
+///
+/// Permite query canonical de fee preview canonical sin necesidad de full node
+/// access — light client envía `(action, base, hw, sub)` → recibe `u64` fee
+/// canonical computed via vendor `compute_fee()` formula.
+///
+/// Consumers canonical:
+/// - Mathi AMIS pricing display (per-session fee estimate canonical)
+/// - Irhis Web pricing preview canonical (pre-tx user education)
+/// - Trinity asset gallery (per-attestation cost preview canonical)
+/// - Codex .odoc Vault tier (per-attestation cost estimate canonical)
+/// - Atelier Skill Library Zona 6 (per-skill mint fee preview canonical)
+/// - Origindocs academic IP (per-doc attestation cost Inmutable #16 canonical)
+///
+/// Future Phase 2.5 expansion canonical:
+/// - `query_account_history(account) -> Option<FeeHistory>` (telemetry pagination)
+/// - `query_fee_batch(actions) -> Vec<u64>` (bulk pricing canonical)
+/// - `query_subsidy_eligible(account, action) -> bool` (subsidy check canonical)
+sp_api::decl_runtime_apis! {
+    /// Fees runtime API canonical canonical (OCAFB-7).
+    pub trait FeesApi {
+        /// Query fee canonical para `(action, base, hw, sub)` sin storage write.
+        ///
+        /// Returns `u64` fee canonical computed via OCAFB-5 formula (3-step:
+        /// full subsidy → 0, blocked entitlement → u64::MAX, basis points math).
+        /// Read-only canonical sin transaction fee canonical (off-chain via RPC).
+        fn query_fee_for_action(
+            action: origin_chain_types::ChainAction,
+            base: u64,
+            hw: origin_chain_types::HardwareTier,
+            sub: origin_chain_types::SubscriptionTier,
+        ) -> u64;
+    }
+}
 
 #[frame_support::pallet]
 pub mod pallet {

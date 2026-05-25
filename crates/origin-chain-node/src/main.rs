@@ -200,9 +200,9 @@ fn print_info() {
     println!("  • Index 5  Grandpa             (pallet_grandpa finality gadget CHN-1)");
     println!("  • Index 6  Session             (pallet_session 4h epoch rotation CHN-1)");
     println!("  • Index 7  Provenance          (pallet_origin_provenance asset attestation CHN-7) [Phase 2.1 COMPLETE v0.0.17]");
-    println!("  • Index 8  Fees                (pallet_origin_fees cross-pillar economy OCAFB-1..6) [Phase 2.4 scaffold v0.0.21]");
+    println!("  • Index 8  Fees                (pallet_origin_fees cross-pillar economy OCAFB-1..6) [Phase 2.4 COMPLETE v0.0.23]");
     println!();
-    println!("Runtime APIs canonical (12):");
+    println!("Runtime APIs canonical (13):");
     println!("  • sp_api::Core                                  (version + execute_block)");
     println!("  • sp_api::Metadata                              (runtime metadata)");
     println!("  • sp_block_builder::BlockBuilder                (block production)");
@@ -215,6 +215,7 @@ fn print_info() {
     println!("  • pallet_transaction_payment_rpc::*             (RPC fee queries)");
     println!("  • sp_genesis_builder::GenesisBuilder            (chain spec build)");
     println!("  • origin_chain_provenance::ProvenanceApi        (verify_provenance RPC) [Phase 2.1 v0.0.17]");
+    println!("  • origin_chain_fees::FeesApi                    (query_fee_for_action RPC) [Phase 2.4 COMPLETE v0.0.23]");
     println!();
     println!("Genesis presets canonical (3):");
     println!("  • development      (Alice + 100M OGC dev)");

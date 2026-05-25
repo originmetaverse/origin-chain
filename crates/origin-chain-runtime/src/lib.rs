@@ -530,6 +530,28 @@ impl_runtime_apis! {
             Provenance::attestation_of(hash)
         }
     }
+
+    // ============================================================
+    // OCAFB-7 canonical: Fees Runtime API canonical (Phase 2.4 v0.0.23)
+    // ============================================================
+    //
+    // Cross-pillar consumers (Mathi AMIS / Irhis Web / Trinity / Codex / Atelier)
+    // pueden query fee preview canonical via RPC sin full node access. Pattern
+    // canonical análogo ProvenanceApi (Phase 2.1 v0.0.17) — read-only RPC query
+    // sin storage mutation.
+    //
+    // Phase 2.4 COMPLETE 7/7 OCAFB canonical post-v0.0.23 🎉
+
+    impl origin_chain_fees::FeesApi<Block> for Runtime {
+        fn query_fee_for_action(
+            action: origin_chain_types::ChainAction,
+            base: u64,
+            hw: origin_chain_types::HardwareTier,
+            sub: origin_chain_types::SubscriptionTier,
+        ) -> u64 {
+            Fees::query_fee(action, base, hw, sub)
+        }
+    }
 }
 
 // ============================================================
