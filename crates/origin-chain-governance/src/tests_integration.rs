@@ -240,6 +240,166 @@ fn scenario_9_vote_closed_period_rejected_canonical() {
     });
 }
 
+// ─── Scenario Council 1: add_council_member canonical (root only) ──
+
+#[test]
+fn council_scenario_1_add_member_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Root canonical add canonical council member
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Chair,
+        ));
+
+        // Validate storage canonical
+        assert!(Governance::is_council_member(&alice_account()));
+        assert_eq!(Governance::current_council_size(), 1);
+
+        let member = crate::Council::<Test>::get(&alice_account()).unwrap();
+        assert!(matches!(member.role, CouncilRole::Chair));
+    });
+}
+
+// ─── Scenario Council 2: non-root add rejected canonical ────────────
+
+#[test]
+fn council_scenario_2_non_root_add_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+
+        // Non-root origin → BadOrigin canonical (ensure_root rejects)
+        let result = Governance::add_council_member(
+            alice_origin(),
+            bob_account(),
+            CouncilRole::Member,
+        );
+        assert!(result.is_err());
+    });
+}
+
+// ─── Scenario Council 3: duplicate add rejected canonical ───────────
+
+#[test]
+fn council_scenario_3_duplicate_add_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // First add canonical
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Member,
+        ));
+
+        // Second add same account → AlreadyCouncilMember
+        assert_noop!(
+            Governance::add_council_member(
+                RawOrigin::Root.into(),
+                alice_account(),
+                CouncilRole::Member,
+            ),
+            Error::<Test>::AlreadyCouncilMember
+        );
+    });
+}
+
+// ─── Scenario Council 4: remove_council_member canonical ────────────
+
+#[test]
+fn council_scenario_4_remove_member_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+
+        // Add + remove canonical
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Member,
+        ));
+        assert_eq!(Governance::current_council_size(), 1);
+
+        assert_ok!(Governance::remove_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+        ));
+        assert!(!Governance::is_council_member(&alice_account()));
+        assert_eq!(Governance::current_council_size(), 0);
+    });
+}
+
+// ─── Scenario Council 5: remove non-member rejected canonical ───────
+
+#[test]
+fn council_scenario_5_remove_non_member_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+
+        // Remove account never added → NotCouncilMember
+        assert_noop!(
+            Governance::remove_council_member(
+                RawOrigin::Root.into(),
+                alice_account(),
+            ),
+            Error::<Test>::NotCouncilMember
+        );
+    });
+}
+
+// ─── Scenario Council 6: max size enforcement canonical ─────────────
+
+#[test]
+fn council_scenario_6_max_size_enforcement_canonical() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{CouncilRole, MAX_COUNCIL_SIZE};
+        use frame_support::dispatch::RawOrigin;
+
+        // Add MAX_COUNCIL_SIZE members canonical
+        for i in 0..MAX_COUNCIL_SIZE {
+            let account = sp_runtime::AccountId32::new([i as u8 + 10; 32]);
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                account,
+                CouncilRole::Member,
+            ));
+        }
+        assert_eq!(Governance::current_council_size(), MAX_COUNCIL_SIZE);
+
+        // Adding 8th member → CouncilSizeExceeded
+        let overflow = sp_runtime::AccountId32::new([99u8; 32]);
+        assert_noop!(
+            Governance::add_council_member(
+                RawOrigin::Root.into(),
+                overflow,
+                CouncilRole::Member,
+            ),
+            Error::<Test>::CouncilSizeExceeded
+        );
+    });
+}
+
+// ─── Scenario Council 7: 2/3 threshold canonical compile-detect ─────
+
+#[test]
+fn council_scenario_7_veto_threshold_2_of_3_canonical() {
+    use crate::pallet::council_veto_threshold;
+
+    // 2/3 ceiling division canonical canonical:
+    assert_eq!(council_veto_threshold(0), 0);
+    assert_eq!(council_veto_threshold(1), 1); // ceiling(2/3) = 1
+    assert_eq!(council_veto_threshold(2), 2); // ceiling(4/3) = 2
+    assert_eq!(council_veto_threshold(3), 2); // ceiling(6/3) = 2
+    assert_eq!(council_veto_threshold(4), 3); // ceiling(8/3) = 3
+    assert_eq!(council_veto_threshold(5), 4); // ceiling(10/3) = 4
+    assert_eq!(council_veto_threshold(6), 4); // ceiling(12/3) = 4
+    assert_eq!(council_veto_threshold(7), 5); // ceiling(14/3) = 5
+}
+
 // ─── Scenario 10: Full lifecycle walkthrough canonical ──────────────
 
 #[test]

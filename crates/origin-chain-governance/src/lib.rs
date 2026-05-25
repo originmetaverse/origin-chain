@@ -124,6 +124,43 @@ pub mod pallet {
         Withdrawn,
     }
 
+    /// CouncilRole canonical — Technical Council member roles per CHN-4 5.2.
+    #[derive(
+        Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, Copy, PartialEq, Eq,
+        RuntimeDebug,
+    )]
+    pub enum CouncilRole {
+        /// Standard council member canonical (1 vote in veto threshold).
+        Member,
+        /// Council Chair canonical (1 vote + tie-breaking authority Phase 5.5+).
+        Chair,
+    }
+
+    /// CouncilMember canonical struct per CHN-4 5.2 Technical Council.
+    ///
+    /// MaxEncodedLen canonical: ~42 bytes (32 account + 8 block + 1 role + padding).
+    #[derive(
+        Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, PartialEq, Eq,
+        RuntimeDebug,
+    )]
+    pub struct CouncilMember {
+        /// AccountId canonical del council member.
+        pub account: origin_chain_types::AccountId,
+        /// Block number canonical at which member joined.
+        pub joined_at_block: u64,
+        /// CouncilRole canonical (Member | Chair).
+        pub role: CouncilRole,
+    }
+
+    /// Maximum council size canonical per CHN-4 5.2 (7 members).
+    pub const MAX_COUNCIL_SIZE: u32 = 7;
+
+    /// Council veto threshold canonical canonical 2/3 per CHN-4 5.5.
+    /// `required_veto_votes = (council_size × 2 + 2) / 3` (ceiling division 2/3).
+    pub const fn council_veto_threshold(council_size: u32) -> u32 {
+        (council_size * 2 + 2) / 3
+    }
+
     /// Proposal canonical struct stored on-chain per pallet (Foundation OIP).
     #[derive(
         Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, PartialEq, Eq,
@@ -185,6 +222,22 @@ pub mod pallet {
         OptionQuery,
     >;
 
+    /// CHN-4 5.2 canonical: `Council<StorageMap<AccountId, CouncilMember>>` canonical.
+    ///
+    /// O(1) canonical Council membership lookup. Max 7 members per `MAX_COUNCIL_SIZE`.
+    #[pallet::storage]
+    #[pallet::getter(fn council_member_of)]
+    pub type Council<T: Config> =
+        StorageMap<_, Blake2_128Concat, T::AccountId, CouncilMember, OptionQuery>;
+
+    /// CHN-4 5.2 canonical: `CouncilSize<StorageValue<u32>>` current member count canonical.
+    ///
+    /// Tracked separately canonical for O(1) size check sin iterar StorageMap completo.
+    /// Used canonical en veto threshold calculation + add_council_member size enforcement.
+    #[pallet::storage]
+    #[pallet::getter(fn council_size)]
+    pub type CouncilSize<T: Config> = StorageValue<_, u32, ValueQuery>;
+
     /// Events emisión canonical (CHN-4 governance lifecycle).
     #[pallet::event]
     #[pallet::generate_deposit(pub(super) fn deposit_event)]
@@ -220,6 +273,22 @@ pub mod pallet {
             /// Tally nay_weight canonical.
             nay_weight: u128,
         },
+        /// Council member added canonical (Phase 5.2 CHN-4).
+        CouncilMemberAdded {
+            /// T::AccountId del new council member.
+            account: T::AccountId,
+            /// CouncilRole canonical (Member | Chair).
+            role: CouncilRole,
+            /// New council size canonical post-addition.
+            new_size: u32,
+        },
+        /// Council member removed canonical (Phase 5.2 CHN-4).
+        CouncilMemberRemoved {
+            /// T::AccountId del removed council member.
+            account: T::AccountId,
+            /// New council size canonical post-removal.
+            new_size: u32,
+        },
     }
 
     /// Pallet errors canonical.
@@ -241,6 +310,12 @@ pub mod pallet {
         AdvisorMayNotVote,
         /// CHN-4 canonical: proposer canonical ya existe con ese hash content (duplicate prevention).
         ProposalIdCollision,
+        /// CHN-4 5.2 canonical: account NO es council member (cannot veto).
+        NotCouncilMember,
+        /// CHN-4 5.2 canonical: account ya council member (duplicate add prevention).
+        AlreadyCouncilMember,
+        /// CHN-4 5.2 canonical: council size canonical exceeds MAX_COUNCIL_SIZE.
+        CouncilSizeExceeded,
     }
 
     /// Minimum stake canonical proposal submission per CHN-4 5.3.
@@ -401,6 +476,80 @@ pub mod pallet {
 
             Ok(())
         }
+
+        /// CHN-4 5.2 canonical: `add_council_member` Phase 5.2 dispatchable canonical.
+        ///
+        /// 6-step canonical flow: ensure_root + size_check + no_duplicate + build +
+        /// insert + emit.
+        #[pallet::call_index(3)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn add_council_member(
+            origin: OriginFor<T>,
+            account: T::AccountId,
+            role: CouncilRole,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+
+            let current_size = CouncilSize::<T>::get();
+            ensure!(
+                current_size < MAX_COUNCIL_SIZE,
+                Error::<T>::CouncilSizeExceeded
+            );
+
+            ensure!(
+                !Council::<T>::contains_key(&account),
+                Error::<T>::AlreadyCouncilMember
+            );
+
+            let block_number: u64 = <frame_system::Pallet<T>>::block_number()
+                .saturated_into::<u64>();
+            let member = CouncilMember {
+                account: origin_chain_types::AccountId::new(account_bytes::<T>(&account)),
+                joined_at_block: block_number,
+                role,
+            };
+
+            Council::<T>::insert(&account, member);
+            let new_size = current_size.saturating_add(1);
+            CouncilSize::<T>::put(new_size);
+
+            Self::deposit_event(Event::CouncilMemberAdded {
+                account,
+                role,
+                new_size,
+            });
+
+            Ok(())
+        }
+
+        /// CHN-4 5.2 canonical: `remove_council_member` Phase 5.2 dispatchable canonical.
+        ///
+        /// 5-step canonical flow: ensure_root + validate_exists + remove + decrement + emit.
+        #[pallet::call_index(4)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn remove_council_member(
+            origin: OriginFor<T>,
+            account: T::AccountId,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+
+            ensure!(
+                Council::<T>::contains_key(&account),
+                Error::<T>::NotCouncilMember
+            );
+
+            Council::<T>::remove(&account);
+            let current_size = CouncilSize::<T>::get();
+            let new_size = current_size.saturating_sub(1);
+            CouncilSize::<T>::put(new_size);
+
+            Self::deposit_event(Event::CouncilMemberRemoved {
+                account,
+                new_size,
+            });
+
+            Ok(())
+        }
     }
 
     /// Helper canonical para convert T::AccountId → 32-byte canonical.
@@ -410,6 +559,24 @@ pub mod pallet {
         let copy_len = encoded.len().min(32);
         bytes[..copy_len].copy_from_slice(&encoded[..copy_len]);
         bytes
+    }
+
+    /// Phase 5.2 canonical helpers — Council membership queries (pure read).
+    impl<T: Config> Pallet<T> {
+        /// Returns `true` si account canonical es council member.
+        pub fn is_council_member(account: &T::AccountId) -> bool {
+            Council::<T>::contains_key(account)
+        }
+
+        /// Returns current council size canonical (cached StorageValue).
+        pub fn current_council_size() -> u32 {
+            CouncilSize::<T>::get()
+        }
+
+        /// Returns required veto votes per current council size canonical (2/3 threshold).
+        pub fn required_veto_votes() -> u32 {
+            council_veto_threshold(Self::current_council_size())
+        }
     }
 
     /// Pure helpers canonical para Runtime API v0.0.31 consumers + tests.
