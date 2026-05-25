@@ -1,11 +1,11 @@
-//! # pallet-origin-fees — Phase 2.4 scaffold v0.0.20
+//! # pallet-origin-fees — Phase 2.4 real impl v0.0.22
 //!
 //! Cross-pillar fee economy pallet canonical per OCAFB-1..6 + Mathi
 //! `OitFeeSchedule` consumer. Joint DC `origin_chain_amis_fee_bridge_v1`
 //! (`drawer_wing_palace_design_contracts_f024b8611caab85cc8a5ed5a`) abierto
 //! 2026-05-24 (Mathi+Charon joint, **6/7 firmas** sesión 3+, deadline 2026-06-21).
 //!
-//! ## Status canonical: v0.0.20 — Scaffold trait-first foundation
+//! ## Status canonical: v0.0.22 — Real impl + mock runtime integration tests E2E
 //!
 //! Este crate provee:
 //! - Vendor copy `OitFeeSchedule` trait (Mathi commit `ce4fafb`) ✅
@@ -13,23 +13,23 @@
 //! - Vendor copy `entitlement_unlocked` const fn (OCAFB-4 matrix) ✅
 //! - Vendor copy `compute_fee` formula (OCAFB-5) ✅
 //! - Vendor copy `OitFeeScheduleMock` test harness (OCAFB-6) ✅
-//! - Pallet Config trait canonical (scaffold-level) ✅
-//! - Storage `AccountFees<StorageMap>` (scaffold-level) ✅
+//! - Pallet Config trait canonical ✅
+//! - Storage `AccountFees<StorageMap>` con saturating arithmetic ✅
 //! - Events canonical `FeeCharged` + `FeeRefunded` + `EntitlementBlocked` ✅
-//! - Errors canonical (PROV-like pattern) ✅
-//! - Scaffold dispatchable `compute_fee_for_action` ✅
+//! - Errors canonical (mirror PROV pattern Phase 2.1) ✅
+//! - **Real `compute_fee_for_action` dispatchable canonical (v0.0.22) ✅**
+//! - **Mock runtime + 10 integration tests E2E canonical (v0.0.22, pattern v0.0.18 mirror) ✅**
+//! - Pure `query_fee` helper canonical para Runtime API consumer (v0.0.22 ✅, exposed v0.0.23)
 //!
-//! ## Lo que NO funciona aún (v0.0.22 real impl + v0.0.23 Runtime API)
+//! ## Lo que NO funciona aún (v0.0.23 Runtime API)
 //!
-//! - Real `compute_fee_for_action` impl con storage assertions end-to-end (v0.0.22)
-//! - Mock runtime integration tests E2E (v0.0.22, pattern v0.0.18 mirror)
-//! - Runtime API canonical `FeesApi.query_fee_for_action` read-only (v0.0.23)
+//! - Runtime API canonical `FeesApi.query_fee_for_action` read-only RPC declaration + runtime impl (v0.0.23)
 //!
-//! ## Roadmap canonical post-v0.0.20
+//! ## Roadmap canonical post-v0.0.22
 //!
-//! 1. **v0.0.20 (ESTA)**: Scaffold trait-first compile-only canonical
-//! 2. **v0.0.21**: Wired runtime composition Index 8 canonical
-//! 3. **v0.0.22**: Real `compute_fee_for_action` impl + mock runtime integration tests E2E
+//! 1. v0.0.20: Scaffold trait-first compile-only canonical ✅
+//! 2. v0.0.21: Wired runtime composition Index 8 canonical ✅
+//! 3. **v0.0.22 (ESTA)**: Real `compute_fee_for_action` impl + mock runtime integration tests E2E ✅
 //! 4. **v0.0.23**: Runtime API `FeesApi` declaration + impl en runtime canonical
 //! 5. **v0.1.0** (post Q3 2026 testnet): full integration end-to-end
 //!
@@ -61,7 +61,7 @@ pub use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 pub mod pallet {
     use frame_support::pallet_prelude::*;
     use frame_system::pallet_prelude::*;
-    use origin_chain_types::ChainAction;
+    use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 
     /// Pallet configuration trait canonical.
     ///
@@ -197,57 +197,108 @@ pub mod pallet {
         FeeOverflow,
     }
 
-    /// Dispatchables canonical (scaffold v0.0.20 — real impl v0.0.22).
+    /// Dispatchables canonical (real impl v0.0.22).
     #[pallet::call]
     impl<T: Config> Pallet<T> {
-        /// OCAFB-5 canonical: `compute_fee_for_action` scaffold dispatchable.
+        /// OCAFB-5 canonical: `compute_fee_for_action` real dispatchable.
         ///
-        /// **SCAFFOLD v0.0.20 canonical**: real impl deferred a v0.0.22 cuando
-        /// Config canonical wire-up `OitFeeSchedule` trait. Current canonical solo
-        /// validates basic state (origin signed) + emite placeholder event canonical.
+        /// **Real impl v0.0.22**: Pure function call vendor `compute_fee()`
+        /// + storage update `AccountFees` + event emission canonical. Mathi
+        /// `OitFeeSchedule` trait consumed CLIENT-SIDE (off-chain) — tx submitter
+        /// queries Mathi per-user → assembles tx con hw + sub baked → submits.
+        /// Pattern análogo Phase 2.1 `attest_asset(origin, ValidationAttestation)`
+        /// (ValidationAttestation pre-assembled by Noesis client-side).
         ///
-        /// Flow canonical 5-step per OCAFB-5 (v0.0.22 real):
+        /// Flow canonical 5-step per OCAFB-5:
         /// 1. `ensure_signed(origin)` canonical
-        /// 2. Get `hw = oit_schedule.current_hardware_tier(user_id)` + `sub = ...`
-        /// 3. Call vendor `compute_fee(base, hw, sub, action)` canonical
-        /// 4. Insert fee record en `AccountFees` StorageMap canonical
+        /// 2. Call vendor `compute_fee(base, hw, sub, action)` canonical (pure fn)
+        /// 3. Si `fee == u64::MAX` → entitlement blocked → emit event + error
+        /// 4. Update `AccountFees<StorageMap>` con saturating arithmetic
         /// 5. Emit `FeeCharged` event canonical
         #[pallet::call_index(0)]
         #[pallet::weight(Weight::from_parts(10_000, 0))]
         pub fn compute_fee_for_action(
             origin: OriginFor<T>,
             action: ChainAction,
-            _base: u64,
+            base: u64,
+            hw: HardwareTier,
+            sub: SubscriptionTier,
         ) -> DispatchResult {
-            // Verify origin canonical signed.
+            // Step 1: ensure origin signed canonical
             let who = ensure_signed(origin)?;
 
-            // SCAFFOLD v0.0.20: emit placeholder event canonical.
-            // Real impl v0.0.22: integrate Mathi OitFeeSchedule + storage insert.
+            // Step 2: compute fee canonical via vendor pure fn (OCAFB-5 formula)
+            let fee = crate::compute_fee(base, hw, sub, action);
+
+            // Step 3: handle entitlement blocked canonical (OCAFB-4 Inmutable #37)
+            // Note: NO event emission here — FRAME canonical reverts events on Err.
+            // `EntitlementBlocked` event variant reserved para Phase 2.5 future
+            // `with_storage_layer` pattern (preserve events on error vía dispatch
+            // transaction). Caller infers blocked entitlement from `Err(EntitlementLocked)`.
+            if fee == u64::MAX {
+                return Err(Error::<T>::EntitlementLocked.into());
+            }
+
+            // Step 4: update AccountFees<StorageMap> canonical con saturating
+            let mut history = AccountFees::<T>::get(&who).unwrap_or_default();
+            history.total_paid = history.total_paid.saturating_add(fee as u128);
+            history.action_count = history.action_count.saturating_add(1);
+            AccountFees::<T>::insert(&who, history);
+
+            // Step 5: emit FeeCharged event canonical (OCAFB-5)
             Self::deposit_event(Event::FeeCharged {
                 who,
                 action,
-                fee_charged: 0, // placeholder until v0.0.22 real impl
+                fee_charged: fee,
             });
 
             Ok(())
+        }
+    }
+
+    /// Pure helper canonical para Runtime API v0.0.23 consumer + tests.
+    ///
+    /// Read-only query canonical sin storage mutation. Wraps vendor `compute_fee`
+    /// para namespace consistency canonical Runtime API `FeesApi.query_fee_for_action`.
+    impl<T: Config> Pallet<T> {
+        /// Query fee canonical sin charge (read-only, no storage write).
+        ///
+        /// Consumed canonical por:
+        /// - `FeesApi.query_fee_for_action` Runtime API canonical (v0.0.23)
+        /// - Mock runtime tests v0.0.22 canonical
+        /// - Client-side pricing preview canonical (Irhis Web + Codex + Trinity)
+        pub fn query_fee(
+            action: ChainAction,
+            base: u64,
+            hw: HardwareTier,
+            sub: SubscriptionTier,
+        ) -> u64 {
+            crate::compute_fee(base, hw, sub, action)
         }
     }
 }
 
 extern crate alloc;
 
+// v0.0.22 — Mock runtime canonical + integration tests E2E OCAFB-5 flow.
+// Pattern v0.0.18 mirror (Phase 2.1 mock runtime integration tests).
+#[cfg(test)]
+pub mod mock;
+
+#[cfg(test)]
+mod tests_integration;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Compile-time tests canonical scaffold v0.0.20.
-    // Mock runtime integration tests canonical = v0.0.22 next slice.
+    // Compile-time tests canonical pallet.
+    // Mock runtime integration tests canonical = `tests_integration` module v0.0.22.
 
     #[test]
-    fn pallet_scaffold_compiles_canonical() {
-        // Scaffold compiles — verified by cargo check.
-        // Real mock runtime integration tests = v0.0.22 (pattern v0.0.18 mirror).
+    fn pallet_compiles_canonical() {
+        // Pallet compiles canonical — verified by cargo check.
+        // Real mock runtime integration tests = `tests_integration` module v0.0.22.
     }
 
     #[test]

@@ -17,6 +17,9 @@
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub enum HardwareTier {
     /// Raspberry Pi 5, mobile phones, low-end ARM — multiplier 0.1×. Hero gated out.
     EmbeddedArm,
@@ -53,6 +56,9 @@ impl HardwareTier {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub enum AssetQualityTier {
     /// Standard quality — available to all hardware tiers. No surcharge.
     Standard,
@@ -89,6 +95,9 @@ impl AssetQualityTier {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub enum SubscriptionTier {
     /// Free tier perpetua (Inmutable #37). Read ALL + basic Write + basic Transfer
     /// (≤10 OGC/day). Compute blocked — upgrade required.
