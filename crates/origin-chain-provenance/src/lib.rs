@@ -1,19 +1,34 @@
-//! # pallet-origin-provenance — Phase 2.1 scaffold v0.0.14
+//! # pallet-origin-provenance — Phase 2.1 COMPLETE + v0.0.18 mock runtime integration tests
 //!
 //! Asset attestation pallet canonical per CHN-7 + DC PROVENANCE_PALLET_V1
-//! (5/10 firmas hoy 2026-05-24, deadline ratificación 2026-05-29).
+//! (6/10 firmas sesión 3+ 2026-05-24, deadline ratificación 2026-05-29).
 //!
-//! ## Status canonical: v0.0.16 — Real Ed25519 verification implementada
+//! ## Status canonical: v0.0.18 — Mock runtime integration tests E2E own fixtures
 //!
 //! Este crate provee:
 //! - Storage layout canonical `StorageMap<AssetHash, AssetAttestation>` (PROV-2) ✅
 //! - Dispatchable canonical `attest_asset(origin, ValidationAttestation)` (PROV-3) ✅
-//! - **Real Ed25519 verify canonical via ed25519-dalek (PROV-4) ✅ v0.0.16**
+//! - Real Ed25519 verify canonical via ed25519-dalek (PROV-4) ✅ v0.0.16
 //! - OIT Level >= 3 enforcement canonical (PROV-5) ✅
 //! - is_anchorable check canonical (PROV-6) ✅
 //! - Events canonical `AssetAttested` + `AttestationRejected` (PROV-7) ✅
 //! - Errors canonical (PROV-4/5/6) ✅
 //! - Pallet Config trait canonical ✅
+//! - Runtime API canonical `verify_provenance` (PROV-8) ✅ v0.0.17
+//! - **Mock runtime + integration tests E2E own fixtures (v0.0.18 sesión 3+) ✅**
+//!
+//! ## v0.0.18 sesión 3+ mock runtime integration tests
+//!
+//! Per audit canonical sesión 3+ (`AUDIT_CHARON_SESION_3_STATE_V1.md`),
+//! Ergon E2E fixture diary claim aspirational sin shipped commit verified.
+//! Charon construye own fixtures basados en vendor copy ValidationAttestation
+//! real existente. 9 integration tests canonical:
+//!
+//! - 5 scenarios PROV-3 flow: passed_info anchored + warning anchored +
+//!   failed_critical rejected + passed_block_security rejected + anonymous_level_0 rejected
+//! - 4 additional: idempotency + tampered_signature + tampered_payload + 6-step walkthrough
+//!
+//! Mock runtime composition canonical via `construct_runtime!` macro (System + Provenance).
 //!
 //! ## Lo que NO funciona aún (post-Ergon sub-crate Cap 42+)
 //!
@@ -286,6 +301,16 @@ pub mod pallet {
 }
 
 extern crate alloc;
+
+// v0.0.18 — Mock runtime canonical + integration tests E2E PROV-3 flow.
+// Per audit canonical sesión 3+ (`AUDIT_CHARON_SESION_3_STATE_V1.md`),
+// own fixtures basados en vendor copy ValidationAttestation real existente
+// (no depender de Ergon E2E fixture diary claim aspirational).
+#[cfg(test)]
+pub mod mock;
+
+#[cfg(test)]
+mod tests_integration;
 
 #[cfg(test)]
 mod tests {

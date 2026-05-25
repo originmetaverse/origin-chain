@@ -28,6 +28,14 @@ ed25519-dalek = { workspace = true }
 parity-scale-codec = { workspace = true }
 scale-info = { workspace = true }
 
+[dev-dependencies]
+# Mock runtime canonical para integration tests v0.0.18 — PROV-3 E2E flow.
+# Per pallet Substrate convention: sp-io TestExternalities + sp-runtime
+# AccountId32 + frame_support construct_runtime macro.
+sp-core = { workspace = true, default-features = true }
+sp-io = { workspace = true, default-features = true }
+sp-runtime = { workspace = true, default-features = true }
+
 [features]
 default = ["std"]
 std = [
