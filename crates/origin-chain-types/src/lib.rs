@@ -46,6 +46,7 @@ pub mod attestation;
 pub mod errors;
 pub mod fees;
 pub mod governance;
+pub mod identity;
 pub mod ogc;
 pub mod pallets;
 pub mod provenance;
@@ -60,6 +61,7 @@ pub use attestation::{
 pub use errors::ChainError;
 pub use fees::{FeeCalculator, OperationKind};
 pub use governance::{GovernanceProposal, ProposalId, Vote, VoteStance};
+pub use identity::{AgentIdentity, AgentKind, Did};
 pub use ogc::{Ogc, OgcLedger};
 pub use pallets::{OriginFees, OriginProvenance, OriginValidatorEconomy, SlashReason};
 pub use provenance::{AgentChain, AgentChainBound, AssetAttestation, ProvenanceLedger};

@@ -2163,6 +2163,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
+name = "origin-chain-agent-identity"
+version = "0.0.1"
+dependencies = [
+ "blake3",
+ "frame-support",
+ "frame-system",
+ "origin-chain-types",
+ "parity-scale-codec",
+ "scale-info",
+ "sp-api",
+ "sp-core",
+ "sp-io",
+ "sp-runtime",
+]
+
+[[package]]
 name = "origin-chain-bridges"
 version = "0.0.1"
 dependencies = [
