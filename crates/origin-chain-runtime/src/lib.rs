@@ -295,7 +295,20 @@ mod runtime {
     #[runtime::pallet_index(8)]
     pub type Fees = origin_chain_fees::Pallet<Runtime>;
 
-    // Identity pallet DEFERRED a Phase 2.7 (canonical decision empírica
+    /// AgentIdentity pallet canonical (Phase 2.7 v0.0.25 wired canonical per
+    /// CHN-7 + Inmutable #41 AGI Cross-Species Co-authorship). AGI DIDs
+    /// canonical on-chain — AGIs first-class citizens del Origin Metaverse
+    /// pueden owning assets + signing transactions + DAO voting via DIDs
+    /// registrados. Scaffold-level v0.0.25: dispatchable `register_agent_did`
+    /// placeholder, real impl v0.0.26 + Runtime API v0.0.27.
+    ///
+    /// Naming canonical: alias `AgentIdentity` clearly distinguishes from
+    /// Substrate's `pallet-identity` (deferred canonical decision Phase 2.7
+    /// empírica 2026-05-21 documentada en configs.rs).
+    #[runtime::pallet_index(9)]
+    pub type AgentIdentity = origin_chain_agent_identity::Pallet<Runtime>;
+
+    // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7
     // (Inmutable #41 AGI DID Cross-Species Co-authorship).

@@ -191,7 +191,7 @@ fn print_info() {
     println!("Impl name:       {}", IMPL_NAME);
     println!("Runtime version: {}", RUNTIME_VERSION);
     println!();
-    println!("Pallets canonical (9):");
+    println!("Pallets canonical (10):");
     println!("  • Index 0  System              (frame_system foundational)");
     println!("  • Index 1  Timestamp           (pallet_timestamp block clock → Aura)");
     println!("  • Index 2  Balances            (pallet_balances OGC token CHN-2)");
@@ -201,6 +201,7 @@ fn print_info() {
     println!("  • Index 6  Session             (pallet_session 4h epoch rotation CHN-1)");
     println!("  • Index 7  Provenance          (pallet_origin_provenance asset attestation CHN-7) [Phase 2.1 COMPLETE v0.0.17]");
     println!("  • Index 8  Fees                (pallet_origin_fees cross-pillar economy OCAFB-1..6) [Phase 2.4 COMPLETE v0.0.23]");
+    println!("  • Index 9  AgentIdentity       (pallet_agent_identity AGI DIDs Inmutable #41) [Phase 2.7 scaffold v0.0.25]");
     println!();
     println!("Runtime APIs canonical (13):");
     println!("  • sp_api::Core                                  (version + execute_block)");

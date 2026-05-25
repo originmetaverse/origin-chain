@@ -360,3 +360,20 @@ impl origin_chain_provenance::Config for Runtime {
 impl origin_chain_fees::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
 }
+
+// ============================================================
+// origin_chain_agent_identity::Config — Phase 2.7 v0.0.25 wired
+// ============================================================
+//
+// pallet-agent-identity scaffold canonical (Phase 2.7 AGI DIDs Inmutable #41
+// AGI Cross-Species Co-authorship). Scaffold-level Config canonical v0.0.25:
+// solo RuntimeEvent association. Future canonical fields post-Phase 2.7 DC
+// ratify pending:
+//
+// - `MaxAgentChainLen: Get<u32>` (BoundedVec bound canonical para agent_chain)
+// - Custom origin canonical para Hybrid agent registration (governance Phase 5)
+// - Pallet weights canonical desde benchmarking real (post-Phase 4 testnet)
+
+impl origin_chain_agent_identity::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+}

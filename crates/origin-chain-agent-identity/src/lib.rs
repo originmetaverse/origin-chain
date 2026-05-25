@@ -116,7 +116,7 @@ pub mod pallet {
     /// - Custom origin canonical para Hybrid agent registration (governance)
     /// - Pallet weights canonical desde benchmarking real
     #[pallet::config]
-    pub trait Config: frame_system::Config<AccountId = origin_chain_types::AccountId> {
+    pub trait Config: frame_system::Config {
         /// Runtime event type canonical wired into `RuntimeEvent` aggregate.
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
@@ -136,16 +136,16 @@ pub mod pallet {
     #[pallet::storage]
     #[pallet::getter(fn identity_of)]
     pub type Identities<T: Config> =
-        StorageMap<_, Blake2_128Concat, origin_chain_types::AccountId, AgentIdentity, OptionQuery>;
+        StorageMap<_, Blake2_128Concat, T::AccountId, AgentIdentity, OptionQuery>;
 
-    /// Reverse lookup canonical: `DidToAccount<StorageMap<Did, AccountId>>`.
+    /// Reverse lookup canonical: `DidToAccount<StorageMap<Did, T::AccountId>>`.
     ///
-    /// O(1) lookup canonical desde DID → AccountId canonical para cross-pillar
+    /// O(1) lookup canonical desde DID → T::AccountId canonical para cross-pillar
     /// consumers (Codex .odoc author resolution, Trinity asset co-author lookup).
     #[pallet::storage]
     #[pallet::getter(fn account_of_did)]
     pub type DidToAccount<T: Config> =
-        StorageMap<_, Blake2_128Concat, Did, origin_chain_types::AccountId, OptionQuery>;
+        StorageMap<_, Blake2_128Concat, Did, T::AccountId, OptionQuery>;
 
     /// Events emisión canonical (CHN-7 + Inmutable #41).
     #[pallet::event]
@@ -155,8 +155,8 @@ pub mod pallet {
         ///
         /// Materializa Inmutable #41 Cross-Species Co-authorship compile-detect.
         AgentRegistered {
-            /// AccountId canonical del agent registered.
-            account: origin_chain_types::AccountId,
+            /// T::AccountId del agent registered canonical.
+            account: T::AccountId,
             /// DID canonical derived from public_key + schema version.
             did: Did,
             /// AgentKind canonical (Human + AGI + Hybrid).
@@ -167,8 +167,8 @@ pub mod pallet {
         /// Inmutable #41 cross-species explicit canonical — emitted SOLO cuando
         /// `agent_chain` canonical non-empty (Hybrid o collaborative registration).
         AgentBound {
-            /// AccountId canonical del agent.
-            account: origin_chain_types::AccountId,
+            /// T::AccountId del agent canonical.
+            account: T::AccountId,
             /// Number canonical de co-authors en agent_chain.
             co_author_count: u32,
         },
@@ -177,8 +177,8 @@ pub mod pallet {
         /// Phase 2.8 anticipated canonical: futuro update_provenance dispatchable
         /// para academic IP attestation post-registration canonical.
         AgentUpdated {
-            /// AccountId canonical del agent.
-            account: origin_chain_types::AccountId,
+            /// T::AccountId del agent canonical.
+            account: T::AccountId,
         },
     }
 
