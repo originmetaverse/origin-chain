@@ -599,6 +599,33 @@ impl_runtime_apis! {
             AgentIdentity::query_identity_of(&runtime_account)
         }
     }
+
+    // ============================================================
+    // Phase 5.1 canonical: Governance Runtime API canonical (v0.0.31)
+    // ============================================================
+    //
+    // Foundation governance frontend + 5 AI advisor agents (advise-only canonical)
+    // + cross-pillar consumers query canonical proposals + vote stances sin full
+    // node access. Pattern análogo ProvenanceApi + FeesApi + AgentIdentityApi —
+    // read-only RPC query canonical sin storage mutation.
+    //
+    // Phase 5.1 FOUNDATION COMPLETE canonical post-v0.0.31 🎉
+
+    impl origin_chain_governance::GovernanceApi<Block> for Runtime {
+        fn query_proposal(
+            id: origin_chain_types::ProposalId,
+        ) -> Option<origin_chain_governance::Proposal> {
+            Governance::query_proposal_of(id)
+        }
+
+        fn query_vote(
+            proposal_id: origin_chain_types::ProposalId,
+            voter: origin_chain_types::AccountId,
+        ) -> Option<origin_chain_types::VoteStance> {
+            let runtime_voter = ChainAccountId::from(voter.0);
+            Governance::query_vote_of(proposal_id, &runtime_voter)
+        }
+    }
 }
 
 // ============================================================

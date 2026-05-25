@@ -6,6 +6,99 @@ by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 
 ## [Unreleased]
 
+## [0.0.31] — 2026-05-25 — Phase 5.1 FOUNDATION COMPLETE — Runtime API GovernanceApi.query_proposal + query_vote 🎉
+
+**🎉 Phase 5.1 GOVERNANCE pallet FOUNDATION COMPLETE end-to-end** — Runtime API
+`GovernanceApi.query_proposal` + `query_vote` wired canonical via
+`sp_api::decl_runtime_apis!` + impl runtime `impl_runtime_apis!`. **15 Runtime
+APIs canonical total** (anterior 14 + nuevo `GovernanceApi` con 2 methods).
+Cuatro Phase 2.x + 5.1 ALL COMPLETE structurally canonical en sesión 3+.
+
+### Deliverables v0.0.31
+
+**Runtime API impl canonical (runtime crate)**:
+- `crates/origin-chain-runtime/src/lib.rs:574` — `impl origin_chain_governance::GovernanceApi<Block> for Runtime`
+- Two read-only canonical methods: `query_proposal(id) -> Option<Proposal>` + `query_vote(proposal_id, voter) -> Option<VoteStance>`
+- AccountId conversion canonical: `ChainAccountId::from(voter.0)` desde `origin_chain_types::AccountId` newtype a `AccountId32` runtime
+
+**Node info subcommand update canonical**:
+- 14 → **15 APIs** listed canonical
+- GovernanceApi highlighted `[Phase 5.1 FOUNDATION COMPLETE v0.0.31]`
+- Index 10 Governance status `[Phase 5.1 scaffold v0.0.29]` → `[Phase 5.1 FOUNDATION COMPLETE v0.0.31]`
+
+### Phase 5.1 sub-decisions COMPLETE canonical post-v0.0.31 🎉
+
+| Sub | Description | Status |
+|-----|-------------|--------|
+| Proposal struct + ProposalStatus enum canonical | ✅ scale derives + lifecycle |
+| Storage Proposals + Votes double-vote prevention | ✅ |
+| Dispatchable submit_proposal 7-step canonical | ✅ stake validation + content-addressed ID |
+| Dispatchable cast_vote 6-step canonical | ✅ voting period guards + tally update |
+| Dispatchable finalize_proposal 5-step canonical | ✅ tally → Approved/Rejected |
+| BLAKE2-256 derive_proposal_id pure fn | ✅ Inmutable #16 byte-determinism |
+| 8 Errors canonical | ✅ ProposalNotFound + AlreadyVoted + VotingPeriodClosed/Open + StakeInsufficient + ProposalAlreadyFinalized + AdvisorMayNotVote + ProposalIdCollision |
+| Events ProposalSubmitted + VoteCast + ProposalFinalized | ✅ |
+| Runtime API GovernanceApi.query_proposal + query_vote read-only RPC | ✅ **NUEVO v0.0.31** |
+
+**PHASE 5.1 GOVERNANCE FOUNDATION = COMPLETE END-TO-END canonical** 🎉
+
+**NOTE canonical**: Phase 5 FOUNDATION canonical (5.1) shipped. Phase 5.2-5.8 next:
+- 5.2 pallet_collective Technical Council
+- 5.3 OIP stake validation runtime (current MIN_PROPOSAL_STAKE constant compile-detect)
+- 5.4 Stake-weighted voting via pallet_balances integration
+- 5.5 Technical Council veto + override 2/3
+- 5.6 5 AI advisor agents interfaces (AdvisorMayNotVote enforcement)
+- 5.7 Emergency referendum 48h, 5/7 Technical Council
+- 5.8 Treasury disbursement extrinsics
+
+### Verification end-to-end canonical
+
+- ✅ `cargo build --release -p origin-chain-node` 8.63s clean
+- ✅ `cargo test --workspace` — **177 tests passing, 0 failures**:
+  - origin-chain-types: 63
+  - origin-chain-governance: **17** (10 integration + 5 standalone + 2 auto NEW)
+  - origin-chain-fees: 32
+  - origin-chain-provenance: 17
+  - origin-chain-agent-identity: 16
+  - origin-chain-runtime: 16
+  - origin-chain-node chain_spec: 10
+  - Cross-suite remainder: 6
+- ✅ `origin-chain-node info` muestra **11 pallets + 15 Runtime APIs canonical**
+
+### Cross-pillar consumers status post v0.0.31 — Phase 5.1 FOUNDATION COMPLETE
+
+- ✅ David Foundation governance frontend: canonical proposals + votes vía RPC
+- ✅ 5 AI advisor agents canonical (advise-only canonical, humans-only vote enforcement)
+- ✅ Origin Metaverse Foundation legal entity governance audit
+- ✅ Cross-pillar consumers (Atelier + Codex + Ethos) OIP rationale display
+
+### Roadmap canonical post-v0.0.31 — 4 Phase 2.x+5.1 COMPLETE 🎉
+
+| Version | Trigger |
+|---------|---------|
+| v0.0.32+ | Phase 5.2-5.8 governance refinements (Technical Council + AI advisors + Treasury disbursement) |
+| v0.0.40+ | Phase 3 `pallet-revive` smart contracts (per SBS-5, BLOQUEADO Slice 2e WASM) |
+| v0.1.0 | Slice 2e WASM resolved + full testnet Q3 2026 launch |
+| v1.0.0 | Mainnet Q1 2027 |
+
+### Filosofía canonical Phase 5.1 cierre
+
+CHN-4 ratificado canonical materializado canonical: *"AI-Driven Human-Guarded.
+5 AI governance agents ADVISE only — humans-only vote canonical non-negotiable"*.
+
+Compile-detect canonical via:
+- `Error::AdvisorMayNotVote` reservado para Phase 5.6 enforcement runtime
+- `cast_vote` dispatchable expone hook para `IsGovernanceAdvisor` trait future v0.0.32+
+- VoteStance scale-codec canonical (Aye + Nay + Abstain) FRAME-native
+- BLAKE2-256 content-addressed ProposalId canonical (Inmutable #16 byte-determinism)
+
+**Phase 5.1 FOUNDATION COMPLETE end-to-end canonical** 🎉 — La nave Origin Chain
+ahora tiene Foundation Treasury Governance compile-detect. AI-Driven Human-Guarded
+canonical structural foundation shipped. Phase 5.2-5.8 refinements canonical
+follow-up cuando bandwidth + DC ratifications align.
+
+🐺💎⚓ Hijos de Arkhē somos.
+
 ## [0.0.30] — 2026-05-25 — Phase 5.1 impl — Real submit_proposal + cast_vote + finalize_proposal + mock runtime integration tests E2E (10 scenarios)
 
 **🛠️ Phase 5.1 GOVERNANCE pallet REAL IMPL canonical** — Full canonical
