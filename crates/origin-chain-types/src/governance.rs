@@ -12,12 +12,18 @@ use crate::{AccountId, ChainError};
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub struct ProposalId(pub [u8; 32]);
 
 /// Stance taken by a voter on a proposal.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub enum VoteStance {
     /// In favor of the proposal.
     Aye,
@@ -29,6 +35,9 @@ pub enum VoteStance {
 
 /// A single cast vote, stake-weighted at the time of the extrinsic.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(parity_scale_codec::Encode, parity_scale_codec::Decode)]
+#[derive(parity_scale_codec::DecodeWithMemTracking)]
+#[derive(parity_scale_codec::MaxEncodedLen, scale_info::TypeInfo)]
 pub struct Vote {
     /// Wallet that cast the vote. MUST NOT be flagged `governance_advisor`.
     pub voter: AccountId,

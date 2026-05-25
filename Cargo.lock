@@ -2212,7 +2212,15 @@ dependencies = [
 name = "origin-chain-governance"
 version = "0.0.1"
 dependencies = [
+ "frame-support",
+ "frame-system",
  "origin-chain-types",
+ "parity-scale-codec",
+ "scale-info",
+ "sp-api",
+ "sp-core",
+ "sp-io",
+ "sp-runtime",
 ]
 
 [[package]]
