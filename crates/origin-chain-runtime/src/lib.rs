@@ -565,6 +565,29 @@ impl_runtime_apis! {
             Fees::query_fee(action, base, hw, sub)
         }
     }
+
+    // ============================================================
+    // Phase 2.7 canonical: AgentIdentity Runtime API canonical (v0.0.27)
+    // ============================================================
+    //
+    // Cross-pillar consumers (Trinity / Mathi / Codex / Atelier / Ethos / Ergon)
+    // pueden query agent identity canonical via RPC sin full node access.
+    // Pattern canonical análogo ProvenanceApi (Phase 2.1 v0.0.17) + FeesApi
+    // (Phase 2.4 v0.0.23) — read-only RPC query canonical sin storage mutation.
+    //
+    // Phase 2.7 COMPLETE canonical post-v0.0.27 🎉
+
+    impl origin_chain_agent_identity::AgentIdentityApi<Block> for Runtime {
+        fn query_identity(
+            account: origin_chain_types::AccountId,
+        ) -> Option<origin_chain_types::AgentIdentity> {
+            // Note: account es origin_chain_types::AccountId newtype, but storage
+            // canonical key es T::AccountId = ChainAccountId = AccountId32. Convert
+            // canonical bytes-level (both son 32-byte representations).
+            let runtime_account = ChainAccountId::from(account.0);
+            AgentIdentity::query_identity_of(&runtime_account)
+        }
+    }
 }
 
 // ============================================================

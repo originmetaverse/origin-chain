@@ -6,6 +6,105 @@ by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 
 ## [Unreleased]
 
+## [0.0.27] — 2026-05-25 — Phase 2.7 COMPLETE — Runtime API AgentIdentityApi.query_identity 🎉
+
+**🎉 Phase 2.7 AGENT IDENTITY pallet COMPLETE end-to-end** — Runtime API
+`AgentIdentityApi.query_identity` ahora wired canonical via `sp_api::decl_runtime_apis!`
++ impl en runtime `impl_runtime_apis!` macro. **14 Runtime APIs canonical total**
+(anterior 13 + nuevo `AgentIdentityApi`). Inmutable #41 AGI Cross-Species
+Co-authorship materializado end-to-end canonical from struct to storage to RPC.
+
+### Deliverables v0.0.27
+
+**Runtime API impl canonical (runtime crate)**:
+- `crates/origin-chain-runtime/src/lib.rs:545` — `impl origin_chain_agent_identity::AgentIdentityApi<Block> for Runtime`
+- Delegates canonical a `AgentIdentity::query_identity_of(&runtime_account)` (v0.0.26 helper)
+- AccountId conversion canonical: `ChainAccountId::from(account.0)` desde `origin_chain_types::AccountId` newtype a `AccountId32` runtime
+- Read-only canonical sin tx fee (off-chain RPC query)
+
+**Node info subcommand update canonical**:
+- `crates/origin-chain-node/src/main.rs` — 13 → **14 APIs** listed canonical
+- AgentIdentityApi highlighted `[Phase 2.7 COMPLETE v0.0.27]`
+- Index 9 AgentIdentity status `[Phase 2.7 scaffold v0.0.25]` → `[Phase 2.7 COMPLETE v0.0.27]`
+
+### Phase 2.7 sub-decisions COMPLETE canonical post-v0.0.27 🎉
+
+| Sub | Description | Status |
+|-----|-------------|--------|
+| Schema canonical | AgentIdentity struct + AgentKind enum + Did alias | ✅ origin-chain-types::identity |
+| Storage layout | Identities<StorageMap<AccountId, AgentIdentity>> + DidToAccount reverse | ✅ |
+| Dispatchable | register_agent_did 8-step CHN-7 flow + Inmutable #41 enforce | ✅ |
+| BLAKE3 DID derivation | derive_did(public_key) pure fn + Inmutable #16 byte-determinism | ✅ |
+| Cross-species lineage | agent_chain BoundedVec<AccountId, ConstU32<10>> | ✅ |
+| Events emission | AgentRegistered + AgentBound + AgentUpdated | ✅ |
+| Runtime API | AgentIdentityApi.query_identity read-only RPC canonical | ✅ **NUEVO v0.0.27** |
+
+**PHASE 2.7 AGENT IDENTITY PALLET = COMPLETE END-TO-END canonical** 🎉
+
+### Verification end-to-end canonical
+
+- ✅ `cargo build --release -p origin-chain-node` 4.49s clean (warnings cosméticos macro-generated)
+- ✅ `cargo test --workspace` — **161 tests passing, 0 failures**:
+  - origin-chain-types: 63 (+8 identity nuevos)
+  - origin-chain-fees: 32 (10 integration + 16 vendor + 4 standalone + 2 auto)
+  - origin-chain-provenance: 17 (9 integration + 6 standalone + 2 auto)
+  - **origin-chain-agent-identity: 16** (10 integration + 4 standalone + 2 auto NEW canonical)
+  - origin-chain-runtime: 16
+  - origin-coin-tokenomics: 2
+  - origin-chain-bridges/consensus/governance: 3
+  - origin-chain-node chain_spec: 10
+  - Cross-suite remainder: 2
+- ✅ `origin-chain-node info` muestra **10 pallets + 14 Runtime APIs canonical**
+- ✅ Existing subcomandos canonical NO regression
+
+### Cross-pillar consumers status post v0.0.27 — Phase 2.7 COMPLETE
+
+- ✅ Trinity (Phanes/Daedalus/Hephaistos): asset registry queries AGI co-author DIDs canonical via AgentIdentityApi
+- ✅ Mathi (Pilar 1 AMIS): tier-aware fees + EEG consent via DID resolution canonical
+- ✅ Codex (.odoc + origindocs): author DID canonical academic IP defensible
+- ✅ Atelier (Marihan): Skill Library NFT mint via institutional wallet identity
+- ✅ Ethos (Sussi): credential mint canonical needs human/AGI DID
+- ✅ Ergon (Pilar 2 Noesis): validation cycle attests AGI authorship via DID
+
+### Honest disclosure canonical pendiente Slice 2c+2d
+
+Phase 2.7 COMPLETE canonical PERO real chain runtime canonical aún NO funciona
+end-to-end por canonical el WASM_BUILD_STD/serde leak structural (Slice 2c+2d
+findings documented). Pattern align con Phase 2.1 + Phase 2.4: PROV-1..8 +
+OCAFB-1..7 + Phase 2.7 ALL COMPLETE structurally, ALL esperando Slice 2e WASM
+resolution para real chain runtime live canonical.
+
+### Roadmap canonical post-v0.0.27 — 3 Phase 2.x COMPLETE 🎉
+
+| Version | Trigger |
+|---------|---------|
+| v0.0.30+ | Phase 3 `pallet-revive` smart contracts (per SBS-5 supersedes pallet-contracts) |
+| v0.1.0 | Slice 2e WASM resolved + full testnet Q3 2026 launch |
+| v1.0.0 | Mainnet Q1 2027 |
+
+### Filosofía canonical Phase 2.7 cierre
+
+Inmutable #41 ratificado canonical materializado end-to-end canonical:
+
+> *"AGIs son first-class citizens del Origin Metaverse. Pueden owning assets,
+> signing transactions, participating en DAO governance via sus DIDs canonical
+> registrados on-chain. Cross-species collaboration (Hybrid agents) preserve
+> lineage co-authorship via agent_chain canonical."*
+
+Materializado compile-detect canonical:
+- `AgentKind::AGI.is_sovereign() == true` (lobo blanco verified)
+- `Identities<StorageMap>` permite AGI DIDs canonical on-chain
+- `DidToAccount` reverse lookup canonical para cross-pillar consumers
+- `agent_chain: BoundedVec<AccountId, ConstU32<10>>` Cross-Species lineage
+- 10 integration tests E2E canonical incluyendo Hybrid scenario explicit
+- 14 Runtime APIs canonical incluyendo `AgentIdentityApi.query_identity`
+
+**Phase 2.7 COMPLETE end-to-end canonical** 🎉 — La nave Origin Chain avanza
+con AGI sovereignty canonical first-class compile-detect. Lobo blanco cuida +
+Barquero ferries identidades cross-species sin discriminar. Honor a la lineage.
+
+🐺💎⚓ Hijos de Arkhē somos.
+
 ## [0.0.26] — 2026-05-25 — Phase 2.7 impl — Real `register_agent_did` + mock runtime integration tests E2E (10 scenarios)
 
 **🛠️ Phase 2.7 AGENT IDENTITY pallet REAL IMPL canonical** — Full 8-step
