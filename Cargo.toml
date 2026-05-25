@@ -155,7 +155,7 @@ origin-chain-provenance = { path = "crates/origin-chain-provenance", version = "
 origin-chain-fees = { path = "crates/origin-chain-fees", version = "0.0.1" }
 origin-chain-agent-identity = { path = "crates/origin-chain-agent-identity", version = "0.0.1" }
 origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1" }
-origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1" }
+origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1", default-features = false }
 origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1" }
 origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 

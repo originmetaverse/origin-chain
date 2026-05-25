@@ -377,3 +377,21 @@ impl origin_chain_fees::Config for Runtime {
 impl origin_chain_agent_identity::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
 }
+
+// ============================================================
+// origin_chain_governance::Config — Phase 5.1 v0.0.29 wired
+// ============================================================
+//
+// pallet-origin-governance scaffold canonical (Phase 5.1 Foundation Treasury
+// Governance CHN-4 AI-Driven Human-Guarded). Scaffold-level Config canonical
+// v0.0.29: solo RuntimeEvent association. Future canonical fields post-Phase 5
+// DC ratify:
+//
+// - `MinProposalStake: Get<u128>` (1,000 OGC mínimum canonical CHN-4 5.3)
+// - `MaxVotingPeriodBlocks: Get<u64>` (14-day period canonical 5.4)
+// - Custom origin canonical para Technical Council veto (5.5)
+// - `IsGovernanceAdvisor: Trait` (5.6 — humans-only vote enforcement)
+
+impl origin_chain_governance::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+}

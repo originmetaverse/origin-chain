@@ -2263,6 +2263,7 @@ dependencies = [
  "log",
  "origin-chain-agent-identity",
  "origin-chain-fees",
+ "origin-chain-governance",
  "origin-chain-provenance",
  "origin-chain-types",
  "pallet-aura",

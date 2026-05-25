@@ -308,6 +308,17 @@ mod runtime {
     #[runtime::pallet_index(9)]
     pub type AgentIdentity = origin_chain_agent_identity::Pallet<Runtime>;
 
+    /// Governance pallet canonical (Phase 5.1 v0.0.29 wired canonical per CHN-4
+    /// Foundation Treasury Governance). AI-Driven Human-Guarded canonical: 5 AI
+    /// advisor agents ADVISE only canonical, humans-only vote non-negotiable.
+    /// Scaffold-level v0.0.29: dispatchables submit_proposal + cast_vote +
+    /// finalize_proposal placeholders, real impl v0.0.30 + Runtime API v0.0.31.
+    ///
+    /// Naming canonical: alias `Governance` clearly canonical (NO conflict con
+    /// trait `GovernanceProposal` en `origin_chain_types::governance`).
+    #[runtime::pallet_index(10)]
+    pub type Governance = origin_chain_governance::Pallet<Runtime>;
+
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7

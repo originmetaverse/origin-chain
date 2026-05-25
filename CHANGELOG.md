@@ -6,6 +6,29 @@ by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 
 ## [Unreleased]
 
+## [0.0.29] — 2026-05-25 — Phase 5.1 wired — Governance pallet runtime composition Index 10
+
+**🔌 Phase 5.1 GOVERNANCE pallet WIRED runtime composition canonical** —
+`origin-chain-governance` añadido al `#[frame_support::runtime]` macro como
+Index 10 (post-AgentIdentity Index 9). 10 → **11 pallets** composed canonical.
+Config trait `RuntimeEvent` association wired canonical en `crates/origin-chain-runtime/src/configs.rs`
+(pattern Provenance + Fees + AgentIdentity mirror).
+
+### Deliverables v0.0.29
+
+- `crates/origin-chain-runtime/src/lib.rs:315` — `#[runtime::pallet_index(10)] pub type Governance = origin_chain_governance::Pallet<Runtime>;`
+- `crates/origin-chain-runtime/src/configs.rs:382` — `impl origin_chain_governance::Config for Runtime { type RuntimeEvent = RuntimeEvent; }`
+- `crates/origin-chain-runtime/Cargo.toml` — `origin-chain-governance.workspace = true` dep + std feature
+- `Cargo.toml` workspace — `origin-chain-governance` dep `default-features = false` (FRAME pallet canonical no_std-compatible)
+- `crates/origin-chain-node/src/main.rs` — 10 → **11 pallets** listed canonical + Index 10 Governance highlighted `[Phase 5.1 scaffold v0.0.29]`
+
+### Verification end-to-end canonical
+
+- ✅ `cargo build -p origin-chain-runtime` 15.69s clean (warnings cosméticos macro-generated)
+- ✅ `cargo test --workspace` — **165 tests passing**, 0 failures
+- ✅ `origin-chain-node info` muestra 11 pallets canonical
+- ✅ Existing subcomandos canonical NO regression
+
 ## [0.0.28] — 2026-05-25 — Phase 5.1 scaffold — origin-chain-governance pallet (CHN-4 Foundation Treasury)
 
 **🏛️ Phase 5.1 GOVERNANCE pallet SCAFFOLD trait-first foundation** — Foundation

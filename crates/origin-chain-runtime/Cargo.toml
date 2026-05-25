@@ -52,6 +52,10 @@ origin-chain-fees.workspace = true
 # (Inmutable #41 AGI DIDs Cross-Species Co-authorship)
 origin-chain-agent-identity.workspace = true
 
+# Phase 5.1 v0.0.29: origin-chain-governance wired runtime composition Index 10 canonical
+# (CHN-4 Foundation Treasury Governance, AI-Driven Human-Guarded canonical)
+origin-chain-governance.workspace = true
+
 # RuntimeAPI canonical (sp_api::impl_runtime_apis! consumers)
 sp-offchain.workspace = true
 sp-genesis-builder.workspace = true
@@ -106,6 +110,7 @@ std = [
     "origin-chain-provenance/std",
     "origin-chain-fees/std",
     "origin-chain-agent-identity/std",
+    "origin-chain-governance/std",
     "sp-offchain/std",
     "sp-genesis-builder/std",
     "sp-transaction-pool/std",
