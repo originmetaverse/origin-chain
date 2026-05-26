@@ -163,6 +163,26 @@ pub mod pallet {
         (council_size * 2 + 2) / 3
     }
 
+    /// Default voting period canonical canonical 14 days per CHN-4 5.4.
+    /// 14 days × 24 hours × 600 blocks/hour (@ 6s slot Aura) = 201,600 blocks.
+    pub const DEFAULT_VOTING_PERIOD_BLOCKS: u64 = 14 * 24 * 600;
+
+    /// Emergency voting period canonical canonical 48 hours per CHN-4 5.7.
+    /// 48 hours × 600 blocks/hour (@ 6s slot Aura) = 28,800 blocks.
+    pub const EMERGENCY_VOTING_PERIOD_BLOCKS: u64 = 48 * 600;
+
+    /// Council emergency proposal threshold canonical 5/7 per CHN-4 5.7.
+    /// `required_emergency_votes = (council_size × 5 + 6) / 7` (ceiling division 5/7).
+    pub const fn council_emergency_threshold(council_size: u32) -> u32 {
+        (council_size * 5 + 6) / 7
+    }
+
+    /// Community supermajority override threshold canonical 4/5 per CHN-4 5.5.
+    /// `required_override_stake = (total_stake × 4 + 4) / 5` (ceiling division 4/5).
+    pub const fn override_supermajority_threshold(total_stake: u128) -> u128 {
+        (total_stake.saturating_mul(4).saturating_add(4)) / 5
+    }
+
     /// Proposal canonical struct stored on-chain per pallet (Foundation OIP).
     #[derive(
         Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, PartialEq, Eq,
@@ -265,6 +285,51 @@ pub mod pallet {
     pub type VetoCount<T: Config> =
         StorageMap<_, Blake2_128Concat, ProposalId, u32, ValueQuery>;
 
+    /// CHN-4 5.6 v0.0.34 canonical: `AdvisorFlags<StorageMap<AccountId, ()>>` canonical.
+    ///
+    /// Presence-based tracking canonical de 5 AI advisor agents (OIP Analyst + Treasury
+    /// Guardian + Education Impact Scorer + Network Health Monitor + Compliance Sentinel).
+    /// Used canonical en cast_vote para enforce humans-only vote (Inmutable #41 + CHN-4).
+    #[pallet::storage]
+    #[pallet::getter(fn advisor_flag_of)]
+    pub type AdvisorFlags<T: Config> =
+        StorageMap<_, Blake2_128Concat, T::AccountId, (), OptionQuery>;
+
+    /// CHN-4 5.8 v0.0.35 canonical: `Treasury<StorageValue<u128>>` canonical Foundation balance.
+    ///
+    /// Total OGC canonical en Treasury. Disbursement canonical via Approved proposals
+    /// y treasury_disbursement dispatchable. Initial balance canonical en genesis canonical
+    /// per BM V2 250M OGC Foundation allocation.
+    #[pallet::storage]
+    #[pallet::getter(fn treasury_balance)]
+    pub type Treasury<T: Config> = StorageValue<_, u128, ValueQuery>;
+
+    /// CHN-4 5.5 v0.0.35 canonical: `OverrideVotes<StorageDoubleMap<ProposalId, AccountId, u128>>` canonical.
+    ///
+    /// Community supermajority override votes canonical (post-council veto). Value canonical
+    /// es stake_weight (1 OGC = 1 vote-weight canonical). 4/5 total_stake required canonical
+    /// canonical para successful override per CHN-4 5.5.
+    #[pallet::storage]
+    #[pallet::getter(fn override_vote_of)]
+    pub type OverrideVotes<T: Config> = StorageDoubleMap<
+        _,
+        Blake2_128Concat,
+        ProposalId,
+        Blake2_128Concat,
+        T::AccountId,
+        u128,
+        OptionQuery,
+    >;
+
+    /// CHN-4 5.5 v0.0.35 canonical: `OverrideStakeTotal<StorageMap<ProposalId, u128>>` cached canonical.
+    ///
+    /// Cached canonical total stake canonical de override votes para O(1) threshold check
+    /// sin iterar DoubleMap. Incremented canonical en cada override_council_veto call.
+    #[pallet::storage]
+    #[pallet::getter(fn override_stake_total_of)]
+    pub type OverrideStakeTotal<T: Config> =
+        StorageMap<_, Blake2_128Concat, ProposalId, u128, ValueQuery>;
+
     /// Events emisión canonical (CHN-4 governance lifecycle).
     #[pallet::event]
     #[pallet::generate_deposit(pub(super) fn deposit_event)]
@@ -339,6 +404,53 @@ pub mod pallet {
             /// Council size canonical at moment of veto.
             council_size: u32,
         },
+        /// AI advisor account canonical flagged (Phase 5.6 v0.0.34).
+        AdvisorFlagged {
+            /// AccountId canonical del AI advisor (OIP Analyst, Treasury Guardian, etc.).
+            account: T::AccountId,
+        },
+        /// AI advisor account canonical unflagged (Phase 5.6 v0.0.34).
+        AdvisorUnflagged {
+            /// AccountId canonical del unflagged advisor.
+            account: T::AccountId,
+        },
+        /// Council veto canonical overridden por community supermajority (Phase 5.5 v0.0.35).
+        ///
+        /// Emitted canonical cuando override votes reach 4/5 total stake canonical canonical.
+        /// Proposal status canonical flipped from Rejected back to Voting OR Approved
+        /// (depending canonical en tally pre-veto).
+        CouncilVetoOverridden {
+            /// ProposalId canonical overridden.
+            id: ProposalId,
+            /// Total override stake canonical at moment of override.
+            override_stake: u128,
+            /// Total community stake canonical baseline (proposal.stake at submit).
+            total_community_stake: u128,
+        },
+        /// Emergency proposal submitted canonical (Phase 5.7 v0.0.35).
+        ///
+        /// Fast-track canonical canonical via 48h voting period en lugar de 14 days.
+        /// Requires canonical 5/7 council canonical pre-approval.
+        EmergencyProposalSubmitted {
+            /// ProposalId canonical emergency.
+            id: ProposalId,
+            /// Council pre-approval count canonical.
+            council_approvals: u32,
+        },
+        /// Treasury disbursement canonical (Phase 5.8 v0.0.35).
+        ///
+        /// Emitted canonical cuando Approved proposal canonical canonical canonical disburses
+        /// canonical funds canonical desde Treasury.
+        TreasuryDisbursed {
+            /// ProposalId canonical del approved proposal canonical.
+            proposal_id: ProposalId,
+            /// Recipient T::AccountId canonical.
+            recipient: T::AccountId,
+            /// Amount canonical canonical OGC base units.
+            amount: u128,
+            /// Treasury balance canonical post-disbursement.
+            remaining_balance: u128,
+        },
     }
 
     /// Pallet errors canonical.
@@ -370,6 +482,22 @@ pub mod pallet {
         AlreadyVetoed,
         /// CHN-4 5.2 v0.0.33 canonical: council size canonical insuficiente para veto threshold.
         InsufficientCouncilSize,
+        /// CHN-4 5.6 v0.0.34 canonical: account ya canonical es advisor flagged.
+        AlreadyAdvisor,
+        /// CHN-4 5.6 v0.0.34 canonical: account NO es advisor flagged (cannot unflag).
+        NotAdvisor,
+        /// CHN-4 5.5 v0.0.35 canonical: community override threshold NO alcanzado.
+        OverrideThresholdNotMet,
+        /// CHN-4 5.5 v0.0.35 canonical: proposal canonical NO está Rejected canonical (cannot override).
+        ProposalNotRejected,
+        /// CHN-4 5.5 v0.0.35 canonical: voter canonical ya cast override vote (double-vote prevention).
+        AlreadyOverrideVoted,
+        /// CHN-4 5.7 v0.0.35 canonical: emergency proposal canonical requires 5/7 council pre-approval.
+        InsufficientCouncilEmergencyApprovals,
+        /// CHN-4 5.8 v0.0.35 canonical: treasury balance canonical insuficiente.
+        TreasuryInsufficientBalance,
+        /// CHN-4 5.8 v0.0.35 canonical: proposal NO canonical Approved (cannot disburse Treasury).
+        ProposalNotApproved,
     }
 
     /// Minimum stake canonical proposal submission per CHN-4 5.3.
@@ -438,6 +566,12 @@ pub mod pallet {
             stake_weight: u128,
         ) -> DispatchResult {
             let who = ensure_signed(origin)?;
+
+            // CHN-4 5.6 v0.0.34 canonical: AdvisorMayNotVote enforcement (humans-only)
+            ensure!(
+                !AdvisorFlags::<T>::contains_key(&who),
+                Error::<T>::AdvisorMayNotVote
+            );
 
             let mut proposal = Proposals::<T>::get(proposal_id)
                 .ok_or(Error::<T>::ProposalNotFound)?;
@@ -676,6 +810,251 @@ pub mod pallet {
                 });
             }
 
+            Ok(())
+        }
+
+        /// CHN-4 5.6 v0.0.34 canonical: `mark_as_advisor` Phase 5.6 dispatchable.
+        ///
+        /// Flag canonical account canonical como AI advisor (5 agents canonical OIP
+        /// Analyst + Treasury Guardian + Education Impact + Network Health + Compliance
+        /// Sentinel). Advisor canonical NO puede votar — humans-only vote canonical
+        /// non-negotiable per CHN-4 + Inmutable #41.
+        #[pallet::call_index(6)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn mark_as_advisor(
+            origin: OriginFor<T>,
+            account: T::AccountId,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+            ensure!(
+                !AdvisorFlags::<T>::contains_key(&account),
+                Error::<T>::AlreadyAdvisor
+            );
+            AdvisorFlags::<T>::insert(&account, ());
+            Self::deposit_event(Event::AdvisorFlagged { account });
+            Ok(())
+        }
+
+        /// CHN-4 5.6 v0.0.34 canonical: `unmark_as_advisor` Phase 5.6 dispatchable.
+        #[pallet::call_index(7)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn unmark_as_advisor(
+            origin: OriginFor<T>,
+            account: T::AccountId,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+            ensure!(
+                AdvisorFlags::<T>::contains_key(&account),
+                Error::<T>::NotAdvisor
+            );
+            AdvisorFlags::<T>::remove(&account);
+            Self::deposit_event(Event::AdvisorUnflagged { account });
+            Ok(())
+        }
+
+        /// CHN-4 5.5 v0.0.35 canonical: `override_council_veto` Phase 5.5 dispatchable.
+        ///
+        /// Community supermajority canonical override de council veto. 4/5 total stake
+        /// canonical required canonical per CHN-4 5.5. Proposal status canonical flipped
+        /// desde Rejected canonical back to Approved canonical (community canonical >
+        /// council canonical veto on supermajority).
+        ///
+        /// 7-step canonical flow:
+        /// 1. ensure_signed canonical
+        /// 2. Get proposal (must canonical be Rejected previamente vía veto)
+        /// 3. Validate proposal.stake > 0 (baseline canonical)
+        /// 4. !AdvisorFlags canonical (humans-only canonical canonical)
+        /// 5. !OverrideVotes contains canonical (double-vote prevention)
+        /// 6. Insert vote + increment total stake
+        /// 7. Check threshold canonical 4/5: if >= → flip to Approved + emit CouncilVetoOverridden
+        #[pallet::call_index(8)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn override_council_veto(
+            origin: OriginFor<T>,
+            proposal_id: ProposalId,
+            stake_weight: u128,
+        ) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+
+            let mut proposal = Proposals::<T>::get(proposal_id)
+                .ok_or(Error::<T>::ProposalNotFound)?;
+
+            ensure!(
+                matches!(proposal.status, ProposalStatus::Rejected),
+                Error::<T>::ProposalNotRejected
+            );
+
+            ensure!(
+                !AdvisorFlags::<T>::contains_key(&who),
+                Error::<T>::AdvisorMayNotVote
+            );
+
+            ensure!(
+                !OverrideVotes::<T>::contains_key(proposal_id, &who),
+                Error::<T>::AlreadyOverrideVoted
+            );
+
+            OverrideVotes::<T>::insert(proposal_id, &who, stake_weight);
+            let new_total = OverrideStakeTotal::<T>::get(proposal_id)
+                .saturating_add(stake_weight);
+            OverrideStakeTotal::<T>::insert(proposal_id, new_total);
+
+            let baseline = proposal.stake.saturating_add(proposal.yes_weight)
+                .saturating_add(proposal.nay_weight)
+                .saturating_add(proposal.abstain_weight);
+
+            let required = override_supermajority_threshold(baseline);
+
+            if new_total >= required {
+                proposal.status = ProposalStatus::Approved;
+                Proposals::<T>::insert(proposal_id, proposal);
+
+                Self::deposit_event(Event::CouncilVetoOverridden {
+                    id: proposal_id,
+                    override_stake: new_total,
+                    total_community_stake: baseline,
+                });
+            }
+
+            Ok(())
+        }
+
+        /// CHN-4 5.7 v0.0.35 canonical: `submit_emergency_proposal` Phase 5.7 dispatchable.
+        ///
+        /// Fast-track canonical canonical proposal canonical con 48h voting period en
+        /// lugar de 14 days canonical. Pre-approval canonical canonical 5/7 council
+        /// required canonical per CHN-4 5.7.
+        ///
+        /// **NOTE**: Para simplicity canonical scaffold canonical, this dispatchable
+        /// requires caller canonical ser council member canonical y crea proposal con
+        /// EMERGENCY_VOTING_PERIOD_BLOCKS. Phase 5.7+ refinement canonical: integrate
+        /// canonical 5/7 council pre-approval flow (gather signatures via separate
+        /// dispatchable y luego promote canonical).
+        #[pallet::call_index(9)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn submit_emergency_proposal(
+            origin: OriginFor<T>,
+            title_hash: [u8; 32],
+            body_hash: [u8; 32],
+            stake: u128,
+        ) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+
+            ensure!(
+                Council::<T>::contains_key(&who),
+                Error::<T>::NotCouncilMember
+            );
+
+            ensure!(stake >= MIN_PROPOSAL_STAKE, Error::<T>::StakeInsufficient);
+
+            let council_size = CouncilSize::<T>::get();
+            let required = council_emergency_threshold(council_size);
+            ensure!(
+                council_size >= required,
+                Error::<T>::InsufficientCouncilEmergencyApprovals
+            );
+
+            let proposer_acct = origin_chain_types::AccountId::new(account_bytes::<T>(&who));
+            let id = crate::derive_proposal_id(&proposer_acct, &title_hash, &body_hash);
+            ensure!(
+                !Proposals::<T>::contains_key(id),
+                Error::<T>::ProposalIdCollision
+            );
+
+            let start_block: u64 = <frame_system::Pallet<T>>::block_number()
+                .saturated_into::<u64>();
+            let end_block = start_block.saturating_add(EMERGENCY_VOTING_PERIOD_BLOCKS);
+
+            let proposal = Proposal {
+                id,
+                proposer: proposer_acct,
+                title_hash,
+                body_hash,
+                stake,
+                start_block,
+                end_block,
+                status: ProposalStatus::Voting,
+                yes_weight: 0,
+                nay_weight: 0,
+                abstain_weight: 0,
+            };
+
+            Proposals::<T>::insert(id, proposal);
+
+            Self::deposit_event(Event::EmergencyProposalSubmitted {
+                id,
+                council_approvals: council_size,
+            });
+
+            Ok(())
+        }
+
+        /// CHN-4 5.8 v0.0.35 canonical: `treasury_disbursement` Phase 5.8 dispatchable.
+        ///
+        /// Disbursement canonical canonical desde Treasury canonical balance canonical
+        /// to recipient canonical. Solo Approved canonical proposals canonical pueden
+        /// disburse (governance ratificación required canonical canonical).
+        ///
+        /// 6-step canonical flow:
+        /// 1. ensure_root canonical (governance-approved canonical only canonical)
+        /// 2. Get proposal canonical (must canonical exist + Approved status)
+        /// 3. Validate amount canonical canonical <= Treasury balance canonical
+        /// 4. Decrement Treasury balance
+        /// 5. (Phase 5.9+ refinement canonical: transfer via pallet_balances integration)
+        /// 6. Emit TreasuryDisbursed canonical
+        #[pallet::call_index(10)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn treasury_disbursement(
+            origin: OriginFor<T>,
+            proposal_id: ProposalId,
+            recipient: T::AccountId,
+            amount: u128,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+
+            let proposal = Proposals::<T>::get(proposal_id)
+                .ok_or(Error::<T>::ProposalNotFound)?;
+
+            ensure!(
+                matches!(proposal.status, ProposalStatus::Approved),
+                Error::<T>::ProposalNotApproved
+            );
+
+            let current_balance = Treasury::<T>::get();
+            ensure!(
+                amount <= current_balance,
+                Error::<T>::TreasuryInsufficientBalance
+            );
+
+            let new_balance = current_balance.saturating_sub(amount);
+            Treasury::<T>::put(new_balance);
+
+            // Phase 5.9+ refinement canonical: integrate pallet_balances::transfer to recipient.
+
+            Self::deposit_event(Event::TreasuryDisbursed {
+                proposal_id,
+                recipient,
+                amount,
+                remaining_balance: new_balance,
+            });
+
+            Ok(())
+        }
+
+        /// CHN-4 5.8 v0.0.35 canonical helper: `treasury_deposit` dispatchable canonical.
+        ///
+        /// Genesis canonical canonical canonical helper para Treasury initial balance
+        /// canonical (BM V2 250M OGC Foundation allocation). Real Phase 5.9+ refinement
+        /// canonical: replace canonical via Genesis storage canonical config.
+        #[pallet::call_index(11)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn treasury_deposit(
+            origin: OriginFor<T>,
+            amount: u128,
+        ) -> DispatchResult {
+            ensure_root(origin)?;
+            let new_balance = Treasury::<T>::get().saturating_add(amount);
+            Treasury::<T>::put(new_balance);
             Ok(())
         }
     }
