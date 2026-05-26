@@ -17,6 +17,10 @@
 
 use sp_runtime::impl_opaque_keys;
 
+// Slice 2e Layer 5 fix: import Vec for no_std impl_opaque_keys macro expansion.
+extern crate alloc;
+use alloc::vec::Vec;
+
 impl_opaque_keys! {
     /// Canonical session keys para Origin Chain validators canonical.
     ///

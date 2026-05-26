@@ -52,10 +52,11 @@ origin-chain-fees.workspace = true
 # (Inmutable #41 AGI DIDs Cross-Species Co-authorship)
 origin-chain-agent-identity.workspace = true
 
-# Slice 2e v0.0.35 — Direct getrandom canonical dep canonical para activate
-# `custom` feature canonical via Cargo feature unification (transitive
-# via const-random-macro → macro_magic → frame-support-procedural).
-getrandom = { workspace = true }
+# Slice 2e v0.0.36 — Direct getrandom deps (both 0.2 + 0.3 transitive):
+# 0.2 via const-random-macro → frame-support-procedural
+# 0.3 via ahash → schnellru → sp-trie → frame-support
+getrandom_02 = { workspace = true }
+getrandom_03 = { workspace = true }
 
 # Phase 5.1 v0.0.29: origin-chain-governance wired runtime composition Index 10 canonical
 # (CHN-4 Foundation Treasury Governance, AI-Driven Human-Guarded canonical)

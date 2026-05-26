@@ -148,15 +148,15 @@ log = { version = "0.4", default-features = false }
 # ============================================================
 # Internal crates canonical (workspace path deps)
 # ============================================================
-origin-chain-types = { path = "crates/origin-chain-types", version = "0.0.1" }
-origin-chain-consensus = { path = "crates/origin-chain-consensus", version = "0.0.1" }
-origin-coin-tokenomics = { path = "crates/origin-coin-tokenomics", version = "0.0.1" }
-origin-chain-provenance = { path = "crates/origin-chain-provenance", version = "0.0.1" }
-origin-chain-fees = { path = "crates/origin-chain-fees", version = "0.0.1" }
-origin-chain-agent-identity = { path = "crates/origin-chain-agent-identity", version = "0.0.1" }
-origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1" }
+origin-chain-types = { path = "crates/origin-chain-types", version = "0.0.1", default-features = false }
+origin-chain-consensus = { path = "crates/origin-chain-consensus", version = "0.0.1", default-features = false }
+origin-coin-tokenomics = { path = "crates/origin-coin-tokenomics", version = "0.0.1", default-features = false }
+origin-chain-provenance = { path = "crates/origin-chain-provenance", version = "0.0.1", default-features = false }
+origin-chain-fees = { path = "crates/origin-chain-fees", version = "0.0.1", default-features = false }
+origin-chain-agent-identity = { path = "crates/origin-chain-agent-identity", version = "0.0.1", default-features = false }
+origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1", default-features = false }
 origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1", default-features = false }
-origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1" }
+origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1", default-features = false }
 origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 
 # ============================================================
@@ -172,17 +172,21 @@ origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 # (no on-chain RNG needed para Phase 1.6 ChainSpec build).
 
 # ============================================================
-# Slice 2e v0.0.35 — Direct getrandom canonical dep canonical para activate
-# `custom` feature canonical via Cargo feature unification.
+# Slice 2e v0.0.36 — Direct getrandom deps para activate `custom` feature
+# via Cargo feature unification (both 0.2 + 0.3 transitive in FRAME stack).
 # ============================================================
 #
-# Empirical Slice 2e investigation 2026-05-26: getrandom 0.2.17 transitive
-# via const-random-macro → macro_magic → frame-support-procedural.
-# Workspace canonical declares getrandom 0.2 con `custom` feature canonical
-# enabled — Cargo unification ensures wasm32-unknown-unknown target compat
-# canonical via custom RNG source (FRAME runtime provides via sp-io).
+# Empirical Slice 2e investigation:
+# - getrandom 0.2.17 transitive via const-random-macro → frame-support-procedural
+# - getrandom 0.3.4 transitive via ahash → schnellru → sp-trie → frame-support
+#
+# Cargo feature unification ensures wasm32-unknown-unknown target compat
+# vía custom RNG source (FRAME runtime provides via sp-io).
+#
+# `custom` feature activates pre-0.3 versions; `std` para 0.3+ branches.
 
-getrandom = { version = "0.2", default-features = false, features = ["custom"] }
+getrandom_02 = { package = "getrandom", version = "0.2", default-features = false, features = ["custom"] }
+getrandom_03 = { package = "getrandom", version = "0.3", default-features = false, features = ["wasm_js"] }
 
 [profile.release]
 # Slice 2b finding canonical: lto/codegen-units customization triggers alloc
