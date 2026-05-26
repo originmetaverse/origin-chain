@@ -1,28 +1,39 @@
-//! # Build script — Slice 2d findings registered, deferred future session
+//! # Build script — Slice 2e v0.0.35 canonical investigation
 //!
-//! Slice 2c attempts 1-4 (Slice 2b 2026-05-21): direct serde / pin / profile /
-//! build_using_defaults — ALL NO solved alloc/exchange_malloc conflict.
+//! ## History
 //!
-//! Slice 2c attempt #5 + Slice 2d (sesión 2 cont 2026-05-24):
-//! - WASM_BUILD_STD=0 explicit override → alloc/exchange_malloc RESUELTO
-//! - NEW layer surface: panic_impl duplicate via serde/std leak transitive
-//! - Diagnostic via cargo tree --target wasm32 -e features: identified
-//!   `origin-chain-types feature "std"` → `serde feature "std"` activation path
-//! - Root cause: algún dep transitive activates types/std en wasm32 build
-//!   incluso con --no-default-features (probable: macro expansion automation)
+//! - **Slice 2c attempts 1-4** (2026-05-21): direct serde / pin / profile /
+//!   build_using_defaults — ALL NO solved alloc/exchange_malloc conflict.
+//! - **Slice 2c attempt #5 + Slice 2d** (2026-05-24): WASM_BUILD_STD=0 explicit
+//!   override → alloc/exchange_malloc RESUELTO. NEW layer: panic_impl duplicate
+//!   via serde/std leak transitive.
+//! - **Slice 2e v0.0.35** (2026-05-26): re-enable substrate-wasm-builder canonical
+//!   con `wasm-build` feature gate. Investigate [patch.crates-io] serde override
+//!   + types/std isolation empirical.
 //!
-//! ## Path forward Slice 2e future
+//! ## Usage canonical
 //!
-//! Requires architectural fix:
-//! - [patch.crates-io] serde override con strict no-std
-//! - O sp-io feature gate adjust
-//! - O wait stable2512-4+ upstream fix
+//! - Default (no feature): build script no-op, mock-WASM Slice 3 fallback active.
+//! - `--features wasm-build`: substrate-wasm-builder activated, real WASM_BINARY
+//!   build attempted. WASM_BUILD_STD=0 must be set to avoid alloc duplicate.
 //!
-//! Mientras Slice 2e land, build script no-op + Slice 3 (v0.0.13) mock-WASM
-//! fallback (chain_spec.rs en node crate via serde_json puro) sigue siendo
-//! path estable. Cross-pillar consumers (Trinity/Codex/Ethos/Atelier) ya
-//! pueden consumir ChainSpec JSON output sin necesidad runtime WASM real.
+//! ## Path forward post-Slice 2e canonical
+//!
+//! Si serde/std leak resolved → Phase 3 pallet-revive smart contracts unblocked
+//! Si NOT resolved → document next attempt path (upstream Substrate stable2512-4+
+//! wait OR sp-io feature gate audit deeper OR alternative WASM builder).
 
+#[cfg(feature = "wasm-build")]
 fn main() {
-    // No-op — Slice 2e future resolves WASM_BINARY. Slice 3 mock-WASM estable.
+    substrate_wasm_builder::WasmBuilder::new()
+        .with_current_project()
+        .export_heap_base()
+        .import_memory()
+        .build();
+}
+
+#[cfg(not(feature = "wasm-build"))]
+fn main() {
+    // No-op — Slice 3 mock-WASM fallback active.
+    // Enable real WASM build with `cargo build --features wasm-build`.
 }

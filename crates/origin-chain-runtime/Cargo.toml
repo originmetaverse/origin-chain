@@ -52,6 +52,11 @@ origin-chain-fees.workspace = true
 # (Inmutable #41 AGI DIDs Cross-Species Co-authorship)
 origin-chain-agent-identity.workspace = true
 
+# Slice 2e v0.0.35 — Direct getrandom canonical dep canonical para activate
+# `custom` feature canonical via Cargo feature unification (transitive
+# via const-random-macro → macro_magic → frame-support-procedural).
+getrandom = { workspace = true }
+
 # Phase 5.1 v0.0.29: origin-chain-governance wired runtime composition Index 10 canonical
 # (CHN-4 Foundation Treasury Governance, AI-Driven Human-Guarded canonical)
 origin-chain-governance.workspace = true
@@ -78,14 +83,17 @@ log.workspace = true
 serde_json.workspace = true
 
 [build-dependencies]
-# Slice 2c+2d findings registered (build.rs doc): WASM_BUILD_STD=0 resuelve
-# alloc/exchange_malloc pero descubre serde/std leak via types/std transitive
-# activation. Slice 2e future: [patch.crates-io] serde override o sp-io gate
-# adjust o stable2512-4+ upstream fix. Mientras tanto: no-op + Slice 3 mock-WASM.
-# substrate-wasm-builder = { workspace = true, optional = true }
+# Slice 2e v0.0.35 — Re-enabled substrate-wasm-builder for active investigation.
+# Slice 2c+2d findings: WASM_BUILD_STD=0 resuelve alloc/exchange_malloc pero
+# descubre serde/std leak via types/std transitive activation. Slice 2e attempt:
+# patch.crates-io serde override + types/std isolation.
+substrate-wasm-builder = { version = "26.0.1", optional = true }
 
 [features]
 default = ["std"]
+# Slice 2e v0.0.35 — WASM build feature gate canonical.
+# Enable with `--features wasm-build` para build real WASM_BINARY canonical.
+wasm-build = ["substrate-wasm-builder"]
 std = [
     "origin-chain-types/std",
     "sp-core/std",

@@ -159,6 +159,31 @@ origin-chain-governance = { path = "crates/origin-chain-governance", version = "
 origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1" }
 origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 
+# ============================================================
+# Slice 2e v0.0.35 — canonical [patch.crates-io] WASM dependency overrides
+# ============================================================
+#
+# Empirical finding canonical 2026-05-26: getrandom 0.2.17 default config NO
+# compatible canonical wasm32-unknown-unknown target. Substrate runtime WASM
+# requires custom canonical RNG source canonical, NOT browser JS fallback.
+#
+# Patch canonical: enable getrandom `custom` feature para permit FRAME runtime
+# provide RNG via sp-io::offchain (off-chain worker) o panic placeholder
+# (no on-chain RNG needed para Phase 1.6 ChainSpec build).
+
+# ============================================================
+# Slice 2e v0.0.35 — Direct getrandom canonical dep canonical para activate
+# `custom` feature canonical via Cargo feature unification.
+# ============================================================
+#
+# Empirical Slice 2e investigation 2026-05-26: getrandom 0.2.17 transitive
+# via const-random-macro → macro_magic → frame-support-procedural.
+# Workspace canonical declares getrandom 0.2 con `custom` feature canonical
+# enabled — Cargo unification ensures wasm32-unknown-unknown target compat
+# canonical via custom RNG source (FRAME runtime provides via sp-io).
+
+getrandom = { version = "0.2", default-features = false, features = ["custom"] }
+
 [profile.release]
 # Slice 2b finding canonical: lto/codegen-units customization triggers alloc
 # recompile en wbuild → duplicate exchange_malloc lang item canonical. Defaults
