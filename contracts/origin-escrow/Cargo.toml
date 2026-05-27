@@ -1,0 +1,41 @@
+[package]
+name = "origin-escrow"
+version = "0.1.0"
+edition = "2021"
+authors = [
+    "Charon <charon@originmetaverse.com>",
+    "David Herran <david@dreamhousestudios.com>",
+    "Origin Metaverse community",
+]
+license = "MIT OR Apache-2.0"
+description = "Origin Chain Escrow contract template — multi-party + time-locked + dispute-enabled via Pillar 6 Tribunal integration. Para commerce + freelance + institutional partnerships. Second foundational template del Origin Contract Atelier."
+homepage = "https://originmetaverse.com"
+repository = "https://git.originmetaverse.com/Origin_Metaverse/arkhe-origin-chain"
+keywords = ["smart-contract", "escrow", "ink", "polkavm", "origin-metaverse"]
+categories = ["cryptography::cryptocurrencies", "no-std", "wasm"]
+
+[dependencies]
+ink = { version = "6.0.0-beta.1", default-features = false }
+scale = { package = "parity-scale-codec", version = "3.7", default-features = false, features = ["derive"] }
+scale-info = { version = "2.11", default-features = false, features = ["derive"] }
+
+[lib]
+path = "lib.rs"
+
+[features]
+default = ["std"]
+std = [
+    "ink/std",
+    "scale/std",
+    "scale-info/std",
+]
+ink-as-dependency = []
+e2e-tests = []
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "z"
+overflow-checks = false
+codegen-units = 1
+strip = "symbols"
