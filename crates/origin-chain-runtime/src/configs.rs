@@ -302,6 +302,13 @@ impl pallet_session::Config for Runtime {
     /// disable mechanism. Phase 2 NPoS introduces `UpToLimitWithReEnablingDisablingStrategy`
     /// canonical para slashing-based validator disabling per CHN-3.
     type DisablingStrategy = ();
+    /// **Stable2509-3 API additions (Ship 1.5 v0.0.38)**: pallet_session 43.0.0
+    /// requires Currency + KeyDeposit para session key registration deposit
+    /// economy. Phase 1 PoA simple: zero deposit canonical (genesis validators
+    /// static, no nominator-registered keys). Phase 2 NPoS introduces real
+    /// deposit canonical via parameter_type post-staking pallet integration.
+    type Currency = crate::Balances;
+    type KeyDeposit = frame_support::traits::ConstU128<0>;
     type WeightInfo = pallet_session::weights::SubstrateWeight<Runtime>;
 }
 
