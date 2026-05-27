@@ -99,6 +99,24 @@ pub const fn subsidy_basis_points(hw: HardwareTier, action: ChainAction) -> u32 
         (Ultra, Write) => 0,
         (Ultra, Compute) => 0,
         (Ultra, Transfer) => 0,
+        // Phase 3 SBS-5 contract actions — anti-clasista mapping interim
+        // (Slice 3.1 SCAFFOLD v0.0.37). Mappeo conservativo análogo a Write
+        // (DeployContract + UploadContractCode = storage-heavy) y Compute
+        // (CallContract = PolkaVM gas execution). Refinement Slice 3.2 cuando
+        // Mathi extiende OitFeeSchedule con measurements empíricos gas/deposit
+        // reales post-Phase 3 Ship 2 wired runtime Index 11.
+        (EmbeddedArm, DeployContract) => 9000,    // Pi 5 dev contracts canonical
+        (EmbeddedArm, CallContract) => 10000,     // educational call free
+        (EmbeddedArm, UploadContractCode) => 9000, // Pi 5 storage subsidy
+        (Portable, DeployContract) => 7500,
+        (Portable, CallContract) => 5000,
+        (Portable, UploadContractCode) => 7500,
+        (Desktop, DeployContract) => 2500,
+        (Desktop, CallContract) => 2500,
+        (Desktop, UploadContractCode) => 2500,
+        (Ultra, DeployContract) => 0,
+        (Ultra, CallContract) => 0,
+        (Ultra, UploadContractCode) => 0,
     }
 }
 
@@ -120,7 +138,18 @@ pub const fn entitlement_unlocked(tier: SubscriptionTier, action: ChainAction) -
         (Pro, Write) => true,
         (Pro, Compute) => true, // basic compute unlocked
         (Pro, Transfer) => true,
-        // Ultra: ALL incluyendo EEG Compute (Inmutable #18)
+        // Phase 3 SBS-5 contract actions Free tier — conservativo interim
+        // (Slice 3.1 SCAFFOLD v0.0.37). Free user blocked de smart contract
+        // operations por default. Refinement Slice 3.2 con Mathi: educational
+        // world override + Pi 5 dev path canonical via subscription upgrade
+        // gratuita post-OCAFB ratify Phase 3 maduración.
+        (Free, DeployContract) => false,        // requires Pro+ initial
+        (Free, CallContract) => false,          // requires Pro+ initial
+        (Free, UploadContractCode) => false,    // requires Pro+ initial
+        (Pro, DeployContract) => true,
+        (Pro, CallContract) => true,
+        (Pro, UploadContractCode) => true,
+        // Ultra: ALL incluyendo EEG Compute (Inmutable #18) y contracts
         (Ultra, _) => true,
     }
 }

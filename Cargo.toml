@@ -71,6 +71,16 @@ pallet-grandpa = { version = "40.0.0", default-features = false }
 # FRAME pallets canonical Phase 1.5 — Session rotation per CHN-1 4h epochs
 pallet-session = { version = "40.0.1", default-features = false }
 
+# ============================================================
+# Phase 3 — pallet-revive smart contracts per SBS-5 ratified
+# (supersedes CHN-6 v1.0 → CHN-6 v2.0 PolkaVM + ink! v6 + Solidity)
+# Version pin: 0.12.2 (canonical para stable2512-3, verified vía
+# github.com/paritytech/polkadot-sdk/blob/polkadot-stable2512-3/substrate/frame/revive/Cargo.toml).
+# Bump a 0.17.0 scope Phase 8+ (post-mainnet Substrate generation upgrade).
+# ============================================================
+pallet-revive = { version = "0.12.2", default-features = false }
+pallet-revive-uapi = { version = "0.13.0", default-features = false, features = ["scale"] }
+
 # pallet-identity DEFERRED a Phase 2.7 — canonical decision empírica 2026-05-21:
 # pallet-identity 41.0.0 usa ReservableCurrency trait (deprecated en stable2512,
 # replaced por fungible::Mutate). Compat work canonical es scope Phase 2.7 cuando
