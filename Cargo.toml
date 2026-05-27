@@ -83,12 +83,20 @@ pallet-session = { version = "43.0.0", default-features = false }
 # ============================================================
 # Phase 3 — pallet-revive smart contracts per SBS-5 ratified
 # (supersedes CHN-6 v1.0 → CHN-6 v2.0 PolkaVM + ink! v6 + Solidity)
-# Version pin: 0.12.2 (canonical para stable2512-3, verified vía
-# github.com/paritytech/polkadot-sdk/blob/polkadot-stable2512-3/substrate/frame/revive/Cargo.toml).
-# Bump a 0.17.0 scope Phase 8+ (post-mainnet Substrate generation upgrade).
+#
+# **Critical version decision (Ship 2 v0.0.39 audit empirical refinement)**:
+# Git source pin pulls duplicate copies de frame-system/sp-runtime canonical
+# (cargo trata git source + crates.io como crates distintos). Switch a crates.io
+# 0.10.1 published version post Ship 1.5 v0.0.38 workspace bump empírico —
+# bumped substrate generation pulls newer transitive deps clean per cargo
+# resolver canonical. pallet-revive 0.10.1 was pkg de polkadot-stable2509-3
+# release tag, deps match my bumped workspace stable2509-3 pin generation.
 # ============================================================
-pallet-revive = { version = "0.12.2", default-features = false }
-pallet-revive-uapi = { version = "0.13.0", default-features = false, features = ["scale"] }
+pallet-revive = { version = "0.10.1", default-features = false }
+
+# pallet-revive entry CONSOLIDATED arriba (línea 92) — Ship 1 v0.0.37 puro
+# crates.io 0.12.2 deprecated post Ship 1.5 v0.0.38 workspace bump + Ship 2
+# v0.0.39 git source canonical polkadot-stable2509-3 tag (0.10.1 matched generation).
 
 # pallet-identity DEFERRED a Phase 2.7 — canonical decision empírica 2026-05-21:
 # pallet-identity 41.0.0 usa ReservableCurrency trait (deprecated en stable2512,

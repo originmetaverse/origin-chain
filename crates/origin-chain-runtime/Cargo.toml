@@ -62,6 +62,12 @@ getrandom_03 = { workspace = true }
 # (CHN-4 Foundation Treasury Governance, AI-Driven Human-Guarded canonical)
 origin-chain-governance.workspace = true
 
+# Phase 3 Slice 3.1 v0.0.39: pallet-revive wired runtime composition Index 11
+# (SBS-5 ratificado supersedes CHN-6 v1.0 → PolkaVM RISC-V + ink! v6 + Solidity).
+# Smart contracts deployable canonical post Slice 3.1 SCAFFOLD COMPLETE (v0.0.41).
+# Workspace bump stable2509-3 v0.0.38 desbloqueó esta integración.
+pallet-revive.workspace = true
+
 # RuntimeAPI canonical (sp_api::impl_runtime_apis! consumers)
 sp-offchain.workspace = true
 sp-genesis-builder.workspace = true
@@ -120,6 +126,7 @@ std = [
     "origin-chain-fees/std",
     "origin-chain-agent-identity/std",
     "origin-chain-governance/std",
+    "pallet-revive/std",
     "sp-offchain/std",
     "sp-genesis-builder/std",
     "sp-transaction-pool/std",

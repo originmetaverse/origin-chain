@@ -319,6 +319,19 @@ mod runtime {
     #[runtime::pallet_index(10)]
     pub type Governance = origin_chain_governance::Pallet<Runtime>;
 
+    /// Revive pallet (Phase 3 Slice 3.1 v0.0.39 wired runtime canonical per SBS-5
+    /// ratificado, supersedes CHN-6 v1.0). Smart contracts PolkaVM RISC-V WASM
+    /// execution + ink! v6 (Rust) + Solidity (vía revive compiler) authoring paths.
+    /// AGI co-authoring preserved canonical (ink! v6 sigue siendo Rust-native).
+    /// Cross-pillar habilita: NFT mint (Marihan OMC), Escrow (Pilar 6),
+    /// Credential mint (Sussi Ethos), Staking (CHN-3 NPoS), origin-mdk
+    /// reconciliation (Marihan MDK §13). Scaffold-level v0.0.39: Config wired
+    /// con associated types per Asset Hub Westend reference + Origin chain_id
+    /// 9_120_005 (EIP-155 unique). Genesis + integration tests v0.0.40 +
+    /// ReviveApi v0.0.41.
+    #[runtime::pallet_index(11)]
+    pub type Revive = pallet_revive::Pallet<Runtime>;
+
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7

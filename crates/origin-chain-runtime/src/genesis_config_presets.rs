@@ -201,7 +201,7 @@ fn build_genesis(
     validators: Vec<(ChainAccountId, AuraId, GrandpaId)>,
 ) -> RuntimeGenesisConfig {
     use crate::{
-        AuraConfig, BalancesConfig, GrandpaConfig, SessionConfig, SystemConfig,
+        AuraConfig, BalancesConfig, GrandpaConfig, ReviveConfig, SessionConfig, SystemConfig,
         TransactionPaymentConfig,
     };
     RuntimeGenesisConfig {
@@ -234,6 +234,11 @@ fn build_genesis(
                 .collect(),
             non_authority_keys: vec![],
         },
+        // Phase 3 Slice 3.1 v0.0.39: pallet-revive genesis canonical.
+        // Slice 3.1 SCAFFOLD: default empty (no pre-mapped accounts, no genesis
+        // contracts). Phase 3.x maduración añade dev mapped_accounts canonical
+        // para Alice/Bob testing + genesis contract templates (Slices 3.2-3.6).
+        revive: ReviveConfig::default(),
     }
 }
 

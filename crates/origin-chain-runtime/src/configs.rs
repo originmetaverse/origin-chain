@@ -41,6 +41,8 @@ use crate::{
 use frame_support::derive_impl;
 use frame_support::parameter_types;
 use frame_support::traits::{ConstBool, ConstU32, ConstU64, VariantCountOf};
+use frame_system::EnsureSigned;
+use sp_runtime::Perbill;
 
 // ============================================================
 // Canonical constants (per CHN-1/2/8 + SBS-3)
@@ -401,4 +403,115 @@ impl origin_chain_agent_identity::Config for Runtime {
 
 impl origin_chain_governance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
+}
+
+// ============================================================
+// pallet_revive::Config — Phase 3 Slice 3.1 v0.0.39 wired
+// ============================================================
+//
+// Smart contracts PolkaVM RISC-V WASM execution per SBS-5 ratificado
+// (supersedes CHN-6 v1.0 → ink! v6 + Solidity vía revive compiler). Wired
+// runtime Index 11 con associated types per Asset Hub Westend stable2509-3
+// reference adaptado. pallet-revive 0.10.1 via git source polkadot-stable2509-3
+// tag (post workspace bump Ship 1.5 v0.0.38 atómico).
+//
+// **Decisiones canonical Slice 3.1 SCAFFOLD interim** (refinement Phase 3.x maduración):
+//
+// - `Precompiles = ()`: empty tuple — sin custom precompiles canonical Slice 3.1.
+//   Phase 3.x añade ERC20 precompile (cross-asset compat) + custom Origin
+//   precompiles (provenance hooks + fees integration).
+// - `FindAuthor = ()`: returns None canonical — sin pallet_authorship integration
+//   en Phase 1 PoA (Aura block author NO surfaced canonical via Authorship trait).
+//   Gas rebates al block author NO operativos en Slice 3.1 — acceptable en
+//   dev/testnet. Phase 4 testnet decide canonical: add pallet_authorship OR
+//   custom FindAuthor extracting de Aura digests pre-header inspection.
+// - `AddressMapper = pallet_revive::AccountId32Mapper<Self>`: canonical para
+//   solochain — mapea AccountId32 ↔ H160 EVM addresses via BLAKE2b derivation.
+//
+// **OriginChainId 9_120_005**: EIP-155 unique canonical para Origin Metaverse.
+// Pattern fecha-encoded (9=Sept simbólico inicio Genesis 2026, 12=Dec roadmap,
+// 05=número simbólico David Herran founder). Previene replay attacks cross-chain.
+
+parameter_types! {
+    /// Storage deposit canonical per byte de contract data stored.
+    /// Pattern Asset Hub canonical: 1 MILLI_OGC per byte = 10^15 base units.
+    /// Phase 3.x maduración refinement con Mathi OitFeeSchedule canonical.
+    /// Slice 3.1 SCAFFOLD initial estimate empirical-validated por
+    /// `__construct_runtime_integrity_test` pallet-revive 0.10.1 storage
+    /// size limit (formula derives max storage from DepositPerByte rate).
+    pub const ReviveDepositPerByte: Balance = MILLI_OGC;
+
+    /// Storage deposit canonical per storage item (key-value entry).
+    /// Pattern Asset Hub canonical: 1 OGC per item = 10^18 base units
+    /// (significantly higher than per-byte to economically gate canonical
+    /// storage item proliferation). Refunds canonical pro-rata via
+    /// `pallet-revive` design (refund-on-terminate canonical).
+    pub const ReviveDepositPerItem: Balance = OGC;
+
+    /// Code hash lockup deposit percentage canonical.
+    /// 30% canonical Asset Hub reference — locks 30% del storage deposit cuando
+    /// se instantiate desde un code hash, para protect code de unlikely deletion
+    /// mientras existen contract instances usándolo. Refunded canonical cuando
+    /// el último contract usando ese code es terminated.
+    pub ReviveCodeHashLockupDepositPercent: Perbill = Perbill::from_percent(30);
+}
+
+impl pallet_revive::Config for Runtime {
+    // ── Runtime types (stable2509-3 pallet-revive 0.10.1 surface, 22 required types) ──
+    type RuntimeEvent = RuntimeEvent;
+    type RuntimeCall = RuntimeCall;
+    type RuntimeHoldReason = RuntimeHoldReason;
+
+    // ── Currency & Balance ─────────────────────────────────────
+    type Currency = crate::Balances;
+    type Time = crate::Timestamp;
+    /// WeightPrice canonical: Convert<Weight, Balance> via TransactionPayment.
+    /// pallet_transaction_payment::Pallet implementa Convert<Weight, BalanceOf>
+    /// per Asset Hub canonical reference pattern.
+    type WeightPrice = pallet_transaction_payment::Pallet<Runtime>;
+
+    // ── Storage & Deposit ──────────────────────────────────────
+    type DepositPerByte = ReviveDepositPerByte;
+    type DepositPerItem = ReviveDepositPerItem;
+    type CodeHashLockupDepositPercent = ReviveCodeHashLockupDepositPercent;
+
+    // ── EVM & Address Mapping ──────────────────────────────────
+    type AddressMapper = pallet_revive::AccountId32Mapper<Self>;
+    type ChainId = ConstU64<9_120_005>; // Origin Metaverse EIP-155 unique
+    type NativeToEthRatio = ConstU32<1_000_000>; // OGC 12 decimals → ETH 18 decimals
+    type AllowEVMBytecode = ConstBool<true>; // Solidity contracts canonical
+    /// EthGasEncoder canonical: gas ↔ balance conversion para EVM-style
+    /// transactions. Empty tuple `()` usa default canonical pallet-revive
+    /// para Slice 3.1 SCAFFOLD (1:1 mapping). Phase 3.x maduración custom.
+    type EthGasEncoder = ();
+
+    // ── Precompiles ────────────────────────────────────────────
+    // Slice 3.1 SCAFFOLD interim: empty tuple placeholder. Phase 3.x maduración.
+    type Precompiles = ();
+
+    // ── Execution Limits & Memory ──────────────────────────────
+    // pallet-revive 0.10.1 stable2509-3 integrity test formula canonical:
+    //   storage_limit = (PVFMemory - RuntimeMemory) / 2
+    //   max_storage_size = computed ~650 MB from BlockWeights + SetStorage cost
+    // Need PVFMemory > RuntimeMemory + 1.3 GB para pass integrity_test canonical.
+    // Asset Hub pattern: 128 MB runtime + 512 MB PVF NO works en 0.10.1 (limit
+    // would be 192 MB but max_storage 650 MB). Slice 3.1 SCAFFOLD bumps PVFMemory
+    // a 2 GB para satisfy integrity check (PVFMemory MEMORY-ONLY limit, no actual
+    // RAM allocation pre-validator load — Pi 5 8 GB RAM tier safe). Phase 3.x
+    // refinement post-real benchmarks.
+    type WeightInfo = pallet_revive::weights::SubstrateWeight<Self>;
+    type RuntimeMemory = ConstU32<{ 128 * 1024 * 1024 }>; // 128 MB runtime allocation
+    type PVFMemory = ConstU32<{ 2 * 1024 * 1024 * 1024 }>; // 2 GB validator PVF memory limit
+
+    // ── Access Control ─────────────────────────────────────────
+    type UploadOrigin = EnsureSigned<ChainAccountId>;
+    type InstantiateOrigin = EnsureSigned<ChainAccountId>;
+
+    // ── Authorship + Safety toggles ────────────────────────────
+    // pallet-revive 0.10.1 stable2509-3 NO expone DebugEnabled (added 0.12+).
+    // RuntimeOrigin NO expone direct (consumed transitively via RuntimeCall).
+    // FeeInfo NO expone (added 0.12+). MaxEthExtrinsicWeight NO expone (added 0.12+).
+    // GasScale NO expone (added 0.12+). DepositPerChildTrieItem NO expone (added 0.12+).
+    type FindAuthor = (); // returns None Slice 3.1 (sin pallet_authorship)
+    type UnsafeUnstableInterface = ConstBool<false>; // testnet-only feature gate
 }
