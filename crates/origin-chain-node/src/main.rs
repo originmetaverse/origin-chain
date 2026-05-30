@@ -35,6 +35,26 @@
 //! posibles canonical están a la vista canonical, BM V2 incluida canonical.
 
 mod chain_spec;
+// Slice 4 Paso 4c (v0.0.49): módulos sc-service `service.rs` + `rpc.rs` escritos
+// pero NO compilados aún — ver bloqueo arquitectural documentado abajo.
+//
+// BLOQUEO (hallazgo v0.0.49): las crates sc-*/sp- consensus PUBLICADAS en
+// crates.io (sc-consensus-aura 0.52.0 + sp-consensus-aura 0.45.0) tienen una API
+// DISTINTA al git tag polkadot-stable2509-3 bajo el MISMO número de versión.
+// El tag usa `sc_consensus_aura::standalone::slot_duration_at` +
+// `sp_consensus_aura::inherents::InherentDataProvider::from_timestamp_and_slot_duration`;
+// las publicadas tienen `slot_duration_at` en root y NO tienen un slot
+// `InherentDataProvider` (Slot no implementa el trait). polkadot-sdk reusa
+// números de versión con cambios git no publicados.
+//
+// Construir un node service real requiere migrar TODO el stack sc-*/sp- consensus
+// a git sources del tag stable2509-3 — la misma cirugía de duplicate-crate que
+// golpeó pallet-revive (Ship 2 v0.0.39). Es una decisión arquitectural para David.
+// Ver docs/SLICE_4_SC_SERVICE_IMPLEMENTATION_PLAN_V1.md §10 (finding) para opciones.
+//
+// `service.rs`/`rpc.rs` se conservan como archivos (no `mod`-declarados) para la
+// siguiente fase. El core2 yanked unblock (Cargo.toml + vendor/) SÍ quedó resuelto
+// — era el blocker real de resolución que difirió sc-service 3 sesiones.
 
 use clap::{Parser, Subcommand};
 use origin_chain_runtime::{

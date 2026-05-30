@@ -60,6 +60,9 @@ sp-session = { version = "41.0.0", default-features = false }
 sp-genesis-builder = { version = "0.20.0", default-features = false }
 sp-consensus-aura = { version = "0.45.0", default-features = false, features = ["serde"] }
 sp-consensus-grandpa = { version = "26.0.0", default-features = false, features = ["serde"] }
+# Slice 4 v0.0.49 — node sc-service deps (stable2509-3)
+sp-timestamp = { version = "39.0.0", default-features = false }
+sp-blockchain = { version = "41.0.0" }
 
 # FRAME canonical — runtime composition framework (stable2509-3)
 frame-system = { version = "43.0.1", default-features = false }
@@ -212,6 +215,29 @@ origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 
 getrandom_02 = { package = "getrandom", version = "0.2", default-features = false, features = ["custom"] }
 getrandom_03 = { package = "getrandom", version = "0.3", default-features = false, features = ["wasm_js"] }
+
+# ============================================================
+# Slice 4 v0.0.49 — [patch.crates-io] yanked dep unblock
+# ============================================================
+#
+# `sc-network-types 0.16.0` (stable2509-3) depende de `cid ^0.9`. La única
+# versión 0.9.x es `cid 0.9.0` (yanked), que a su vez requiere `core2 ^0.4` —
+# y `core2 0.4.0` también está yanked (las publicadas no-yanked son 0.3.x, que
+# NO satisfacen `^0.4`). Cargo no auto-selecciona versiones yanked, así que la
+# resolución falla. polkadot-sdk upstream lo evita porque commitea su Cargo.lock
+# con esas versiones; al consumir los crates publicados sin ese lock, golpeamos
+# el wart.
+#
+# Fix: vendorizamos el `.crate` publicado de `core2 0.4.0` (yanked pero aún
+# descargable desde static.crates.io) en `vendor/core2-0.4.0/` y lo aplicamos
+# como patch path. Una path source SÍ es seleccionable por cargo independiente
+# del estado yanked, y su Cargo.toml declara exactamente 0.4.0 → satisface el
+# `^0.4` de cid sin tocar el árbol sc-*. (El git source master resultó ser un
+# workspace con versión ≤0.3.x, no servía.) Era el blocker real que difirió
+# sc-service en Slice 3 (documentado en chain_spec.rs: "cid 0.9.0 yanked core2
+# 0.4.0"). El crate vendorizado es idéntico al artefacto publicado original.
+[patch.crates-io]
+core2 = { path = "vendor/core2-0.4.0" }
 
 [profile.release]
 # Slice 2b finding canonical: lto/codegen-units customization triggers alloc
