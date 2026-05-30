@@ -12,7 +12,11 @@ use sc_consensus_grandpa::SharedVoterState;
 use sc_service::{error::Error as ServiceError, Configuration, TaskManager, WarpSyncConfig};
 use sc_telemetry::{Telemetry, TelemetryWorker};
 use sc_transaction_pool_api::OffchainTransactionPoolFactory;
-use origin_chain_runtime::{opaque::Block, RuntimeApi};
+// El runtime implementa `impl_runtime_apis!` sobre el `Block` root (con
+// UncheckedExtrinsic), no sobre un opaque block separado → el node usa ese mismo
+// tipo para que `RuntimeApi` matchee. (El template solochain usa `opaque::Block`
+// porque su runtime expone las APIs así; el nuestro las expone sobre root Block.)
+use origin_chain_runtime::{Block, RuntimeApi};
 use sp_consensus_aura::sr25519::AuthorityPair as AuraPair;
 use std::{sync::Arc, time::Duration};
 
@@ -96,20 +100,17 @@ pub fn new_partial(config: &Configuration) -> Result<Service, ServiceError> {
             create_inherent_data_providers: move |parent_hash, _| {
                 let cidp_client = cidp_client.clone();
                 async move {
-                    // sc-consensus-aura 0.52: slot_duration_at vive en el root del
-                    // crate (no en `standalone::`, que es de versiones posteriores).
-                    let slot_duration = sc_consensus_aura::slot_duration_at(
+                    let slot_duration = sc_consensus_aura::standalone::slot_duration_at(
                         &*cidp_client,
                         parent_hash,
                     )?;
                     let timestamp = sp_timestamp::InherentDataProvider::from_system_time();
 
-                    // crates.io sp-consensus-aura 0.45: el slot se deriva del
-                    // timestamp vía `Slot::from_timestamp` (no existe
-                    // `inherents::InherentDataProvider::from_timestamp_and_slot_duration`,
-                    // que es de un snapshot git posterior con la misma versión).
                     let slot =
-                        sp_consensus_aura::Slot::from_timestamp(*timestamp, slot_duration);
+                        sp_consensus_aura::inherents::InherentDataProvider::from_timestamp_and_slot_duration(
+                            *timestamp,
+                            slot_duration,
+                        );
 
                     Ok((slot, timestamp))
                 }
@@ -264,9 +265,11 @@ pub fn new_full<
                 create_inherent_data_providers: move |_, ()| async move {
                     let timestamp = sp_timestamp::InherentDataProvider::from_system_time();
 
-                    // Mismo patrón que el import_queue CIDP (crates.io 0.45 API).
                     let slot =
-                        sp_consensus_aura::Slot::from_timestamp(*timestamp, slot_duration);
+                        sp_consensus_aura::inherents::InherentDataProvider::from_timestamp_and_slot_duration(
+                            *timestamp,
+                            slot_duration,
+                        );
 
                     Ok((slot, timestamp))
                 },
