@@ -3,6 +3,12 @@
 Cargo.lock.bak
 **/*.rs.bk
 
+# Standalone ink! v6 contract builds (excluidos del workspace Substrate;
+# se compilan aparte con `cargo +1.90 test --manifest-path contracts/<c>/Cargo.toml`).
+# Sus target/ + Cargo.lock NO van al repo — son templates, no la binaria de la cadena.
+contracts/*/target/
+contracts/*/Cargo.lock
+
 # macOS
 .DS_Store
 ._.DS_Store

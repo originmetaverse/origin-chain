@@ -13,6 +13,17 @@ members = [
     "crates/origin-chain-node",
 ]
 
+# ink! v6 contract templates — excluidos del workspace Substrate (toolchain
+# PolkaVM/pallet-revive distinta; deps + lockfile NO compartibles con el runtime).
+# Se buildean/testean standalone: cargo test --manifest-path contracts/<c>/Cargo.toml
+exclude = [
+    "contracts/origin-nft-mint",
+    "contracts/origin-escrow",
+    "contracts/origin-credential-mint",
+    "contracts/origin-staking",
+    "contracts/origin-mdk-reconciliation",
+]
+
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
