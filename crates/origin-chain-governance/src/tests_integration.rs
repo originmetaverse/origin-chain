@@ -17,7 +17,7 @@
 
 use crate::mock::{
     alice_account, alice_origin, bob_account, bob_origin, charlie_account, charlie_origin,
-    new_test_ext, run_to_block, Governance, RuntimeEvent, System, Test,
+    new_test_ext, run_to_block, Balances, Governance, RuntimeEvent, System, Test,
 };
 use crate::pallet::{Proposal, ProposalStatus, MIN_PROPOSAL_STAKE};
 use crate::{derive_proposal_id, Error, Event, Proposals, Votes};
@@ -758,10 +758,10 @@ fn treasury_scenario_1_deposit_then_query_canonical() {
 
         assert_eq!(Governance::treasury_balance(), 0);
 
-        assert_ok!(Governance::treasury_deposit(RawOrigin::Root.into(), 1_000_000));
+        assert_ok!(Governance::treasury_deposit(alice_origin(),1_000_000));
         assert_eq!(Governance::treasury_balance(), 1_000_000);
 
-        assert_ok!(Governance::treasury_deposit(RawOrigin::Root.into(), 500_000));
+        assert_ok!(Governance::treasury_deposit(alice_origin(),500_000));
         assert_eq!(Governance::treasury_balance(), 1_500_000);
     });
 }
@@ -772,7 +772,7 @@ fn treasury_scenario_2_disbursement_requires_approved_proposal_canonical() {
         use frame_support::dispatch::RawOrigin;
 
         // Treasury deposit
-        assert_ok!(Governance::treasury_deposit(RawOrigin::Root.into(), 1_000_000));
+        assert_ok!(Governance::treasury_deposit(alice_origin(),1_000_000));
 
         let id = submit_default(alice_origin());
 
@@ -795,7 +795,7 @@ fn treasury_scenario_3_insufficient_balance_rejected_canonical() {
         use frame_support::dispatch::RawOrigin;
 
         // Treasury 100 OGC only
-        assert_ok!(Governance::treasury_deposit(RawOrigin::Root.into(), 100));
+        assert_ok!(Governance::treasury_deposit(alice_origin(),100));
 
         // Setup approved proposal
         let id = submit_default(alice_origin());
@@ -822,7 +822,7 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
         use frame_support::dispatch::RawOrigin;
 
         // Treasury 1M OGC
-        assert_ok!(Governance::treasury_deposit(RawOrigin::Root.into(), 1_000_000));
+        assert_ok!(Governance::treasury_deposit(alice_origin(),1_000_000));
 
         // Setup approved proposal
         let id = submit_default(alice_origin());
@@ -838,8 +838,15 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
             300_000,
         ));
 
-        // Balance canonical = 700_000
+        // Treasury balance real = 700_000 (1M - 300k)
         assert_eq!(Governance::treasury_balance(), 700_000);
+
+        // FIX-6: el recipient recibió OGC REAL (lo que distingue un transfer real
+        // de un contador): bob pasó de 100M a 100M + 300k en pallet_balances.
+        assert_eq!(
+            <Balances as frame_support::traits::fungible::Inspect<_>>::balance(&bob_account()),
+            100_000_000 + 300_000
+        );
 
         System::assert_last_event(RuntimeEvent::Governance(Event::TreasuryDisbursed {
             proposal_id: id,

@@ -401,8 +401,19 @@ impl origin_chain_agent_identity::Config for Runtime {
 // - Custom origin canonical para Technical Council veto (5.5)
 // - `IsGovernanceAdvisor: Trait` (5.6 — humans-only vote enforcement)
 
+parameter_types! {
+    /// FIX-6: PalletId de la cuenta-tesorería de governance (vault, sin private
+    /// key, determinística). Tiene el balance real OGC; solo la governance (Root)
+    /// la drena vía treasury_disbursement. PRE-LAUNCH: el genesis mainnet debe
+    /// rutear la Foundation 250M a esta cuenta (hoy va a FNDT — follow-up).
+    pub const GovernanceTreasuryPalletId: frame_support::PalletId =
+        frame_support::PalletId(*b"og/gvtry");
+}
+
 impl origin_chain_governance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
+    type Currency = crate::Balances;
+    type TreasuryPalletId = GovernanceTreasuryPalletId;
 }
 
 // ============================================================

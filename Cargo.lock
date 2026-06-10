@@ -6401,6 +6401,7 @@ dependencies = [
  "frame-support",
  "frame-system",
  "origin-chain-types",
+ "pallet-balances",
  "parity-scale-codec",
  "scale-info",
  "sp-api 39.0.0",

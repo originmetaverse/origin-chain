@@ -14,6 +14,7 @@ type Block = frame_system::mocking::MockBlock<Test>;
 frame_support::construct_runtime!(
     pub enum Test {
         System: frame_system,
+        Balances: pallet_balances,
         Governance: origin_chain_governance,
     }
 );
@@ -23,18 +24,44 @@ impl frame_system::Config for Test {
     type Block = Block;
     type AccountId = sp_runtime::AccountId32;
     type Lookup = sp_runtime::traits::IdentityLookup<Self::AccountId>;
+    type AccountData = pallet_balances::AccountData<u128>;
+}
+
+#[derive_impl(pallet_balances::config_preludes::TestDefaultConfig)]
+impl pallet_balances::Config for Test {
+    type AccountStore = System;
+    type Balance = u128;
+}
+
+frame_support::parameter_types! {
+    /// FIX-6: PalletId de la cuenta-tesorería del mock.
+    pub const TestTreasuryPalletId: frame_support::PalletId =
+        frame_support::PalletId(*b"og/gvtry");
 }
 
 impl origin_chain_governance::Config for Test {
     type RuntimeEvent = RuntimeEvent;
+    type Currency = Balances;
+    type TreasuryPalletId = TestTreasuryPalletId;
 }
 
 /// Test externalities builder canonical (block_number=1).
 pub fn new_test_ext() -> sp_io::TestExternalities {
-    let mut ext: sp_io::TestExternalities = frame_system::GenesisConfig::<Test>::default()
+    let mut storage = frame_system::GenesisConfig::<Test>::default()
         .build_storage()
-        .expect("genesis canonical builds")
-        .into();
+        .expect("genesis canonical builds");
+    // FIX-6: fondea cuentas para los tests de tesorería real (transfers OGC).
+    pallet_balances::GenesisConfig::<Test> {
+        balances: vec![
+            (alice_account(), 100_000_000),
+            (bob_account(), 100_000_000),
+            (charlie_account(), 100_000_000),
+        ],
+        ..Default::default()
+    }
+    .assimilate_storage(&mut storage)
+    .expect("balances genesis builds");
+    let mut ext: sp_io::TestExternalities = storage.into();
     ext.execute_with(|| {
         System::set_block_number(1);
     });

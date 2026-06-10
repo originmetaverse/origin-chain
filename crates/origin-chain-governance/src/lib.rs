@@ -104,11 +104,14 @@ sp_api::decl_runtime_apis! {
 #[frame_support::pallet]
 pub mod pallet {
     use frame_support::pallet_prelude::*;
+    use frame_support::traits::fungible::{Inspect, Mutate};
+    use frame_support::traits::tokens::Preservation;
+    use frame_support::PalletId;
     use frame_system::pallet_prelude::*;
     use origin_chain_types::{AccountId, ProposalId, VoteStance};
     use parity_scale_codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
     use scale_info::TypeInfo;
-    use sp_runtime::traits::SaturatedConversion;
+    use sp_runtime::traits::{AccountIdConversion, SaturatedConversion};
 
     /// ProposalStatus canonical — proposal lifecycle stages canonical.
     #[derive(
@@ -219,6 +222,18 @@ pub mod pallet {
         /// Runtime event type canonical wired into `RuntimeEvent` aggregate.
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
+
+        /// FIX-6 (V2-CA2/V3-C3): Currency real (fungible) para mover OGC de la
+        /// tesorería. La tesorería deja de ser un contador u128 y pasa a ser una
+        /// cuenta real respaldada por pallet_balances.
+        type Currency: Inspect<Self::AccountId, Balance = u128> + Mutate<Self::AccountId>;
+
+        /// FIX-6: PalletId del que se deriva la cuenta-tesorería (vault). Cuenta
+        /// determinística sin private key — nadie la controla por wallet, solo la
+        /// governance vía treasury_disbursement (Root). Honor Inmutable #16: la
+        /// tesorería no depende de una llave humana custodiable.
+        #[pallet::constant]
+        type TreasuryPalletId: Get<PalletId>;
     }
 
     /// Pallet definition canonical.
@@ -301,14 +316,11 @@ pub mod pallet {
     pub type AdvisorFlags<T: Config> =
         StorageMap<_, Blake2_128Concat, T::AccountId, (), OptionQuery>;
 
-    /// CHN-4 5.8 v0.0.35 canonical: `Treasury<StorageValue<u128>>` canonical Foundation balance.
-    ///
-    /// Total OGC canonical en Treasury. Disbursement canonical via Approved proposals
-    /// y treasury_disbursement dispatchable. Initial balance canonical en genesis canonical
-    /// per BM V2 250M OGC Foundation allocation.
-    #[pallet::storage]
-    #[pallet::getter(fn treasury_balance)]
-    pub type Treasury<T: Config> = StorageValue<_, u128, ValueQuery>;
+    // FIX-6 (V2-CA2/V3-C3): la tesorería ya NO es un contador `u128` desconectado.
+    // El balance real vive en pallet_balances, en la cuenta-tesorería derivada del
+    // PalletId (`Self::treasury_account()`). Esto cierra el hallazgo del audit de
+    // FIX-5 (treasury_disbursement era simbólico). Ver helpers treasury_account() +
+    // treasury_balance() + las dispatchables treasury_disbursement/treasury_deposit.
 
     /// CHN-4 5.5 v0.0.35 canonical: `OverrideVotes<StorageDoubleMap<ProposalId, AccountId, u128>>` canonical.
     ///
@@ -1026,22 +1038,21 @@ pub mod pallet {
                 Error::<T>::ProposalNotApproved
             );
 
-            let current_balance = Treasury::<T>::get();
-            ensure!(
-                amount <= current_balance,
-                Error::<T>::TreasuryInsufficientBalance
-            );
+            // FIX-6: transfer REAL de OGC desde la cuenta-tesorería al recipient
+            // (cierra el hallazgo de FIX-5: antes solo decrementaba un contador
+            // u128 desconectado de pallet_balances). Si la tesorería no tiene
+            // fondos suficientes (manteniendo ED vía Preservation::Preserve), el
+            // transfer falla → TreasuryInsufficientBalance.
+            let treasury = Self::treasury_account();
+            T::Currency::transfer(&treasury, &recipient, amount, Preservation::Preserve)
+                .map_err(|_| Error::<T>::TreasuryInsufficientBalance)?;
 
-            let new_balance = current_balance.saturating_sub(amount);
-            Treasury::<T>::put(new_balance);
-
-            // Phase 5.9+ refinement canonical: integrate pallet_balances::transfer to recipient.
-
+            let remaining_balance = Self::treasury_balance();
             Self::deposit_event(Event::TreasuryDisbursed {
                 proposal_id,
                 recipient,
                 amount,
-                remaining_balance: new_balance,
+                remaining_balance,
             });
 
             Ok(())
@@ -1054,14 +1065,29 @@ pub mod pallet {
         /// canonical: replace canonical via Genesis storage canonical config.
         #[pallet::call_index(11)]
         #[pallet::weight(Weight::from_parts(10_000, 0))]
-        pub fn treasury_deposit(
-            origin: OriginFor<T>,
-            amount: u128,
-        ) -> DispatchResult {
-            ensure_root(origin)?;
-            let new_balance = Treasury::<T>::get().saturating_add(amount);
-            Treasury::<T>::put(new_balance);
+        pub fn treasury_deposit(origin: OriginFor<T>, amount: u128) -> DispatchResult {
+            // FIX-6: donación REAL a la tesorería — el caller transfiere `amount`
+            // de su propio balance a la cuenta-tesorería. Cualquiera puede fondear
+            // la tesorería (no requiere Root: aportar no es extraer).
+            let who = ensure_signed(origin)?;
+            T::Currency::transfer(&who, &Self::treasury_account(), amount, Preservation::Preserve)
+                .map_err(|_| Error::<T>::TreasuryInsufficientBalance)?;
             Ok(())
+        }
+    }
+
+    /// FIX-6 — helpers de la tesorería real (cuenta respaldada por pallet_balances).
+    impl<T: Config> Pallet<T> {
+        /// Cuenta-tesorería (vault) derivada del PalletId — determinística, sin
+        /// private key. Tiene el balance real de OGC; solo governance (Root) la
+        /// drena vía treasury_disbursement.
+        pub fn treasury_account() -> T::AccountId {
+            T::TreasuryPalletId::get().into_account_truncating()
+        }
+
+        /// Balance REAL de la tesorería (lee pallet_balances, no un contador).
+        pub fn treasury_balance() -> u128 {
+            T::Currency::balance(&Self::treasury_account())
         }
     }
 
