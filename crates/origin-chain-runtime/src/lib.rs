@@ -376,6 +376,14 @@ mod runtime {
     #[runtime::pallet_index(12)]
     pub type Sudo = pallet_sudo::Pallet<Runtime>;
 
+    /// Emission pallet (FIX-6 Stage 1 per audit V2-CA2). En cada bloque mintea un
+    /// block reward y lo reparte: autor Aura (validador) + treasury (og/gvtry) +
+    /// subsidy pool (og/subsy, proof-of-equity #16). Cierra "los validadores
+    /// ganan 0 OGC". sub_mult ortogonal (David 2026-06-10): el subsidy financia
+    /// el subsidio de hardware sin importar la suscripción.
+    #[runtime::pallet_index(13)]
+    pub type Emission = origin_chain_emission::Pallet<Runtime>;
+
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7
@@ -949,6 +957,14 @@ mod tests {
         use frame_support::traits::PalletInfoAccess;
         assert_eq!(<crate::Sudo as PalletInfoAccess>::index(), 12);
         assert_eq!(<crate::Sudo as PalletInfoAccess>::name(), "Sudo");
+    }
+
+    #[test]
+    fn emission_pallet_index_13_canonical() {
+        // FIX-6 Stage 1: Emission=13 (post Sudo=12). Paga validadores Aura (V2-CA2).
+        use frame_support::traits::PalletInfoAccess;
+        assert_eq!(<crate::Emission as PalletInfoAccess>::index(), 13);
+        assert_eq!(<crate::Emission as PalletInfoAccess>::name(), "Emission");
     }
 
     #[test]

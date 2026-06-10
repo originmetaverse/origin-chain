@@ -417,6 +417,44 @@ impl origin_chain_governance::Config for Runtime {
 }
 
 // ============================================================
+// origin_chain_emission::Config — FIX-6 Stage 1 (audit V2-CA2)
+// ============================================================
+//
+// En cada bloque mintea EmissionBlockReward y lo reparte: 70% al autor (el
+// validador Aura), 20% al treasury (og/gvtry, la MISMA cuenta de governance),
+// 10% al subsidy pool (og/subsy, proof-of-equity que financia el subsidio de
+// hardware #16 — ortogonal a la suscripción, David 2026-06-10). Cierra "los
+// validadores ganan 0 OGC". FindAuthor = el mapeo Aura→validador de session.
+//
+// BlockReward 10 OGC × ~5.256M bloques/año ≈ 52.6M OGC/año ≈ 5.26% inflación
+// sobre el genesis de 1B (materializa la emisión del 40% Ecosystem BM V2).
+// Stage 2 introduce pallet_staking NPoS sobre este substrate.
+parameter_types! {
+    /// Recompensa por bloque: 10 OGC (~5% inflación anual).
+    pub const EmissionBlockReward: Balance = 10 * OGC;
+    /// 70% al autor (validador Aura).
+    pub const EmissionAuthorShareBps: u16 = 7_000;
+    /// 20% al treasury (el residual 10% va al subsidy pool).
+    pub const EmissionTreasuryShareBps: u16 = 2_000;
+    /// PalletId del subsidy pool (proof-of-equity, #16 anti-clasista).
+    pub const EmissionSubsidyPalletId: frame_support::PalletId =
+        frame_support::PalletId(*b"og/subsy");
+}
+
+impl origin_chain_emission::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    type Currency = crate::Balances;
+    /// Aura → validador account vía pallet_session (FindAccountFromAuthorIndex).
+    type FindAuthor = pallet_session::FindAccountFromAuthorIndex<Runtime, crate::Aura>;
+    type BlockReward = EmissionBlockReward;
+    type AuthorShareBps = EmissionAuthorShareBps;
+    type TreasuryShareBps = EmissionTreasuryShareBps;
+    // Reusa el MISMO vault de governance (og/gvtry) para el treasury.
+    type TreasuryPalletId = GovernanceTreasuryPalletId;
+    type SubsidyPalletId = EmissionSubsidyPalletId;
+}
+
+// ============================================================
 // pallet_revive::Config — Phase 3 Slice 3.1 v0.0.39 wired
 // ============================================================
 //

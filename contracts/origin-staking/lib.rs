@@ -221,9 +221,14 @@ mod origin_staking {
                 403_200, // 28 days lockup validator
                 100_800, // 7 days lockup beacon
                 201_600, // 14 days lockup reputation
-                800,     // 8% APR validator
-                500,     // 5% APR beacon
-                300,     // 3% APR reputation
+                // FIX-6 (V1/V2 fake APR): reward rates en 0 — NO hay rewards
+                // falsos en este contrato. Los validadores cobran vía el
+                // pallet-origin-emission (block rewards REALES en el runtime); las
+                // tasas reales de staking las define Stage 2 (NPoS por stake).
+                // Mostrar 8/5/3% sin un motor que los pagara era engañoso.
+                0, // validator reward rate (era 8% APR ficticio)
+                0, // beacon reward rate (era 5% APR ficticio)
+                0, // reputation reward rate (era 3% APR ficticio)
             )
         }
 

@@ -66,6 +66,10 @@ getrandom_03 = { workspace = true }
 # (CHN-4 Foundation Treasury Governance, AI-Driven Human-Guarded canonical)
 origin-chain-governance.workspace = true
 
+# FIX-6 Stage 1: origin-chain-emission wired Index 13 — paga a los validadores
+# Aura (mintea block reward + split treasury/subsidy). Cierra V2-CA2.
+origin-chain-emission.workspace = true
+
 # Phase 3 Slice 3.1 v0.0.39: pallet-revive wired runtime composition Index 11
 # (SBS-5 ratificado supersedes CHN-6 v1.0 → PolkaVM RISC-V + ink! v6 + Solidity).
 # Smart contracts deployable canonical post Slice 3.1 SCAFFOLD COMPLETE (v0.0.41).
@@ -131,6 +135,7 @@ std = [
     "origin-chain-fees/std",
     "origin-chain-agent-identity/std",
     "origin-chain-governance/std",
+    "origin-chain-emission/std",
     "pallet-revive/std",
     "sp-offchain/std",
     "sp-genesis-builder/std",

@@ -6380,6 +6380,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "origin-chain-emission"
+version = "0.0.1"
+dependencies = [
+ "frame-support",
+ "frame-system",
+ "pallet-balances",
+ "parity-scale-codec",
+ "scale-info",
+ "sp-core",
+ "sp-io 43.0.0",
+ "sp-runtime 44.0.0",
+]
+
+[[package]]
 name = "origin-chain-fees"
 version = "0.0.1"
 dependencies = [
@@ -6477,6 +6491,7 @@ dependencies = [
  "getrandom 0.3.4",
  "log",
  "origin-chain-agent-identity",
+ "origin-chain-emission",
  "origin-chain-fees",
  "origin-chain-governance",
  "origin-chain-provenance",
