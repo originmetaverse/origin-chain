@@ -7,6 +7,7 @@
 
 use crate as origin_chain_agent_identity;
 use frame_support::derive_impl;
+use sp_core::{ed25519, Pair};
 use sp_runtime::BuildStorage;
 
 /// Mock block type canonical para tests.
@@ -62,11 +63,42 @@ pub fn bob_account() -> sp_runtime::AccountId32 {
     sp_runtime::AccountId32::new([2u8; 32])
 }
 
-/// Test pubkey canonical ALICE (deterministic).
-pub const ALICE_PUBKEY: [u8; 32] = [11u8; 32];
+// ─── Ed25519 keypairs canonical (FIX-3 V3-H1 DID binding) ──────────────
+// Pairs reales desde seeds → pubkeys reales + firmas verificables. Reemplaza
+// los pubkeys-bytes-arbitrarios previos (sin private key, incapaces de firmar el
+// binding del registro).
 
-/// Test pubkey canonical BOB (deterministic).
-pub const BOB_PUBKEY: [u8; 32] = [22u8; 32];
+/// Ed25519 pair canonical ALICE (agent identity key).
+pub fn alice_pair() -> ed25519::Pair {
+    ed25519::Pair::from_seed(&[0x11u8; 32])
+}
+/// Ed25519 pair canonical BOB.
+pub fn bob_pair() -> ed25519::Pair {
+    ed25519::Pair::from_seed(&[0x22u8; 32])
+}
+/// Ed25519 pair canonical CHARLIE (Hybrid co-author lineage).
+pub fn charlie_pair() -> ed25519::Pair {
+    ed25519::Pair::from_seed(&[0x33u8; 32])
+}
 
-/// Test pubkey canonical CHARLIE (Hybrid co-author lineage testing).
-pub const CHARLIE_PUBKEY: [u8; 32] = [33u8; 32];
+/// Public key bytes canonical ALICE (derivado del pair real).
+pub fn alice_pubkey() -> [u8; 32] {
+    alice_pair().public().0
+}
+/// Public key bytes canonical BOB.
+pub fn bob_pubkey() -> [u8; 32] {
+    bob_pair().public().0
+}
+/// Public key bytes canonical CHARLIE.
+pub fn charlie_pubkey() -> [u8; 32] {
+    charlie_pair().public().0
+}
+
+/// Firma de binding canonical (FIX-3 (b)): el holder de `pair` firma el mensaje
+/// de registro `AGENT_DID_REGISTER_DOMAIN || who.encode()` → prueba control de la
+/// key. Usa el MISMO builder de mensaje que el pallet (una fuente de verdad).
+pub fn sign_registration(pair: &ed25519::Pair, who: &sp_runtime::AccountId32) -> [u8; 64] {
+    use parity_scale_codec::Encode;
+    let msg = origin_chain_agent_identity::agent_did_register_message(&who.encode());
+    pair.sign(&msg).0
+}

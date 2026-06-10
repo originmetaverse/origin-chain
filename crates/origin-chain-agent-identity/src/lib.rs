@@ -64,11 +64,30 @@ pub use origin_chain_types::{AgentIdentity, AgentKind, Did};
 /// Schema version actual canonical: `"1.0.0   "` (8-byte ASCII fixed, alineado
 /// con ValidationAttestation pattern Phase 2.1).
 pub fn derive_did(public_key: &[u8; 32]) -> Did {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(public_key);
-    hasher.update(b"1.0.0   "); // schema version canonical
-    let hash = hasher.finalize();
-    origin_chain_types::AssetHash::new(*hash.as_bytes())
+    // FIX-3 (V3-H2): KDF domain-separado vía blake3::derive_key (context string
+    // como dominio) en vez de un hash ad-hoc concat. Es el patrón KDF canonical de
+    // BLAKE3 y previene colisión cross-uso del hash. Inmutable #16 preservado
+    // (determinista cross-runtime). ⚠️ Cambia el DID para un mismo public_key vs el
+    // esquema previo (BLAKE3(pk || version)) — aceptable pre-mainnet (greenfield).
+    let did_bytes = blake3::derive_key("origin-chain/agent-did/v1", public_key);
+    origin_chain_types::AssetHash::new(did_bytes)
+}
+
+/// Domain tag canonical para la firma de binding del registro de DID (FIX-3 (b),
+/// V3-H1 anti-front-running). El registrante prueba control de `public_key`
+/// firmando este dominio + el AccountId del caller (`who`).
+pub const AGENT_DID_REGISTER_DOMAIN: &[u8] = b"origin-chain/agent-did-register/v1";
+
+/// Construye el mensaje canonical que `public_key` debe firmar para registrar:
+/// `AGENT_DID_REGISTER_DOMAIN || who_encoded`. Una sola fuente de verdad
+/// compartida entre el verificador on-chain y el firmante (evita divergencia de
+/// construcción de mensaje — misma lección que el attestation signing payload).
+pub fn agent_did_register_message(who_encoded: &[u8]) -> alloc::vec::Vec<u8> {
+    let mut msg =
+        alloc::vec::Vec::with_capacity(AGENT_DID_REGISTER_DOMAIN.len() + who_encoded.len());
+    msg.extend_from_slice(AGENT_DID_REGISTER_DOMAIN);
+    msg.extend_from_slice(who_encoded);
+    msg
 }
 
 /// Runtime API canonical para cross-pillar consumers + light clients.
@@ -106,6 +125,7 @@ pub mod pallet {
     use frame_support::pallet_prelude::*;
     use frame_system::pallet_prelude::*;
     use origin_chain_types::{AccountId, AgentChain, AgentIdentity, AgentKind, Did};
+    use sp_core::ed25519;
     use sp_runtime::traits::SaturatedConversion;
 
     /// Pallet configuration trait canonical.
@@ -202,6 +222,11 @@ pub mod pallet {
         /// CHN-7 canonical: Hybrid agent requires non-empty agent_chain canonical
         /// (Inmutable #41 cross-species verification).
         HybridRequiresAgentChain,
+        /// FIX-3 (V3-H1) DID binding: la firma no verifica — el registrante NO
+        /// probó control de `public_key` (anti-front-running). El mensaje firmado
+        /// debe ser `AGENT_DID_REGISTER_DOMAIN || who.encode()`, firmado con la
+        /// private key de `public_key`.
+        InvalidSignature,
     }
 
     /// Dispatchables canonical (real impl v0.0.26).
@@ -229,17 +254,35 @@ pub mod pallet {
             public_key: [u8; 32],
             kind: AgentKind,
             co_authors_raw: Vec<[u8; 32]>,
+            signature: [u8; 64],
         ) -> DispatchResult {
             // Step 1: ensure origin signed canonical
             let who = ensure_signed(origin)?;
 
-            // Step 2: idempotency check canonical (no duplicate registration)
+            // Step 2: idempotency check canonical (no duplicate registration).
+            // Va ANTES del verify de firma para no gastar crypto en un duplicado
+            // (la cuenta ya registrada no tiene riesgo de front-running).
             ensure!(
                 !Identities::<T>::contains_key(&who),
                 Error::<T>::AlreadyRegistered
             );
 
-            // Step 3: derive DID canonical via BLAKE3 (Inmutable #16 byte-determinism)
+            // Step 2.5: FIX-3 (V3-H1) DID BINDING — prueba de control de public_key.
+            // El registrante presenta una firma Ed25519 (por la private key de
+            // public_key) sobre AGENT_DID_REGISTER_DOMAIN || who.encode(). Cierra el
+            // front-running: un atacante NO puede registrar un public_key ajeno
+            // (no puede producir la firma); el `who` en el mensaje ata la firma a
+            // este caller (no replay-able a otra cuenta). Verificación vía host
+            // function sp_io::crypto::ed25519_verify (no bloatea el wasm).
+            let message = crate::agent_did_register_message(&who.encode());
+            let pubkey = ed25519::Public::from_raw(public_key);
+            let sig = ed25519::Signature::from_raw(signature);
+            ensure!(
+                sp_io::crypto::ed25519_verify(&sig, &message, &pubkey),
+                Error::<T>::InvalidSignature
+            );
+
+            // Step 3: derive DID canonical via blake3::derive_key (FIX-3 V3-H2 domain-sep)
             let did = crate::derive_did(&public_key);
 
             // Step 4: DID collision check canonical

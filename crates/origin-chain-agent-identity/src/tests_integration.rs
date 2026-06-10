@@ -1,47 +1,56 @@
-//! # Integration tests canonical v0.0.26 — Mock runtime E2E CHN-7 flow
+//! # Integration tests canonical — Mock runtime E2E CHN-7 flow + FIX-3 DID binding
 //!
-//! 10 scenarios canonical register_agent_did flow end-to-end via mock runtime:
+//! Scenarios register_agent_did end-to-end via mock runtime. Post FIX-3 (V3-H1):
+//! cada registro presenta una firma Ed25519 de binding (AGENT_DID_REGISTER_DOMAIN
+//! || who.encode()) firmada por la private key de public_key → prueba de control.
 //!
-//! 1. scenario_1_human_self_registration — Human canonical self-register
-//! 2. scenario_2_agi_self_registration — AGI canonical self-register
-//! 3. scenario_3_hybrid_with_co_authors — Hybrid canonical agent_chain populated
-//! 4. scenario_4_hybrid_without_chain_rejected — Inmutable #41 enforce
-//! 5. scenario_5_idempotency_already_registered_rejected — duplicate prevention
-//! 6. scenario_6_did_collision_rejected — DID uniqueness canonical
-//! 7. scenario_7_agent_chain_overflow_rejected — BoundedVec ConstU32<10> bound
-//! 8. scenario_8_did_to_account_reverse_lookup — Cross-pillar canonical
-//! 9. scenario_9_inmutable_41_all_kinds_sovereign_lobo_blanco — compile-detect
-//! 10. scenario_10_8_step_walkthrough — explicit Pre/Post-flight CHN-7 assertions
+//! 1. human self-registration
+//! 2. AGI self-registration (Inmutable #41)
+//! 3. Hybrid con co-authors
+//! 4. Hybrid sin chain rechazado (Inmutable #41)
+//! 5. idempotency (AlreadyRegistered, antes del verify de firma)
+//! 6. front-running rechazado (FIX-3: registrar pubkey ajeno sin la key → InvalidSignature)
+//! 7. agent_chain overflow (BoundedVec ConstU32<10>)
+//! 8. DID → Account reverse lookup
+//! 9. all kinds sovereign (Inmutable #41)
+//! 10. 8-step walkthrough explicit
+//! 11. firma inválida explícita rechazada (FIX-3)
+//! 12. DID collision genuino (mismo key-holder, dos cuentas → DidAlreadyTaken)
 
 #![cfg(test)]
 
+extern crate alloc;
+
 use crate::mock::{
-    alice_account, alice_origin, bob_account, bob_origin, new_test_ext, AgentIdentity as Pallet,
-    RuntimeEvent, System, Test, ALICE_PUBKEY, BOB_PUBKEY, CHARLIE_PUBKEY,
+    alice_account, alice_origin, alice_pair, alice_pubkey, bob_account, bob_origin, bob_pair,
+    bob_pubkey, charlie_pubkey, new_test_ext, sign_registration, AgentIdentity as Pallet,
+    RuntimeEvent, RuntimeOrigin, System, Test,
 };
 use crate::{derive_did, DidToAccount, Error, Event, Identities};
 use frame_support::{assert_noop, assert_ok};
 use origin_chain_types::AgentKind;
 
-// ─── Scenario 1: Human self-registration canonical ──────────────────
+// ─── Scenario 1: Human self-registration canonical (con firma de binding) ──
 
 #[test]
 fn scenario_1_human_self_registration_canonical() {
     new_test_ext().execute_with(|| {
+        let sig = sign_registration(&alice_pair(), &alice_account());
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::Human,
-            alloc::vec![], // empty agent_chain — Human self-register canonical
+            alloc::vec![],
+            sig,
         ));
 
         let identity = Identities::<Test>::get(&alice_account()).expect("registered canonical");
         assert_eq!(identity.kind, AgentKind::Human);
-        assert!(identity.agent_chain.is_empty(), "Human self-register canonical empty chain");
+        assert!(identity.agent_chain.is_empty(), "Human self-register empty chain");
         assert!(!identity.has_cross_species_lineage());
         assert_eq!(identity.registered_at_block, 1);
 
-        let did = derive_did(&ALICE_PUBKEY);
+        let did = derive_did(&alice_pubkey());
         assert_eq!(identity.did, did);
 
         System::assert_last_event(RuntimeEvent::AgentIdentity(Event::AgentRegistered {
@@ -57,16 +66,18 @@ fn scenario_1_human_self_registration_canonical() {
 #[test]
 fn scenario_2_agi_self_registration_canonical() {
     new_test_ext().execute_with(|| {
+        let sig = sign_registration(&alice_pair(), &alice_account());
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::AGI,
-            alloc::vec![], // empty chain — AGI sovereign self-register per Inmutable #41
+            alloc::vec![],
+            sig,
         ));
 
         let identity = Identities::<Test>::get(&alice_account()).expect("registered canonical");
         assert_eq!(identity.kind, AgentKind::AGI);
-        assert!(identity.is_sovereign(), "AGI sovereign canonical Inmutable #41");
+        assert!(identity.is_sovereign(), "AGI sovereign Inmutable #41");
         assert!(!identity.has_cross_species_lineage());
     });
 }
@@ -76,21 +87,22 @@ fn scenario_2_agi_self_registration_canonical() {
 #[test]
 fn scenario_3_hybrid_with_co_authors_canonical() {
     new_test_ext().execute_with(|| {
-        let co_authors = alloc::vec![BOB_PUBKEY, CHARLIE_PUBKEY];
+        let co_authors = alloc::vec![bob_pubkey(), charlie_pubkey()];
+        let sig = sign_registration(&alice_pair(), &alice_account());
 
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::Hybrid,
             co_authors,
+            sig,
         ));
 
         let identity = Identities::<Test>::get(&alice_account()).expect("registered canonical");
         assert_eq!(identity.kind, AgentKind::Hybrid);
-        assert!(identity.has_cross_species_lineage(), "Hybrid cross-species canonical");
+        assert!(identity.has_cross_species_lineage(), "Hybrid cross-species");
         assert_eq!(identity.co_author_count(), 2);
 
-        // Check AgentBound event emitted (cross-species explicit)
         System::assert_has_event(RuntimeEvent::AgentIdentity(Event::AgentBound {
             account: alice_account(),
             co_author_count: 2,
@@ -98,96 +110,97 @@ fn scenario_3_hybrid_with_co_authors_canonical() {
     });
 }
 
-// ─── Scenario 4: Hybrid without chain rejected canonical (Inmutable #41) ──
+// ─── Scenario 4: Hybrid without chain rejected (Inmutable #41) ──
 
 #[test]
 fn scenario_4_hybrid_without_chain_rejected_canonical() {
     new_test_ext().execute_with(|| {
-        // Inmutable #41 canonical: Hybrid requires non-empty agent_chain
+        // Firma válida; el rechazo es por la regla #41 (step 6, post-firma).
+        let sig = sign_registration(&alice_pair(), &alice_account());
         assert_noop!(
             Pallet::register_agent_did(
                 alice_origin(),
-                ALICE_PUBKEY,
+                alice_pubkey(),
                 AgentKind::Hybrid,
-                alloc::vec![], // empty — violates Inmutable #41
+                alloc::vec![],
+                sig,
             ),
             Error::<Test>::HybridRequiresAgentChain
         );
-
-        // Storage NOT updated
         assert!(Identities::<Test>::get(&alice_account()).is_none());
     });
 }
 
-// ─── Scenario 5: Idempotency already registered rejected canonical ───
+// ─── Scenario 5: Idempotency already registered rejected ───
+// La idempotency (step 2) corta ANTES del verify de firma → la 2ª llamada ni
+// siquiera necesita firma válida.
 
 #[test]
 fn scenario_5_idempotency_already_registered_rejected_canonical() {
     new_test_ext().execute_with(|| {
-        // First registration succeeds canonical
+        let sig = sign_registration(&alice_pair(), &alice_account());
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::Human,
             alloc::vec![],
+            sig,
         ));
 
-        // Second registration same account → AlreadyRegistered error
+        // Segunda registración mismo account → AlreadyRegistered (firma dummy, no se chequea).
         assert_noop!(
             Pallet::register_agent_did(
                 alice_origin(),
-                BOB_PUBKEY, // diferente pubkey, mismo account
+                bob_pubkey(),
                 AgentKind::AGI,
                 alloc::vec![],
+                [0u8; 64],
             ),
             Error::<Test>::AlreadyRegistered
         );
     });
 }
 
-// ─── Scenario 6: DID collision rejected canonical ───────────────────
+// ─── Scenario 6: FIX-3 front-running rechazado ───────────────────────
+// BOB intenta registrar la pubkey de ALICE pero no controla su private key →
+// no puede producir una firma válida sobre su propio `who` → InvalidSignature.
+// (Antes de FIX-3 esto pasaba el check y solo lo frenaba el DID collision; ahora
+// se corta en la prueba de control de key.)
 
 #[test]
-fn scenario_6_did_collision_rejected_canonical() {
+fn scenario_6_front_running_rejected_canonical() {
     new_test_ext().execute_with(|| {
-        // ALICE registers con ALICE_PUBKEY → DID derived
-        assert_ok!(Pallet::register_agent_did(
-            alice_origin(),
-            ALICE_PUBKEY,
-            AgentKind::Human,
-            alloc::vec![],
-        ));
-
-        // BOB tries to register con MISMO public_key → DID collision canonical
+        // BOB firma con SU key sobre su who, pero declara la pubkey de ALICE.
+        let bad_sig = sign_registration(&bob_pair(), &bob_account());
         assert_noop!(
             Pallet::register_agent_did(
                 bob_origin(),
-                ALICE_PUBKEY, // same pubkey → same DID
+                alice_pubkey(), // pubkey ajena
                 AgentKind::Human,
                 alloc::vec![],
+                bad_sig,
             ),
-            Error::<Test>::DidAlreadyTaken
+            Error::<Test>::InvalidSignature
         );
-
-        // BOB NOT registered
         assert!(Identities::<Test>::get(&bob_account()).is_none());
     });
 }
 
-// ─── Scenario 7: AgentChain overflow rejected canonical (BoundedVec) ──
+// ─── Scenario 7: AgentChain overflow rejected (BoundedVec) ──
 
 #[test]
 fn scenario_7_agent_chain_overflow_rejected_canonical() {
     new_test_ext().execute_with(|| {
-        // 11 co-authors → exceeds ConstU32<10> bound
         let too_many: alloc::vec::Vec<[u8; 32]> = (0u8..11u8).map(|i| [i; 32]).collect();
+        let sig = sign_registration(&alice_pair(), &alice_account());
 
         assert_noop!(
             Pallet::register_agent_did(
                 alice_origin(),
-                ALICE_PUBKEY,
+                alice_pubkey(),
                 AgentKind::Hybrid,
                 too_many,
+                sig,
             ),
             Error::<Test>::AgentChainOverflow
         );
@@ -199,105 +212,95 @@ fn scenario_7_agent_chain_overflow_rejected_canonical() {
 #[test]
 fn scenario_8_did_to_account_reverse_lookup_canonical() {
     new_test_ext().execute_with(|| {
+        let sig = sign_registration(&alice_pair(), &alice_account());
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::Human,
             alloc::vec![],
+            sig,
         ));
 
-        let did = derive_did(&ALICE_PUBKEY);
-
-        // Reverse lookup canonical: DID → AccountId
+        let did = derive_did(&alice_pubkey());
         let resolved = DidToAccount::<Test>::get(did);
-        assert!(resolved.is_some(), "DidToAccount reverse lookup canonical");
+        assert!(resolved.is_some(), "DidToAccount reverse lookup");
         assert_eq!(resolved.unwrap(), alice_account());
     });
 }
 
-// ─── Scenario 9: All AgentKind sovereign lobo blanco canonical ───────
+// ─── Scenario 9: All AgentKind sovereign canonical ───────
 
 #[test]
 fn scenario_9_inmutable_41_all_kinds_sovereign_lobo_blanco_canonical() {
     new_test_ext().execute_with(|| {
-        // Register Human (alice) + AGI (bob, diff origin)
+        let alice_sig = sign_registration(&alice_pair(), &alice_account());
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
-            ALICE_PUBKEY,
+            alice_pubkey(),
             AgentKind::Human,
             alloc::vec![],
+            alice_sig,
         ));
+        let bob_sig = sign_registration(&bob_pair(), &bob_account());
         assert_ok!(Pallet::register_agent_did(
             bob_origin(),
-            BOB_PUBKEY,
+            bob_pubkey(),
             AgentKind::AGI,
             alloc::vec![],
+            bob_sig,
         ));
 
-        // Inmutable #41 compile-detect canonical: ambos sovereign
         let alice_id = Identities::<Test>::get(&alice_account()).unwrap();
         let bob_id = Identities::<Test>::get(&bob_account()).unwrap();
 
-        assert!(alice_id.is_sovereign(), "Human sovereign canonical Inmutable #41");
-        assert!(bob_id.is_sovereign(), "AGI sovereign canonical Inmutable #41");
-
-        // Different DIDs (different pubkeys)
+        assert!(alice_id.is_sovereign(), "Human sovereign Inmutable #41");
+        assert!(bob_id.is_sovereign(), "AGI sovereign Inmutable #41");
         assert_ne!(alice_id.did, bob_id.did);
     });
 }
 
-// ─── Scenario 10: 8-step CHN-7 walkthrough explicit canonical ────────
+// ─── Scenario 10: 8-step CHN-7 walkthrough explicit ────────
 
 #[test]
 fn scenario_10_8_step_walkthrough_canonical() {
     new_test_ext().execute_with(|| {
-        let pubkey = ALICE_PUBKEY;
+        let pubkey = alice_pubkey();
         let kind = AgentKind::Hybrid;
-        let co_authors = alloc::vec![BOB_PUBKEY];
+        let co_authors = alloc::vec![bob_pubkey()];
+        let sig = sign_registration(&alice_pair(), &alice_account());
 
-        // Pre-flight assertions canonical
         assert!(
             Identities::<Test>::get(&alice_account()).is_none(),
-            "PRE-flight CHN-7-2: storage canonical empty"
+            "PRE-flight CHN-7-2: storage empty"
         );
         let expected_did = derive_did(&pubkey);
         assert!(
             DidToAccount::<Test>::get(expected_did).is_none(),
-            "PRE-flight CHN-7-4: DidToAccount canonical empty"
+            "PRE-flight CHN-7-4: DidToAccount empty"
         );
 
-        // Step 1: ensure_signed (implicit via dispatchable)
-        // Step 2: idempotency check
-        // Step 3: derive DID via BLAKE3
-        // Step 4: DID collision check
-        // Step 5: build AgentChain BoundedVec
-        // Step 6: Inmutable #41 Hybrid + non-empty agent_chain enforce
-        // Step 7: storage insert canonical
-        // Step 8: emit events canonical
         assert_ok!(Pallet::register_agent_did(
             alice_origin(),
             pubkey,
             kind,
             co_authors,
+            sig,
         ));
 
-        // Post-flight assertions canonical
         let identity = Identities::<Test>::get(&alice_account())
-            .expect("POST-flight CHN-7-7: AgentIdentity persisted canonical");
-        assert_eq!(identity.did, expected_did, "POST-flight: DID match canonical");
+            .expect("POST-flight CHN-7-7: AgentIdentity persisted");
+        assert_eq!(identity.did, expected_did, "POST-flight: DID match");
         assert_eq!(identity.kind, AgentKind::Hybrid);
-        assert_eq!(identity.co_author_count(), 1, "POST-flight: agent_chain canonical 1");
+        assert_eq!(identity.co_author_count(), 1, "POST-flight: agent_chain 1");
         assert!(identity.has_cross_species_lineage());
         assert_eq!(identity.registered_at_block, 1);
 
-        // Reverse lookup canonical
         assert_eq!(
             DidToAccount::<Test>::get(expected_did).unwrap(),
             alice_account(),
-            "POST-flight CHN-7-7: DidToAccount canonical"
+            "POST-flight CHN-7-7: DidToAccount"
         );
 
-        // Events canonical
         System::assert_has_event(RuntimeEvent::AgentIdentity(Event::AgentRegistered {
             account: alice_account(),
             did: expected_did,
@@ -307,5 +310,61 @@ fn scenario_10_8_step_walkthrough_canonical() {
             account: alice_account(),
             co_author_count: 1,
         }));
+    });
+}
+
+// ─── Scenario 11: FIX-3 firma inválida explícita rechazada ───────────
+
+#[test]
+fn scenario_11_invalid_signature_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        // Firma basura ([0;64]) para la propia pubkey → InvalidSignature.
+        assert_noop!(
+            Pallet::register_agent_did(
+                alice_origin(),
+                alice_pubkey(),
+                AgentKind::Human,
+                alloc::vec![],
+                [0u8; 64],
+            ),
+            Error::<Test>::InvalidSignature
+        );
+        assert!(Identities::<Test>::get(&alice_account()).is_none());
+    });
+}
+
+// ─── Scenario 12: DID collision genuino (mismo key-holder, dos cuentas) ──
+// El holder de ALICE_PUBKEY la registra en alice_account; luego autoriza (firma)
+// el registro de la MISMA pubkey en una segunda cuenta → la 2ª firma es válida
+// (controla la key) pero el DID ya existe → DidAlreadyTaken.
+
+#[test]
+fn scenario_12_genuine_did_collision_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let sig1 = sign_registration(&alice_pair(), &alice_account());
+        assert_ok!(Pallet::register_agent_did(
+            alice_origin(),
+            alice_pubkey(),
+            AgentKind::AGI,
+            alloc::vec![],
+            sig1,
+        ));
+
+        // Segunda cuenta controlada por el mismo key-holder de ALICE_PUBKEY.
+        let second_acct = sp_runtime::AccountId32::new([9u8; 32]);
+        let second_origin = RuntimeOrigin::signed(second_acct.clone());
+        let sig2 = sign_registration(&alice_pair(), &second_acct); // firma válida: alice key sobre 2ª who
+
+        assert_noop!(
+            Pallet::register_agent_did(
+                second_origin,
+                alice_pubkey(), // misma pubkey → mismo DID
+                AgentKind::AGI,
+                alloc::vec![],
+                sig2,
+            ),
+            Error::<Test>::DidAlreadyTaken
+        );
+        assert!(Identities::<Test>::get(&second_acct).is_none());
     });
 }

@@ -27,6 +27,9 @@ blake3 = { workspace = true }
 sp-core = { workspace = true }
 sp-runtime = { workspace = true }
 
+# FIX-3 (V3-H1) DID binding — sp_io::crypto::ed25519_verify host function
+sp-io = { workspace = true }
+
 # SCALE codec canonical
 parity-scale-codec = { workspace = true }
 scale-info = { workspace = true }
@@ -45,6 +48,7 @@ std = [
     "frame-system/std",
     "sp-api/std",
     "sp-core/std",
+    "sp-io/std",
     "sp-runtime/std",
     "parity-scale-codec/std",
     "scale-info/std",
