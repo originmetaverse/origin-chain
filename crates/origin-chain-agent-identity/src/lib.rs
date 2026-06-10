@@ -128,7 +128,12 @@ pub mod pallet {
     ///
     /// v0.0.24 scaffold: storage layout canonical + Config + Events + Errors +
     /// scaffold dispatchable. Real impl `register_agent_did` v0.0.26 next slice.
+    /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2): arranca
+    /// en 0 (genesis). Habilita migraciones futuras vía on_chain_storage_version().
+    const STORAGE_VERSION: StorageVersion = StorageVersion::new(0);
+
     #[pallet::pallet]
+    #[pallet::storage_version(STORAGE_VERSION)]
     pub struct Pallet<T>(_);
 
     /// CHN-7 canonical: `Identities<StorageMap<AccountId, AgentIdentity>>` canonical.

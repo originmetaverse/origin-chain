@@ -40,6 +40,10 @@ pallet-aura.workspace = true
 pallet-grandpa.workspace = true
 pallet-session.workspace = true
 
+# FIX-5 governability v0.0.5x: pallet-sudo wired runtime composition Index 12
+# (Root origin para dispatchables admin — sunset → governance real pre-mainnet)
+pallet-sudo.workspace = true
+
 # Charon custom pallets Phase 2.x (per DCs)
 # Phase 2.1 v0.0.15: pallet-origin-provenance scaffold canonical wired
 origin-chain-provenance.workspace = true
@@ -122,6 +126,7 @@ std = [
     "pallet-aura/std",
     "pallet-grandpa/std",
     "pallet-session/std",
+    "pallet-sudo/std",
     "origin-chain-provenance/std",
     "origin-chain-fees/std",
     "origin-chain-agent-identity/std",

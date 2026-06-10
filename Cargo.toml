@@ -94,6 +94,12 @@ pallet-grandpa = { version = "43.0.0", default-features = false }
 # FRAME pallets canonical Phase 1.5 — Session rotation per CHN-1 4h epochs (stable2509-3)
 pallet-session = { version = "43.0.0", default-features = false }
 
+# FIX-5 governability (audit V2-CA1) — pallet-sudo da Root origin para invocar
+# las dispatchables admin (council/advisor/treasury_disbursement, hoy muertas).
+# Sunset canonical: sudo → governance real (pallet-collective/referenda) ANTES
+# de mainnet. Sudo key interim = Foundation multisig humano (stable2509-3).
+pallet-sudo = { version = "43.0.0", default-features = false }
+
 # ============================================================
 # Phase 3 — pallet-revive smart contracts per SBS-5 ratified
 # (supersedes CHN-6 v1.0 → CHN-6 v2.0 PolkaVM + ink! v6 + Solidity)

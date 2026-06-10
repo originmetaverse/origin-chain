@@ -123,7 +123,12 @@ pub mod pallet {
     /// v0.0.15: `AssetAttestation.agent_chain` ahora es `BoundedVec<AccountId,
     /// ConstU32<10>>` canonical → MaxEncodedLen ahora satisfied canonical →
     /// `#[pallet::without_storage_info]` ya NO necesario canonical.
+    /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2): arranca
+    /// en 0 (genesis). Habilita migraciones futuras vía on_chain_storage_version().
+    const STORAGE_VERSION: StorageVersion = StorageVersion::new(0);
+
     #[pallet::pallet]
+    #[pallet::storage_version(STORAGE_VERSION)]
     pub struct Pallet<T>(_);
 
     /// PROV-2 canonical: `StorageMap<AssetHash, AssetAttestation>` canonical.

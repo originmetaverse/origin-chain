@@ -367,6 +367,15 @@ mod runtime {
     #[runtime::pallet_index(11)]
     pub type Revive = pallet_revive::Pallet<Runtime>;
 
+    /// Sudo pallet (FIX-5 governability per audit V2-CA1). Provee Root origin
+    /// para invocar las dispatchables admin de Governance (add/remove council,
+    /// mark/unmark advisor, treasury_disbursement — todas `ensure_root`, hoy
+    /// no-invocables) + descongela la tesorería 250M. Sunset canonical: sudo →
+    /// governance real (pallet-collective/referenda) ANTES de mainnet. Sudo key
+    /// interim = Foundation multisig humano (genesis).
+    #[runtime::pallet_index(12)]
+    pub type Sudo = pallet_sudo::Pallet<Runtime>;
+
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
     // compat work canonical hereda al custom `pallet_agent_identity` Phase 2.7
@@ -931,6 +940,15 @@ mod tests {
         use frame_support::traits::PalletInfoAccess;
         assert_eq!(<crate::Revive as PalletInfoAccess>::index(), 11);
         assert_eq!(<crate::Revive as PalletInfoAccess>::name(), "Revive");
+    }
+
+    #[test]
+    fn sudo_pallet_index_12_canonical_governability() {
+        // FIX-5: Sudo=12 (post Revive=11). Root origin para las dispatchables
+        // admin de Governance (audit V2-CA1). Sunset → governance real pre-mainnet.
+        use frame_support::traits::PalletInfoAccess;
+        assert_eq!(<crate::Sudo as PalletInfoAccess>::index(), 12);
+        assert_eq!(<crate::Sudo as PalletInfoAccess>::name(), "Sudo");
     }
 
     #[test]

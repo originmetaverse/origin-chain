@@ -222,7 +222,13 @@ pub mod pallet {
     }
 
     /// Pallet definition canonical.
+    ///
+    /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2): arranca
+    /// en 0 (genesis). Habilita migraciones futuras vía on_chain_storage_version().
+    const STORAGE_VERSION: StorageVersion = StorageVersion::new(0);
+
     #[pallet::pallet]
+    #[pallet::storage_version(STORAGE_VERSION)]
     pub struct Pallet<T>(_);
 
     /// CHN-4 canonical: `Proposals<StorageMap<ProposalId, Proposal>>` canonical.

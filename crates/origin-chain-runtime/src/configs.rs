@@ -515,3 +515,21 @@ impl pallet_revive::Config for Runtime {
     type FindAuthor = (); // returns None Slice 3.1 (sin pallet_authorship)
     type UnsafeUnstableInterface = ConstBool<false>; // testnet-only feature gate
 }
+
+// ============================================================
+// pallet_sudo::Config — FIX-5 governability (Root origin, audit V2-CA1)
+// ============================================================
+//
+// La cadena no se gobernaba: las dispatchables admin de Governance (add/remove
+// council, mark/unmark advisor, treasury_disbursement — todas `ensure_root`)
+// eran no-invocables sin un Root origin, y la tesorería 250M quedaba congelada.
+// pallet-sudo provee Root origin canonical vía una sudo key única.
+//
+// SUNSET canonical: la sudo key es interim (Foundation multisig humano, seteada
+// en genesis). ANTES de mainnet se migra a governance real (pallet-collective +
+// pallet-referenda) y se remueve sudo — la cadena se auto-gobierna sin Root.
+impl pallet_sudo::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    type RuntimeCall = RuntimeCall;
+    type WeightInfo = pallet_sudo::weights::SubstrateWeight<Runtime>;
+}

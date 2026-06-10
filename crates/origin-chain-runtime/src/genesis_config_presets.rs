@@ -199,10 +199,11 @@ fn session_keys_canonical(aura: AuraId, grandpa: GrandpaId) -> SessionKeys {
 fn build_genesis(
     endowed_accounts: Vec<(ChainAccountId, Balance)>,
     validators: Vec<(ChainAccountId, AuraId, GrandpaId)>,
+    sudo_key: ChainAccountId,
 ) -> RuntimeGenesisConfig {
     use crate::{
-        AuraConfig, BalancesConfig, GrandpaConfig, ReviveConfig, SessionConfig, SystemConfig,
-        TransactionPaymentConfig,
+        AuraConfig, BalancesConfig, GrandpaConfig, ReviveConfig, SessionConfig, SudoConfig,
+        SystemConfig, TransactionPaymentConfig,
     };
     RuntimeGenesisConfig {
         system: SystemConfig::default(),
@@ -239,6 +240,11 @@ fn build_genesis(
         // contracts). Phase 3.x maduración añade dev mapped_accounts canonical
         // para Alice/Bob testing + genesis contract templates (Slices 3.2-3.6).
         revive: ReviveConfig::default(),
+        // FIX-5 governability: sudo key inicial = Root origin para las
+        // dispatchables admin de Governance (sunset → governance real pre-mainnet).
+        sudo: SudoConfig {
+            key: Some(sudo_key),
+        },
     }
 }
 
@@ -249,8 +255,9 @@ pub fn development_config_genesis() -> RuntimeGenesisConfig {
     let alice_account = alice_authority.0.clone();
 
     build_genesis(
-        vec![(alice_account, 100_000_000_u128 * Ogc::ONE)],
+        vec![(alice_account.clone(), 100_000_000_u128 * Ogc::ONE)],
         vec![alice_authority],
+        alice_account, // FIX-5: Alice = sudo key (Root) en dev
     )
 }
 
@@ -271,13 +278,14 @@ pub fn local_testnet_config_genesis() -> RuntimeGenesisConfig {
 
     build_genesis(
         vec![
-            (alice, endowment),
+            (alice.clone(), endowment),
             (bob, endowment),
             (charlie, endowment),
             (dave, endowment),
             (eve, endowment),
         ],
         vec![alice_authority, bob_authority],
+        alice, // FIX-5: Alice = sudo key (Root) en local_testnet
     )
 }
 
@@ -317,12 +325,16 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
         // BM V2 allocation canonical exact: 40/25/15/15/5 → 1B OGC total
         vec![
             (ecosystem_pool, ECOSYSTEM_ALLOCATION),
-            (foundation_treasury, FOUNDATION_ALLOCATION),
+            (foundation_treasury.clone(), FOUNDATION_ALLOCATION),
             (public_sale, PUBLIC_SALE_ALLOCATION),
             (founding_team, FOUNDING_TEAM_ALLOCATION),
             (exchange_liquidity, EXCHANGE_LIQUIDITY_ALLOCATION),
         ],
         validators,
+        // FIX-5: Foundation Treasury = sudo key interim (Root) en mainnet
+        // (multisig humano). PRE-LAUNCH Q1 2027: David ratifica la key real +
+        // sunset a governance (pallet-collective/referenda).
+        foundation_treasury,
     )
 }
 
