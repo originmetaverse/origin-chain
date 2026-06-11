@@ -222,7 +222,10 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 
 /// Canonical runtime version canonical. Bumped cada forkless upgrade via
 /// `set_code` extrinsic governance canonical.
-pub const RUNTIME_VERSION: u32 = 1;
+/// v2: FIX-6 Stage 2a — fee unificado (OriginFeeAdapter reemplaza al
+/// FungibleAdapter: cambia el COMPORTAMIENTO del cobro de fees, no el formato
+/// de extrinsic — TRANSACTION_VERSION intacto).
+pub const RUNTIME_VERSION: u32 = 2;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -794,8 +797,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_starts_at_one_canonical() {
-        assert_eq!(RUNTIME_VERSION, 1);
+    fn runtime_version_v2_fee_unificado() {
+        // v2 = FIX-6 Stage 2a (fee unificado). El formato de extrinsic NO
+        // cambió: solo el associated type OnChargeTransaction.
+        assert_eq!(RUNTIME_VERSION, 2);
+        assert_eq!(TRANSACTION_VERSION, 1);
     }
 
     #[test]

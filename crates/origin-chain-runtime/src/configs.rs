@@ -159,13 +159,59 @@ parameter_types! {
     pub const OperationalFeeMultiplier: u8 = 5;
 }
 
+/// FIX-6 Stage 2a: clasificador call→ChainAction del fee unificado (taxonomía
+/// OCAFB-2). Vive aquí porque el runtime es el único sitio donde `RuntimeCall`
+/// es concreto. Fallback conservador: `Write` (fee estándar — un wildcard
+/// jamás regala subsidio; mismo principio que la alerta TLB de Ergon).
+pub struct OriginCallClassifier;
+
+impl origin_chain_fees::ClassifyChainAction<crate::RuntimeCall> for OriginCallClassifier {
+    fn classify(call: &crate::RuntimeCall) -> origin_chain_fees::ChainAction {
+        use origin_chain_fees::ChainAction;
+        match call {
+            crate::RuntimeCall::Balances(
+                pallet_balances::Call::transfer_allow_death { .. }
+                | pallet_balances::Call::transfer_keep_alive { .. }
+                | pallet_balances::Call::transfer_all { .. },
+            ) => ChainAction::Transfer,
+            crate::RuntimeCall::Revive(
+                pallet_revive::Call::instantiate { .. }
+                | pallet_revive::Call::instantiate_with_code { .. }
+                // call_index 10: el deploy vía la capa EVM (Code::Upload). Sin
+                // este arm caería en el fallback Write y evadiría el
+                // entitlement-gate DeployContract (HIGH del audit Stage 2a).
+                | pallet_revive::Call::eth_instantiate_with_code { .. },
+            ) => ChainAction::DeployContract,
+            crate::RuntimeCall::Revive(
+                pallet_revive::Call::call { .. }
+                | pallet_revive::Call::eth_call { .. }
+                // eth_transact: envoltorio EVM genérico (puede ser call/deploy/
+                // transfer). Lo tratamos como ejecución de contrato — su
+                // entitlement (Free=false) y subsidio coinciden con CallContract;
+                // refinar cuando la capa EVM se cablee plenamente.
+                | pallet_revive::Call::eth_transact { .. },
+            ) => ChainAction::CallContract,
+            crate::RuntimeCall::Revive(pallet_revive::Call::upload_code { .. }) => {
+                ChainAction::UploadContractCode
+            }
+            _ => ChainAction::Write,
+        }
+    }
+}
+
 impl pallet_transaction_payment::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
-    /// On-charge transaction canonical: usa `pallet_transaction_payment` default
-    /// charge mechanism. Phase 2.4 lo refactor canonical para integrar
-    /// `OriginFees` trait (CHN-8 multi-tier fee matrix).
+    /// FIX-6 Stage 2a (cierra V2-CA3): `OriginFeeAdapter` reemplaza al
+    /// `FungibleAdapter` default — la fórmula OCAFB-5 entra al fee-path VIVO:
+    /// el firmante paga su fracción según (HardwareTier × ChainAction ×
+    /// SubscriptionTier, tiers leídos ON-CHAIN de `TierProfiles`, jamás
+    /// caller-supplied), y el subsidy pool `og/subsy` (alimentado por la
+    /// emisión Index 13) cubre la fracción subsidiada — Inmutable #16 en cada
+    /// transacción. `OU = ()` deliberado: burn matrix CHN-2 ratificada = gas
+    /// fees 100% burn (el burn total = fee constitucional completo, deflación
+    /// que contrapesa la emisión Stage 1).
     type OnChargeTransaction =
-        pallet_transaction_payment::FungibleAdapter<crate::Balances, ()>;
+        origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
     type WeightToFee = frame_support::weights::IdentityFee<Balance>;
     type LengthToFee = frame_support::weights::IdentityFee<Balance>;
@@ -368,6 +414,10 @@ impl origin_chain_provenance::Config for Runtime {
 
 impl origin_chain_fees::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
+    /// FIX-6 Stage 2a: la MISMA constante que alimenta la emisión (Index 13)
+    /// — pool-alimentación y pool-consumo apuntan a la misma cuenta og/subsy
+    /// (jamás re-declarar el literal: un typo divergiría las cuentas).
+    type SubsidyPalletId = EmissionSubsidyPalletId;
 }
 
 // ============================================================

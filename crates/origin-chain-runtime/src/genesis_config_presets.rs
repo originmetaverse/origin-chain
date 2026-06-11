@@ -45,6 +45,7 @@ use crate::{
 };
 use alloc::vec;
 use alloc::vec::Vec;
+use origin_chain_types::{HardwareTier, SubscriptionTier};
 use sp_genesis_builder::PresetId;
 
 // ============================================================
@@ -200,10 +201,14 @@ fn build_genesis(
     endowed_accounts: Vec<(ChainAccountId, Balance)>,
     validators: Vec<(ChainAccountId, AuraId, GrandpaId)>,
     sudo_key: ChainAccountId,
+    // FIX-6 Stage 2a: perfiles de fee a sembrar en block 0. En dev/local las
+    // cuentas de prueba arrancan en un tier que puede desplegar contratos (Free
+    // está gated de DeployContract por Inmutable #37); en mainnet va vacío.
+    initial_fee_profiles: Vec<(ChainAccountId, HardwareTier, SubscriptionTier)>,
 ) -> RuntimeGenesisConfig {
     use crate::{
-        AuraConfig, BalancesConfig, GrandpaConfig, ReviveConfig, SessionConfig, SudoConfig,
-        SystemConfig, TransactionPaymentConfig,
+        AuraConfig, BalancesConfig, FeesConfig, GrandpaConfig, ReviveConfig, SessionConfig,
+        SudoConfig, SystemConfig, TransactionPaymentConfig,
     };
     RuntimeGenesisConfig {
         system: SystemConfig::default(),
@@ -212,6 +217,10 @@ fn build_genesis(
             dev_accounts: None,
         },
         transaction_payment: TransactionPaymentConfig::default(),
+        // FIX-6 Stage 2a: perfiles de tier sembrados (el fee-path vivo los lee).
+        fees: FeesConfig {
+            initial_profiles: initial_fee_profiles,
+        },
         aura: AuraConfig {
             authorities: validators.iter().map(|(_, aura, _)| aura.clone()).collect(),
         },
@@ -257,7 +266,11 @@ pub fn development_config_genesis() -> RuntimeGenesisConfig {
     build_genesis(
         vec![(alice_account.clone(), 100_000_000_u128 * Ogc::ONE)],
         vec![alice_authority],
-        alice_account, // FIX-5: Alice = sudo key (Root) en dev
+        alice_account.clone(), // FIX-5: Alice = sudo key (Root) en dev
+        // FIX-6 Stage 2a: Alice arranca Ultra para poder desplegar contratos
+        // out-of-the-box en --dev (los Slices 3.x de contract testing no se
+        // bloquean por el entitlement-gate Free+DeployContract).
+        vec![(alice_account, HardwareTier::Ultra, SubscriptionTier::Ultra)],
     )
 }
 
@@ -279,13 +292,22 @@ pub fn local_testnet_config_genesis() -> RuntimeGenesisConfig {
     build_genesis(
         vec![
             (alice.clone(), endowment),
-            (bob, endowment),
-            (charlie, endowment),
-            (dave, endowment),
-            (eve, endowment),
+            (bob.clone(), endowment),
+            (charlie.clone(), endowment),
+            (dave.clone(), endowment),
+            (eve.clone(), endowment),
         ],
         vec![alice_authority, bob_authority],
-        alice, // FIX-5: Alice = sudo key (Root) en local_testnet
+        alice.clone(), // FIX-5: Alice = sudo key (Root) en local_testnet
+        // FIX-6 Stage 2a: las 5 cuentas dev arrancan Ultra para testing
+        // completo (contratos + compute) sin upgrade manual.
+        vec![
+            (alice, HardwareTier::Ultra, SubscriptionTier::Ultra),
+            (bob, HardwareTier::Ultra, SubscriptionTier::Ultra),
+            (charlie, HardwareTier::Ultra, SubscriptionTier::Ultra),
+            (dave, HardwareTier::Ultra, SubscriptionTier::Ultra),
+            (eve, HardwareTier::Ultra, SubscriptionTier::Ultra),
+        ],
     )
 }
 
@@ -335,6 +357,10 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
         // (multisig humano). PRE-LAUNCH Q1 2027: David ratifica la key real +
         // sunset a governance (pallet-collective/referenda).
         foundation_treasury,
+        // FIX-6 Stage 2a: mainnet arranca SIN perfiles sembrados — todos en el
+        // Default conservador (Desktop+Free) hasta que la attestation real
+        // (Mathi PerceptionAdapter + DID binding) asigne tiers verificados.
+        vec![],
     )
 }
 

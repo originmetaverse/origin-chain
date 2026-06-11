@@ -6400,6 +6400,8 @@ dependencies = [
  "frame-support",
  "frame-system",
  "origin-chain-types",
+ "pallet-balances",
+ "pallet-transaction-payment",
  "parity-scale-codec",
  "scale-info",
  "sp-api 39.0.0",

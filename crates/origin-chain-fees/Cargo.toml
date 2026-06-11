@@ -24,11 +24,18 @@ sp-api = { workspace = true }
 parity-scale-codec = { workspace = true }
 scale-info = { workspace = true }
 
+# FIX-6 Stage 2a — fee unificado: OnChargeTransaction custom (OriginFeeAdapter)
+# + derivacion de la cuenta del subsidy pool (AccountIdConversion).
+pallet-transaction-payment = { workspace = true }
+sp-runtime = { workspace = true }
+
 [dev-dependencies]
 # Mock runtime canonical para integration tests v0.0.22 — Pattern v0.0.18 mirror.
+# FIX-6 Stage 2a: + pallet-balances para los tests del OriginFeeAdapter
+# (withdraw/refund/pool reales contra balances).
 sp-core = { workspace = true, default-features = true }
 sp-io = { workspace = true, default-features = true }
-sp-runtime = { workspace = true, default-features = true }
+pallet-balances = { workspace = true, default-features = true }
 
 [features]
 default = ["std"]
@@ -39,12 +46,16 @@ std = [
     "sp-api/std",
     "parity-scale-codec/std",
     "scale-info/std",
+    "pallet-transaction-payment/std",
+    "sp-runtime/std",
 ]
 runtime-benchmarks = [
     "frame-support/runtime-benchmarks",
     "frame-system/runtime-benchmarks",
+    "pallet-transaction-payment/runtime-benchmarks",
 ]
 try-runtime = [
     "frame-support/try-runtime",
     "frame-system/try-runtime",
+    "pallet-transaction-payment/try-runtime",
 ]

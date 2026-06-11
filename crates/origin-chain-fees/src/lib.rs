@@ -50,12 +50,22 @@ pub use pallet::*;
 /// Vendor copy temporal Mathi `OitFeeSchedule` (cross-workspace boundary).
 pub mod fee_schedule;
 
+/// FIX-6 Stage 2a — fee unificado: `OriginFeeAdapter` (OnChargeTransaction
+/// custom) + `unified_fee` (OCAFB-5 en u128, outcome tipado) + clasificador
+/// call→ChainAction. Pone los Inmutables #16/#37 en el fee-path VIVO y
+/// consume el subsidy pool `og/subsy` (cierra el crítico V2-CA3).
+pub mod unified;
+
 /// Re-export canonical types desde origin-chain-types para consumers.
 pub use fee_schedule::{
     arc_mock, compute_fee, entitlement_unlocked, subsidy_basis_points, OitFeeSchedule,
     OitFeeScheduleMock,
 };
 pub use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
+pub use unified::{
+    unified_fee, ChargeInfo, ClassifyChainAction, FeeOutcome, OriginFeeAdapter,
+    ENTITLEMENT_BLOCKED_TX_CODE,
+};
 
 /// OCAFB-7 canonical: Runtime API canonical para cross-pillar consumers + light clients.
 ///
@@ -94,23 +104,29 @@ sp_api::decl_runtime_apis! {
 
 #[frame_support::pallet]
 pub mod pallet {
+    use alloc::vec::Vec;
     use frame_support::pallet_prelude::*;
     use frame_system::pallet_prelude::*;
     use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 
     /// Pallet configuration trait canonical.
     ///
-    /// Per joint DC OCAFB + ADR-0057 trait-seam discipline. Real `OitFeeSchedule`
-    /// integration via `Arc<dyn OitFeeSchedule>` Config associated type viene en
-    /// v0.0.22 — scaffold v0.0.20 keeps minimal canonical surface.
+    /// Per joint DC OCAFB + ADR-0057 trait-seam discipline. FIX-6 Stage 2a
+    /// añade `SubsidyPalletId`: el adapter `OriginFeeAdapter` deriva de aquí
+    /// la cuenta del subsidy pool `og/subsy` (la MISMA constante del runtime
+    /// que alimenta la emisión Stage 1 — nunca re-declarar el literal).
     #[pallet::config]
     pub trait Config: frame_system::Config {
         /// Runtime event type canonical wired into `RuntimeEvent` aggregate.
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
 
-        // Future canonical v0.0.22:
-        // type OitFeeSchedule: crate::OitFeeSchedule;
+        /// PalletId del subsidy pool (`og/subsy`, proof-of-equity Inmutable
+        /// #16). El runtime cablea la MISMA constante que usa la emisión
+        /// (Index 13) para que pool-alimentación y pool-consumo apunten a la
+        /// misma cuenta determinística.
+        #[pallet::constant]
+        type SubsidyPalletId: Get<frame_support::PalletId>;
     }
 
     /// Pallet definition canonical.
@@ -118,9 +134,10 @@ pub mod pallet {
     /// v0.0.20 scaffold: storage layout canonical + Config + Events + Errors +
     /// scaffold dispatchable. Real impl wire-up Mathi `OitFeeSchedule` trait
     /// vía Config canonical viene en v0.0.22.
-    /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2): arranca
-    /// en 0 (genesis). Habilita migraciones futuras vía on_chain_storage_version().
-    const STORAGE_VERSION: StorageVersion = StorageVersion::new(0);
+    /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2).
+    /// v1: FIX-6 Stage 2a añade `TierProfiles` (ValueQuery con default —
+    /// no requiere migración de datos, bump por higiene de lifecycle).
+    const STORAGE_VERSION: StorageVersion = StorageVersion::new(1);
 
     #[pallet::pallet]
     #[pallet::storage_version(STORAGE_VERSION)]
@@ -163,59 +180,9 @@ pub mod pallet {
         pub action_count: u64,
     }
 
-    /// Events emisión canonical (OCAFB-7 anticipated extension).
-    #[pallet::event]
-    #[pallet::generate_deposit(pub(super) fn deposit_event)]
-    pub enum Event<T: Config> {
-        /// Fee charged canonical via `compute_fee_for_action` dispatchable.
-        ///
-        /// Materializa cross-pillar economy materialized compile-detect canonical.
-        FeeCharged {
-            /// Account canonical que pagó el fee.
-            who: T::AccountId,
-            /// Action canonical taxonomized per OCAFB-2.
-            action: ChainAction,
-            /// Fee charged canonical en OGC base units.
-            fee_charged: u64,
-        },
-        /// Fee refunded canonical (governance refund OR error rollback).
-        ///
-        /// **Marihan refinement Phase 2.5 anticipated**: refund pattern para
-        /// dispute resolution Tribunal canonical.
-        FeeRefunded {
-            /// Account canonical que recibió refund.
-            who: T::AccountId,
-            /// Action canonical original cuando charged.
-            action: ChainAction,
-            /// Amount canonical refunded en OGC base units.
-            amount: u64,
-        },
-        /// Entitlement blocked canonical — user tried locked action.
-        ///
-        /// Per OCAFB-4 entitlement matrix + Inmutable #37 Free perpetua enforce
-        /// (e.g. Free user Compute action → blocked + event emitted).
-        EntitlementBlocked {
-            /// Account canonical que intentó action.
-            who: T::AccountId,
-            /// Action canonical bloqueada.
-            action: ChainAction,
-        },
-    }
-
-    /// Pallet errors canonical.
-    #[pallet::error]
-    pub enum Error<T> {
-        /// OCAFB-5 canonical: balance insuficiente para pagar fee canonical.
-        InsufficientBalance,
-        /// OCAFB-4 canonical: entitlement bloqueado (e.g. Free + Compute).
-        EntitlementLocked,
-        /// OCAFB-5 canonical: fee overflow (`u64::MAX` saturation reached).
-        FeeOverflow,
-        /// Marihan refinement Phase 2.5 anticipated canonical: account NO encontrado.
-        AccountNotFound,
-    }
-
-    /// Rejection reasons canonical (mirror Phase 2.1 PROV pattern).
+    /// FIX-6 Stage 2a: perfil de tiers on-chain del account — el insumo del
+    /// fee unificado. Cierra el tier-fraud del audit (V2): los tiers NUNCA son
+    /// caller-supplied en el fee-path vivo; se leen de este storage.
     #[derive(
         Encode,
         Decode,
@@ -228,70 +195,137 @@ pub mod pallet {
         Eq,
         RuntimeDebug,
     )]
-    pub enum FeeRejectionReason {
-        /// OCAFB-4 canonical: entitlement bloqueado per matrix.
-        EntitlementLocked,
-        /// OCAFB-5 canonical: balance insuficiente.
-        InsufficientBalance,
-        /// OCAFB-5 canonical: fee overflow saturation.
-        FeeOverflow,
+    pub struct TierProfile {
+        /// HardwareTier atestado (eje subsidio Inmutable #16).
+        pub hw: HardwareTier,
+        /// SubscriptionTier vigente (eje sub_mult ORTOGONAL).
+        pub sub: SubscriptionTier,
     }
 
-    /// Dispatchables canonical (real impl v0.0.22).
+    impl Default for TierProfile {
+        /// Default CONSERVADOR: `Desktop + Free` — paga fee estándar con el
+        /// subsidio moderado de Desktop, sin entitlements premium. Nadie
+        /// entra al subsidio fuerte (EmbeddedArm/Portable) por defecto: el
+        /// upgrade requiere `set_tier_profile` (Root hoy; attestation-driven
+        /// vía Mathi PerceptionAdapter + DID binding cuando aterrice — sunset
+        /// documentado).
+        fn default() -> Self {
+            Self {
+                hw: HardwareTier::Desktop,
+                sub: SubscriptionTier::Free,
+            }
+        }
+    }
+
+    /// FIX-6 Stage 2a: tier profiles on-chain por account. ValueQuery →
+    /// accounts sin perfil resuelven al Default conservador (Desktop+Free).
+    #[pallet::storage]
+    #[pallet::getter(fn tier_profile)]
+    pub type TierProfiles<T: Config> =
+        StorageMap<_, Blake2_128Concat, T::AccountId, TierProfile, ValueQuery>;
+
+    /// FIX-6 Stage 2a: perfiles iniciales sembrados en génesis. En dev/local
+    /// el preset siembra las cuentas de prueba con un tier que puede desplegar
+    /// contratos (Free no puede — Inmutable #37 baseline); en mainnet va vacío
+    /// (todos arrancan en el Default conservador hasta que la attestation real
+    /// asigne tiers). Da a la fundación control de génesis sobre quién arranca
+    /// con qué subsidio.
+    #[pallet::genesis_config]
+    pub struct GenesisConfig<T: Config> {
+        /// `(account, hardware_tier, subscription_tier)` a sembrar en block 0.
+        pub initial_profiles: Vec<(T::AccountId, HardwareTier, SubscriptionTier)>,
+    }
+
+    impl<T: Config> Default for GenesisConfig<T> {
+        fn default() -> Self {
+            Self {
+                initial_profiles: Vec::new(),
+            }
+        }
+    }
+
+    #[pallet::genesis_build]
+    impl<T: Config> BuildGenesisConfig for GenesisConfig<T> {
+        fn build(&self) {
+            for (who, hw, sub) in &self.initial_profiles {
+                TierProfiles::<T>::insert(who, TierProfile { hw: *hw, sub: *sub });
+            }
+        }
+    }
+
+    /// Events del pallet — solo los que SE EMITEN de verdad (FIX-6 Stage 2a
+    /// removió `FeeCharged`/`FeeRefunded`/`EntitlementBlocked`: el dispatchable
+    /// legacy `compute_fee_for_action` que los emitía/reservaba quedó superado
+    /// por el fee-path vivo; el audit los marcó como "eventos que afirman un
+    /// cobro que no ocurrió" / "nunca emitidos").
+    #[pallet::event]
+    #[pallet::generate_deposit(pub(super) fn deposit_event)]
+    pub enum Event<T: Config> {
+        /// FIX-6 Stage 2a: tier profile actualizado (Root hoy; attestation
+        /// futura). Auditable on-chain: quién entró/salió de qué subsidio.
+        TierProfileSet {
+            /// Account cuyo perfil cambió.
+            who: T::AccountId,
+            /// HardwareTier asignado.
+            hw: HardwareTier,
+            /// SubscriptionTier asignado.
+            sub: SubscriptionTier,
+        },
+        /// FIX-6 Stage 2a: settlement REAL del fee-path vivo — lo que el
+        /// `OriginFeeAdapter` efectivamente cobró (a diferencia del
+        /// `TransactionFeePaid` de transaction-payment, que reporta el fee
+        /// SIN la transformación tier — gotcha v43 documentado).
+        TransactionFeeSettled {
+            /// Account que pagó su fracción.
+            who: T::AccountId,
+            /// Acción clasificada del extrinsic.
+            action: ChainAction,
+            /// Fracción pagada por el usuario (base units, SIN tip).
+            user_paid: u128,
+            /// Fracción cubierta por el subsidy pool `og/subsy`.
+            pool_covered: u128,
+        },
+    }
+
+    /// Pallet errors.
+    #[pallet::error]
+    pub enum Error<T> {
+        /// El `TierProfile` propuesto es inválido (reservado para validación
+        /// futura cuando `set_tier_profile` migre a attestation-driven).
+        InvalidTierProfile,
+    }
+
+    /// Dispatchables.
+    ///
+    /// FIX-6 Stage 2a removió el dispatchable legacy `compute_fee_for_action`:
+    /// computaba la fórmula y escribía `AccountFees` SIN cobrar dinero y con
+    /// `hw`/`sub` **caller-supplied** — el audit lo marcó como vector de
+    /// envenenamiento del ledger (cualquiera inflaba su `total_paid` con
+    /// entradas ficticias). Ahora el cobro real ocurre en el fee-path vivo
+    /// (`OriginFeeAdapter` → `note_settlement`), que lee los tiers ON-CHAIN; el
+    /// preview read-only vive en `query_fee` / `FeesApi`.
     #[pallet::call]
     impl<T: Config> Pallet<T> {
-        /// OCAFB-5 canonical: `compute_fee_for_action` real dispatchable.
+        /// FIX-6 Stage 2a: asigna el `TierProfile` on-chain de un account —
+        /// el insumo del fee unificado (subsidio #16 + entitlements #37).
         ///
-        /// **Real impl v0.0.22**: Pure function call vendor `compute_fee()`
-        /// + storage update `AccountFees` + event emission canonical. Mathi
-        /// `OitFeeSchedule` trait consumed CLIENT-SIDE (off-chain) — tx submitter
-        /// queries Mathi per-user → assembles tx con hw + sub baked → submits.
-        /// Pattern análogo Phase 2.1 `attest_asset(origin, ValidationAttestation)`
-        /// (ValidationAttestation pre-assembled by Noesis client-side).
-        ///
-        /// Flow canonical 5-step per OCAFB-5:
-        /// 1. `ensure_signed(origin)` canonical
-        /// 2. Call vendor `compute_fee(base, hw, sub, action)` canonical (pure fn)
-        /// 3. Si `fee == u64::MAX` → entitlement blocked → emit event + error
-        /// 4. Update `AccountFees<StorageMap>` con saturating arithmetic
-        /// 5. Emit `FeeCharged` event canonical
+        /// **Root-only HOY** (vía sudo Index 12 / governance): conservador
+        /// deliberado — nadie se auto-declara EmbeddedArm para capturar 90%
+        /// de subsidio (cierra el tier-fraud del audit V2). **Sunset**: cuando
+        /// la attestation real aterrice (Mathi PerceptionAdapter + DID binding
+        /// FIX-3/FIX-4), este dispatchable migra a verificación de attestation
+        /// firmada en vez de Root fiat.
         #[pallet::call_index(0)]
         #[pallet::weight(Weight::from_parts(10_000, 0))]
-        pub fn compute_fee_for_action(
+        pub fn set_tier_profile(
             origin: OriginFor<T>,
-            action: ChainAction,
-            base: u64,
+            who: T::AccountId,
             hw: HardwareTier,
             sub: SubscriptionTier,
         ) -> DispatchResult {
-            // Step 1: ensure origin signed canonical
-            let who = ensure_signed(origin)?;
-
-            // Step 2: compute fee canonical via vendor pure fn (OCAFB-5 formula)
-            let fee = crate::compute_fee(base, hw, sub, action);
-
-            // Step 3: handle entitlement blocked canonical (OCAFB-4 Inmutable #37)
-            // Note: NO event emission here — FRAME canonical reverts events on Err.
-            // `EntitlementBlocked` event variant reserved para Phase 2.5 future
-            // `with_storage_layer` pattern (preserve events on error vía dispatch
-            // transaction). Caller infers blocked entitlement from `Err(EntitlementLocked)`.
-            if fee == u64::MAX {
-                return Err(Error::<T>::EntitlementLocked.into());
-            }
-
-            // Step 4: update AccountFees<StorageMap> canonical con saturating
-            let mut history = AccountFees::<T>::get(&who).unwrap_or_default();
-            history.total_paid = history.total_paid.saturating_add(fee as u128);
-            history.action_count = history.action_count.saturating_add(1);
-            AccountFees::<T>::insert(&who, history);
-
-            // Step 5: emit FeeCharged event canonical (OCAFB-5)
-            Self::deposit_event(Event::FeeCharged {
-                who,
-                action,
-                fee_charged: fee,
-            });
-
+            ensure_root(origin)?;
+            TierProfiles::<T>::insert(&who, TierProfile { hw, sub });
+            Self::deposit_event(Event::TierProfileSet { who, hw, sub });
             Ok(())
         }
     }
@@ -315,6 +349,38 @@ pub mod pallet {
         ) -> u64 {
             crate::compute_fee(base, hw, sub, action)
         }
+
+        /// FIX-6 Stage 2a: cuenta del subsidy pool `og/subsy` (determinística,
+        /// keyless — derivada del MISMO PalletId que alimenta la emisión).
+        pub fn subsidy_account() -> T::AccountId {
+            use sp_runtime::traits::AccountIdConversion;
+            T::SubsidyPalletId::get().into_account_truncating()
+        }
+
+        /// FIX-6 Stage 2a: registra un settlement REAL del fee-path vivo.
+        /// Llamado por `OriginFeeAdapter::correct_and_deposit_fee` post-dispatch
+        /// con los montos FINALES (post-refund). Actualiza `AccountFees` (que
+        /// ahora refleja dinero realmente cobrado, cerrando el hallazgo "el
+        /// ledger cree que cobró cuando no cobró") + emite el evento de verdad.
+        pub fn note_settlement(
+            who: &T::AccountId,
+            action: ChainAction,
+            user_paid: u128,
+            pool_covered: u128,
+        ) {
+            if user_paid > 0 || pool_covered > 0 {
+                let mut history = AccountFees::<T>::get(who).unwrap_or_default();
+                history.total_paid = history.total_paid.saturating_add(user_paid);
+                history.action_count = history.action_count.saturating_add(1);
+                AccountFees::<T>::insert(who, history);
+            }
+            Self::deposit_event(Event::TransactionFeeSettled {
+                who: who.clone(),
+                action,
+                user_paid,
+                pool_covered,
+            });
+        }
     }
 }
 
@@ -328,6 +394,10 @@ pub mod mock;
 #[cfg(test)]
 mod tests_integration;
 
+// FIX-6 Stage 2a — tests E2E del OriginFeeAdapter contra balances reales.
+#[cfg(test)]
+mod tests_adapter;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,19 +408,7 @@ mod tests {
     #[test]
     fn pallet_compiles_canonical() {
         // Pallet compiles canonical — verified by cargo check.
-        // Real mock runtime integration tests = `tests_integration` module v0.0.22.
-    }
-
-    #[test]
-    fn fee_rejection_reason_variants_canonical() {
-        use pallet::FeeRejectionReason;
-        let r1 = FeeRejectionReason::EntitlementLocked;
-        let r2 = FeeRejectionReason::InsufficientBalance;
-        let _r3 = FeeRejectionReason::FeeOverflow;
-        assert_ne!(
-            core::mem::discriminant(&r1),
-            core::mem::discriminant(&r2)
-        );
+        // Fee-path vivo E2E = `tests_adapter`; preview read-only = `tests_integration`.
     }
 
     #[test]
