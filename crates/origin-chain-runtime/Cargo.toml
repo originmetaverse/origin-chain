@@ -44,9 +44,10 @@ pallet-session.workspace = true
 # (Root origin para dispatchables admin — sunset → governance real pre-mainnet)
 pallet-sudo.workspace = true
 
-# FIX-6 Stage 2b NPoS (DC ORIGIN_CHAIN_NPOS_V1) — deps en workspace catalog
-# (versiones verificadas contra stable2509-3). Se wirean aquí + std cuando se
-# cablee el Config de pallet_staking (sesión dedicada, cambio de consenso).
+# FIX-6 Stage 2b NPoS (DC ORIGIN_CHAIN_NPOS_V1) — infra dormida.
+pallet-staking.workspace = true
+frame-election-provider-support.workspace = true
+sp-staking.workspace = true
 
 # Charon custom pallets Phase 2.x (per DCs)
 # Phase 2.1 v0.0.15: pallet-origin-provenance scaffold canonical wired
@@ -135,6 +136,9 @@ std = [
     "pallet-grandpa/std",
     "pallet-session/std",
     "pallet-sudo/std",
+    "pallet-staking/std",
+    "frame-election-provider-support/std",
+    "sp-staking/std",
     "origin-chain-provenance/std",
     "origin-chain-fees/std",
     "origin-chain-agent-identity/std",

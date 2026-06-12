@@ -45,6 +45,8 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 pub mod configs;
+/// FIX-6 Stage 2b NPoS — pallet_staking config (infra dormida).
+pub mod staking;
 #[cfg(feature = "std")]
 pub mod genesis_config_presets;
 pub mod opaque;
@@ -225,7 +227,9 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// v2: FIX-6 Stage 2a — fee unificado (OriginFeeAdapter reemplaza al
 /// FungibleAdapter: cambia el COMPORTAMIENTO del cobro de fees, no el formato
 /// de extrinsic — TRANSACTION_VERSION intacto).
-pub const RUNTIME_VERSION: u32 = 2;
+/// v3: FIX-6 Stage 2b NPoS Paso A — pallet_staking Index 14 cableado (infra
+/// DORMIDA: presente pero inerte; nuevo pallet ⇒ cambia metadata del runtime).
+pub const RUNTIME_VERSION: u32 = 3;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -386,6 +390,15 @@ mod runtime {
     /// el subsidio de hardware sin importar la suscripción.
     #[runtime::pallet_index(13)]
     pub type Emission = origin_chain_emission::Pallet<Runtime>;
+
+    /// Staking pallet (FIX-6 Stage 2b NPoS, DC ORIGIN_CHAIN_NPOS_V1). **Infra
+    /// DORMIDA**: la maquinaria NPoS está cableada pero el set de validadores
+    /// arranca fijo (invulnerables + ForceEra::ForceNone) — la cadena corre
+    /// PoA-equivalente hasta los 5 criterios de Phase 2 (CHN-1). La emisión
+    /// migra a EraPayout (preserva la tasa de Stage 1). Activación de la
+    /// elección-por-stake = governance flag (ForceNew) post-gates.
+    #[runtime::pallet_index(14)]
+    pub type Staking = pallet_staking::Pallet<Runtime>;
 
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
@@ -797,11 +810,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v2_fee_unificado() {
-        // v2 = FIX-6 Stage 2a (fee unificado). El formato de extrinsic NO
-        // cambió: solo el associated type OnChargeTransaction.
-        assert_eq!(RUNTIME_VERSION, 2);
+    fn runtime_version_v3_npos_staking_dormant() {
+        // v3 = FIX-6 Stage 2b NPoS Paso A (pallet_staking Index 14, infra
+        // dormida). El formato de extrinsic NO cambió.
+        assert_eq!(RUNTIME_VERSION, 3);
         assert_eq!(TRANSACTION_VERSION, 1);
+    }
+
+    #[test]
+    fn staking_pallet_index_14_npos_dormant() {
+        use frame_support::traits::PalletInfoAccess;
+        // FIX-6 Stage 2b: Staking=14 (post Emission=13). Infra NPoS dormida —
+        // presente pero el set sigue fijo (PoA-equivalente) hasta los gates CHN-1.
+        assert_eq!(<crate::Staking as PalletInfoAccess>::index(), 14);
+        assert_eq!(<crate::Staking as PalletInfoAccess>::name(), "Staking");
     }
 
     #[test]

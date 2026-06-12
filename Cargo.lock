@@ -3255,6 +3255,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "frame-election-provider-solution-type"
+version = "16.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0b525f462fa8121c3d143ad0d876660584f160ad5baa68c57bfeeb293c6b8fb"
+dependencies = [
+ "proc-macro-crate 3.5.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
+name = "frame-election-provider-support"
+version = "43.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8ddd171c606313e738594a9dabe2d2a911239e6a78b5419faf2a2d6b106570c"
+dependencies = [
+ "frame-election-provider-solution-type",
+ "frame-support",
+ "frame-system",
+ "parity-scale-codec",
+ "scale-info",
+ "sp-arithmetic",
+ "sp-core",
+ "sp-npos-elections",
+ "sp-runtime 44.0.0",
+ "sp-std",
+]
+
+[[package]]
 name = "frame-executive"
 version = "43.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6484,6 +6514,7 @@ dependencies = [
 name = "origin-chain-runtime"
 version = "0.0.1"
 dependencies = [
+ "frame-election-provider-support",
  "frame-executive",
  "frame-metadata-hash-extension",
  "frame-support",
@@ -6503,6 +6534,7 @@ dependencies = [
  "pallet-grandpa",
  "pallet-revive",
  "pallet-session",
+ "pallet-staking",
  "pallet-sudo",
  "pallet-timestamp",
  "pallet-transaction-payment",
@@ -6520,6 +6552,7 @@ dependencies = [
  "sp-offchain 39.0.0",
  "sp-runtime 44.0.0",
  "sp-session 41.0.0",
+ "sp-staking 41.0.0",
  "sp-std",
  "sp-transaction-pool 39.0.0",
  "sp-version 42.0.0",
@@ -6740,6 +6773,28 @@ dependencies = [
  "sp-staking 41.0.0",
  "sp-state-machine 0.48.0",
  "sp-trie",
+]
+
+[[package]]
+name = "pallet-staking"
+version = "43.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ce23099893b90f921c53ce92db08d3b9ada8ec532f3ea125e9b117236ee4808"
+dependencies = [
+ "frame-benchmarking",
+ "frame-election-provider-support",
+ "frame-support",
+ "frame-system",
+ "log",
+ "pallet-authorship",
+ "pallet-session",
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "sp-application-crypto 43.0.0",
+ "sp-io 43.0.0",
+ "sp-runtime 44.0.0",
+ "sp-staking 41.0.0",
 ]
 
 [[package]]
@@ -11177,6 +11232,20 @@ dependencies = [
  "scale-info",
  "sp-api 38.0.0",
  "sp-application-crypto 42.0.0",
+]
+
+[[package]]
+name = "sp-npos-elections"
+version = "39.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb6b7ddeb995c6d57efbc66f42c70bd513f251025fbe9de8b5903a7f87a50de7"
+dependencies = [
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "sp-arithmetic",
+ "sp-core",
+ "sp-runtime 44.0.0",
 ]
 
 [[package]]

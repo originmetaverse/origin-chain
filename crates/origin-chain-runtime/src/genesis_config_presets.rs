@@ -208,8 +208,9 @@ fn build_genesis(
 ) -> RuntimeGenesisConfig {
     use crate::{
         AuraConfig, BalancesConfig, FeesConfig, GrandpaConfig, ReviveConfig, SessionConfig,
-        SudoConfig, SystemConfig, TransactionPaymentConfig,
+        StakingConfig, SudoConfig, SystemConfig, TransactionPaymentConfig,
     };
+    use pallet_staking::Forcing;
     RuntimeGenesisConfig {
         system: SystemConfig::default(),
         balances: BalancesConfig {
@@ -253,6 +254,19 @@ fn build_genesis(
         // dispatchables admin de Governance (sunset → governance real pre-mainnet).
         sudo: SudoConfig {
             key: Some(sudo_key),
+        },
+        // FIX-6 Stage 2b NPoS — INFRA DORMIDA (Paso A): staking presente pero el
+        // set sigue viniendo de session/genesis (PoA-equivalente). force_era =
+        // ForceNone congela cualquier elección; sin `stakers` no se disparan los
+        // asserts de genesis. Los validadores se siembran como stakers
+        // invulnerables + el SessionManager swap encienden NPoS en el siguiente
+        // paso (post-gates CHN-1 = governance flag ForceNew).
+        staking: StakingConfig {
+            force_era: Forcing::ForceNone,
+            validator_count: 0,
+            minimum_validator_count: 0,
+            invulnerables: vec![],
+            ..Default::default()
         },
     }
 }
