@@ -102,6 +102,19 @@ pallet-session = { version = "43.0.0", default-features = false }
 pallet-sudo = { version = "43.0.0", default-features = false }
 
 # ============================================================
+# FRAME Phase 2 NPoS — FIX-6 Stage 2b (DC ORIGIN_CHAIN_NPOS_V1, stable2509-3)
+# ============================================================
+# INFRA DORMIDA (David ratificó NPoS-5 2026-06-12): set fijo vía invulnerables +
+# ForceEra::ForceNone hasta los 5 criterios empíricos de Phase 2 (CHN-1). La
+# emisión SÍ migra a EraPayout (resuelve la doble-emisión). Subset mínimo:
+# onchain::OnChainExecution como (Genesis)ElectionProvider + un VoterList trivial
+# — multi-phase + bags-list (NPoS-1/2) entran cuando se ACTIVE la elección
+# post-gates. Versiones verificadas audit-before-claims contra frame-support 43.0.2.
+pallet-staking = { version = "43.0.0", default-features = false }
+frame-election-provider-support = { version = "43.0.0", default-features = false }
+sp-staking = { version = "41.0.0", default-features = false }
+
+# ============================================================
 # Phase 3 — pallet-revive smart contracts per SBS-5 ratified
 # (supersedes CHN-6 v1.0 → CHN-6 v2.0 PolkaVM + ink! v6 + Solidity)
 #
