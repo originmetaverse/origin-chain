@@ -19,9 +19,6 @@
 //! - Update re-exports lib.rs canonical
 //! - Diary canonical Ergon coordination switch
 
-extern crate alloc;
-
-use alloc::vec::Vec;
 use serde_big_array::BigArray;
 
 use crate::AssetHash;
@@ -139,26 +136,14 @@ impl ValidationAttestation {
         verdict_ok && severity_ok
     }
 
-    /// Returns signing payload canonical (postcard de fields EXCEPT signature).
-    ///
-    /// Per Ergon canonical pattern Slice 7.0r:
-    /// ```text
-    /// payload = postcard(ValidationAttestation { ..., signature: [0; 64] })
-    /// ```
-    ///
-    /// **VENDOR canonical NOTE**: stub implementation canonical. Real impl en
-    /// `arkhe-noesis-attestation-types` usa `postcard` crate canonical. Aquí
-    /// usamos parity-scale-codec `Encode` para compat FRAME canonical pallet
-    /// runtime canonical. Esto puede diverger del Ergon real canonical — DC
-    /// PROVENANCE_PALLET_V1 PROV-4 confirma Ed25519 verification handled
-    /// directly via ed25519-dalek canonical en pallet (trait-seam ADR-0057).
-    pub fn signing_payload(&self) -> Vec<u8> {
-        use parity_scale_codec::Encode;
-        // Clone with signature zeroed canonical para deterministic payload.
-        let mut payload_struct = self.clone();
-        payload_struct.signature = [0u8; 64];
-        payload_struct.encode()
-    }
+    // FIX-4 (sesión 7+): el método `signing_payload()` SCALE fue REMOVIDO.
+    // Producía bytes byte-DIVERGENTES del postcard real de Ergon (su propio doc
+    // lo admitía) → un firmante que lo usara generaba firmas que NUNCA
+    // verificarían contra el verificador on-chain. El verificador real
+    // (`crate::attestation_verify`) opera sobre los bytes postcard opacos del
+    // oráculo de Ergon; este método muerto era un footgun (flagged en la
+    // verificación adversarial). El struct se conserva como type-mirror hasta
+    // que aterrice `arkhe-noesis-attestation-types`.
 }
 
 #[cfg(test)]
@@ -226,23 +211,6 @@ mod tests {
         att.verdict = ValidationVerdict::Warning;
         att.severity = SeverityTier::Warning;
         assert!(att.is_anchorable());
-    }
-
-    #[test]
-    fn signing_payload_zeroes_signature_canonical() {
-        let att = mock_attestation();
-        let payload = att.signing_payload();
-        // Signature bytes (last 64 in encode order) should be zeros canonical.
-        // Verify payload non-empty + deterministic.
-        assert!(!payload.is_empty());
-    }
-
-    #[test]
-    fn signing_payload_deterministic_canonical() {
-        let att = mock_attestation();
-        let p1 = att.signing_payload();
-        let p2 = att.signing_payload();
-        assert_eq!(p1, p2);
     }
 
     #[test]

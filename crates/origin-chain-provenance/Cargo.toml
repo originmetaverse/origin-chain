@@ -20,21 +20,26 @@ frame-system = { workspace = true }
 # Runtime API canonical (v0.0.17 PROV-8 — verify_provenance read-only RPC query)
 sp-api = { workspace = true }
 
-# Crypto canonical
+# Crypto canonical. FIX-4: sp-io host function ed25519_verify (no bloatea wasm,
+# precedente FIX-3 agent-identity) + blake3 para dedup. ed25519-dalek se mantiene
+# solo para los fixtures de test (dev-deps) — el runtime usa sp_io.
 blake3 = { workspace = true }
-ed25519-dalek = { workspace = true }
+
+# FIX-4 (V3-C1): verificacion Ed25519 on-chain via host function + genesis read.
+sp-core = { workspace = true }
+sp-io = { workspace = true }
 
 # SCALE codec canonical
 parity-scale-codec = { workspace = true }
 scale-info = { workspace = true }
 
 [dev-dependencies]
-# Mock runtime canonical para integration tests v0.0.18 — PROV-3 E2E flow.
-# Per pallet Substrate convention: sp-io TestExternalities + sp-runtime
-# AccountId32 + frame_support construct_runtime macro.
+# Mock runtime canonical para integration tests — PROV-3 E2E flow + golden
+# vectors ASP-3. ed25519-dalek solo aqui (fixtures); el runtime usa sp_io.
 sp-core = { workspace = true, default-features = true }
 sp-io = { workspace = true, default-features = true }
 sp-runtime = { workspace = true, default-features = true }
+ed25519-dalek = { workspace = true, default-features = true }
 
 [features]
 default = ["std"]
@@ -43,6 +48,8 @@ std = [
     "frame-support/std",
     "frame-system/std",
     "sp-api/std",
+    "sp-core/std",
+    "sp-io/std",
     "parity-scale-codec/std",
     "scale-info/std",
 ]

@@ -43,6 +43,9 @@ pub mod accounts;
 pub mod actions;
 pub mod assets;
 pub mod attestation;
+/// FIX-4: verificador de attestation on-chain — mensaje domain-separado +
+/// decoder postcard secuencial del SigningPayload de Ergon (espejo ASP-3).
+pub mod attestation_verify;
 pub mod errors;
 pub mod fees;
 pub mod governance;
@@ -57,6 +60,10 @@ pub use actions::ChainAction;
 pub use assets::AssetHash;
 pub use attestation::{
     Blake3Hash, OitIdentity, SeverityTier, ValidationAttestation, ValidationVerdict,
+};
+pub use attestation_verify::{
+    attestation_signed_message, decode_signing_payload, DecodedSigningPayload,
+    SigningPayloadError, ATTESTATION_DOMAIN_TAG,
 };
 pub use errors::ChainError;
 pub use fees::{FeeCalculator, OperationKind};
