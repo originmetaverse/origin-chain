@@ -106,6 +106,24 @@ mod tests {
     }
 
     #[test]
+    fn embedded_ai_pays_same_floor_as_embedded_arm_inmutable_16() {
+        // El estudiante en Jetson (EmbeddedAI) paga el MISMO piso 0.1× que en
+        // Pi 5 (EmbeddedArm): mismo base_multiplier (10) + Hero gated (0). #16.
+        let ai = compute_fee(
+            Ogc::from_whole(10),
+            HardwareTier::EmbeddedAI,
+            AssetQualityTier::Standard,
+        );
+        let arm = compute_fee(
+            Ogc::from_whole(10),
+            HardwareTier::EmbeddedArm,
+            AssetQualityTier::Standard,
+        );
+        assert_eq!(ai.as_base_units(), arm.as_base_units());
+        assert_eq!(ai.as_base_units(), Ogc::from_whole(1).as_base_units());
+    }
+
+    #[test]
     fn portable_pays_three_tenths() {
         let fee = compute_fee(
             Ogc::from_whole(10),

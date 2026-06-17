@@ -396,8 +396,9 @@ mod tests {
     use super::*;
     use crate::fee_schedule::compute_fee as vendor_compute_fee;
 
-    const ALL_HW: [HardwareTier; 4] = [
+    const ALL_HW: [HardwareTier; 5] = [
         HardwareTier::EmbeddedArm,
+        HardwareTier::EmbeddedAI,
         HardwareTier::Portable,
         HardwareTier::Desktop,
         HardwareTier::Ultra,

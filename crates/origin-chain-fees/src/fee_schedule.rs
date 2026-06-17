@@ -87,6 +87,11 @@ pub const fn subsidy_basis_points(hw: HardwareTier, action: ChainAction) -> u32 
         (EmbeddedArm, Write) => 9000,
         (EmbeddedArm, Compute) => 10000, // educational compute free
         (EmbeddedArm, Transfer) => 9000,
+        // EmbeddedAI (Jetson Orin Nano): MISMO piso EmbeddedArm — Inmutable #16,
+        // el estudiante en Jetson no paga más que en Pi 5. Ergon bbac1b2.
+        (EmbeddedAI, Write) => 9000,
+        (EmbeddedAI, Compute) => 10000, // educational compute free
+        (EmbeddedAI, Transfer) => 9000,
         // Portable: subsidy media
         (Portable, Write) => 7500,
         (Portable, Compute) => 5000,
@@ -108,6 +113,10 @@ pub const fn subsidy_basis_points(hw: HardwareTier, action: ChainAction) -> u32 
         (EmbeddedArm, DeployContract) => 9000,    // Pi 5 dev contracts canonical
         (EmbeddedArm, CallContract) => 10000,     // educational call free
         (EmbeddedArm, UploadContractCode) => 9000, // Pi 5 storage subsidy
+        // EmbeddedAI (Jetson): mismo piso EmbeddedArm en contract actions (#16).
+        (EmbeddedAI, DeployContract) => 9000,     // Jetson dev contracts = piso Pi 5
+        (EmbeddedAI, CallContract) => 10000,      // educational call free
+        (EmbeddedAI, UploadContractCode) => 9000, // Jetson storage subsidy = piso
         (Portable, DeployContract) => 7500,
         (Portable, CallContract) => 5000,
         (Portable, UploadContractCode) => 7500,
@@ -247,11 +256,12 @@ impl OitFeeSchedule for OitFeeScheduleMock {
     }
 
     fn subsidy_eligible(&self, _user_id: &str, action: ChainAction) -> bool {
-        // OCAFB-3 override: educational_world → 100% subsidy EmbeddedArm + Portable
+        // OCAFB-3 override: educational_world → 100% subsidy en los tiers floor
+        // EmbeddedArm + EmbeddedAI + Portable (Jetson = device de estudiante, #16).
         if self.educational_world
             && matches!(
                 self.default_hardware,
-                HardwareTier::EmbeddedArm | HardwareTier::Portable
+                HardwareTier::EmbeddedArm | HardwareTier::EmbeddedAI | HardwareTier::Portable
             )
         {
             return true;
@@ -260,11 +270,11 @@ impl OitFeeSchedule for OitFeeScheduleMock {
     }
 
     fn tier_multiplier(&self, _user_id: &str, action: ChainAction) -> u64 {
-        // Educational override → multiplier 0 (free)
+        // Educational override → multiplier 0 (free) en los tiers floor.
         if self.educational_world
             && matches!(
                 self.default_hardware,
-                HardwareTier::EmbeddedArm | HardwareTier::Portable
+                HardwareTier::EmbeddedArm | HardwareTier::EmbeddedAI | HardwareTier::Portable
             )
         {
             return 0;
@@ -295,11 +305,33 @@ mod tests {
         // Inmutable #37 baseline: Read NEVER charged per HardwareTier
         for hw in [
             HardwareTier::EmbeddedArm,
+            HardwareTier::EmbeddedAI,
             HardwareTier::Portable,
             HardwareTier::Desktop,
             HardwareTier::Ultra,
         ] {
             assert_eq!(subsidy_basis_points(hw, ChainAction::Read), 10000);
+        }
+    }
+
+    #[test]
+    fn embedded_ai_subsidy_mirrors_embedded_arm_floor_inmutable_16() {
+        // El estudiante en Jetson (EmbeddedAI) no paga MÁS que en Pi 5
+        // (EmbeddedArm): piso idéntico en TODA acción. Ergon bbac1b2, #16.
+        for action in [
+            ChainAction::Read,
+            ChainAction::Write,
+            ChainAction::Compute,
+            ChainAction::Transfer,
+            ChainAction::DeployContract,
+            ChainAction::CallContract,
+            ChainAction::UploadContractCode,
+        ] {
+            assert_eq!(
+                subsidy_basis_points(HardwareTier::EmbeddedAI, action),
+                subsidy_basis_points(HardwareTier::EmbeddedArm, action),
+                "EmbeddedAI debe espejar el piso EmbeddedArm en {action:?}"
+            );
         }
     }
 
