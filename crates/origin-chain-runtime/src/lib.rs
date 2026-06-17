@@ -229,7 +229,11 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// de extrinsic — TRANSACTION_VERSION intacto).
 /// v3: FIX-6 Stage 2b NPoS Paso A — pallet_staking Index 14 cableado (infra
 /// DORMIDA: presente pero inerte; nuevo pallet ⇒ cambia metadata del runtime).
-pub const RUNTIME_VERSION: u32 = 3;
+/// v4: FIX-6 Stage 2b — governance emission kill-switch (`set_emission_paused`
+/// en pallet-origin-emission Index 13: nuevo call ⇒ cambia metadata. El call es
+/// aditivo en un call_index nuevo — TRANSACTION_VERSION intacto). Palanca Root
+/// para pausar inflación + kill-switch anti-doble-emisión para la activación NPoS.
+pub const RUNTIME_VERSION: u32 = 4;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -810,10 +814,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v3_npos_staking_dormant() {
-        // v3 = FIX-6 Stage 2b NPoS Paso A (pallet_staking Index 14, infra
-        // dormida). El formato de extrinsic NO cambió.
-        assert_eq!(RUNTIME_VERSION, 3);
+    fn runtime_version_v4_emission_kill_switch() {
+        // v4 = FIX-6 Stage 2b governance emission kill-switch (nuevo call en
+        // Emission Index 13). El formato de extrinsic de los calls EXISTENTES NO
+        // cambió (call aditivo en call_index nuevo) ⇒ TRANSACTION_VERSION intacto.
+        assert_eq!(RUNTIME_VERSION, 4);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
