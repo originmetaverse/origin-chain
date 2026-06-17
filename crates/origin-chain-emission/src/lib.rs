@@ -178,7 +178,9 @@ pub mod pallet {
                     });
                 }
             }
-            Weight::from_parts(30_000, 0)
+            // Placeholder de minteo (pendiente benchmarking real, leftover FIX-2) +
+            // la lectura de EmissionPaused que el kill-switch añadió a este path.
+            Weight::from_parts(30_000, 0).saturating_add(T::DbWeight::get().reads(1))
         }
     }
 
