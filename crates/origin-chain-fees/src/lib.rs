@@ -99,6 +99,19 @@ sp_api::decl_runtime_apis! {
             hw: origin_chain_types::HardwareTier,
             sub: origin_chain_types::SubscriptionTier,
         ) -> u64;
+
+        /// Query fee canonical para `(action, base)` usando el `TierProfile`
+        /// REAL on-chain del `account` (storage `TierProfiles`, NUNCA
+        /// caller-supplied — alineado con el fee-path vivo `OriginFeeAdapter`).
+        /// Un account sin perfil asignado usa el default conservador
+        /// (`Desktop + Free`, ValueQuery). Read-only canonical (off-chain RPC).
+        /// Cierra el gap "el cliente adivinaba hw/sub": ahora la estimación es
+        /// la misma fórmula sobre el MISMO tier que cobra la cadena.
+        fn query_fee_for_account(
+            action: origin_chain_types::ChainAction,
+            base: u64,
+            account: origin_chain_types::AccountId,
+        ) -> u64;
     }
 }
 
@@ -348,6 +361,16 @@ pub mod pallet {
             sub: SubscriptionTier,
         ) -> u64 {
             crate::compute_fee(base, hw, sub, action)
+        }
+
+        /// Igual que [`Self::query_fee`] pero lee el `TierProfile` REAL on-chain
+        /// del `account` (storage `TierProfiles`, ValueQuery → default conservador
+        /// `Desktop + Free` si no hay perfil). Alinea la estimación off-chain con
+        /// el tier que el `OriginFeeAdapter` realmente cobra (FIX-6 Stage 2a) —
+        /// nunca caller-supplied, cierra el tier-guessing del cliente.
+        pub fn query_fee_for_account(action: ChainAction, base: u64, account: &T::AccountId) -> u64 {
+            let profile = TierProfiles::<T>::get(account);
+            crate::compute_fee(base, profile.hw, profile.sub, action)
         }
 
         /// FIX-6 Stage 2a: cuenta del subsidy pool `og/subsy` (determinística,

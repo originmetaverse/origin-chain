@@ -233,7 +233,10 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// en pallet-origin-emission Index 13: nuevo call ⇒ cambia metadata. El call es
 /// aditivo en un call_index nuevo — TRANSACTION_VERSION intacto). Palanca Root
 /// para pausar inflación + kill-switch anti-doble-emisión para la activación NPoS.
-pub const RUNTIME_VERSION: u32 = 4;
+/// v5: FeesApi alignment — nuevo método `query_fee_for_account` (estima el fee
+/// con el TierProfile REAL on-chain del account, no caller-supplied). Cambia la
+/// metadata del Runtime API FeesApi; método aditivo ⇒ TRANSACTION_VERSION intacto.
+pub const RUNTIME_VERSION: u32 = 5;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -660,6 +663,17 @@ impl_runtime_apis! {
         ) -> u64 {
             Fees::query_fee(action, base, hw, sub)
         }
+
+        fn query_fee_for_account(
+            action: origin_chain_types::ChainAction,
+            base: u64,
+            account: origin_chain_types::AccountId,
+        ) -> u64 {
+            // account es el newtype origin_chain_types::AccountId; el storage key
+            // canonical es ChainAccountId = AccountId32 (32-byte, bytes-level).
+            let runtime_account = ChainAccountId::from(account.0);
+            Fees::query_fee_for_account(action, base, &runtime_account)
+        }
     }
 
     // ============================================================
@@ -814,11 +828,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v4_emission_kill_switch() {
-        // v4 = FIX-6 Stage 2b governance emission kill-switch (nuevo call en
-        // Emission Index 13). El formato de extrinsic de los calls EXISTENTES NO
-        // cambió (call aditivo en call_index nuevo) ⇒ TRANSACTION_VERSION intacto.
-        assert_eq!(RUNTIME_VERSION, 4);
+    fn runtime_version_v5_fees_api_account_alignment() {
+        // v5 = FeesApi.query_fee_for_account (estima con el TierProfile real
+        // on-chain). Método aditivo al Runtime API ⇒ los calls/extrinsics
+        // EXISTENTES no cambian su formato ⇒ TRANSACTION_VERSION intacto.
+        assert_eq!(RUNTIME_VERSION, 5);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

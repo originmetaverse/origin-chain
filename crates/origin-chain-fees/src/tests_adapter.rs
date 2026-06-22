@@ -105,6 +105,43 @@ fn default_profile_es_desktop_free_conservador() {
 }
 
 #[test]
+fn query_fee_for_account_usa_el_tier_profile_real_on_chain() {
+    new_test_ext().execute_with(|| {
+        let base = 1_000u64;
+        let action = origin_chain_types::ChainAction::Write;
+
+        // Sin perfil asignado → default conservador Desktop+Free (igual que
+        // query_fee con Desktop+Free, NO caller-supplied).
+        let default_fee =
+            Fees::query_fee(action, base, HardwareTier::Desktop, SubscriptionTier::Free);
+        assert_eq!(
+            Fees::query_fee_for_account(action, base, &alice_account()),
+            default_fee,
+            "account sin perfil usa el default Desktop+Free"
+        );
+
+        // Con perfil EmbeddedArm+Free → query_fee_for_account refleja el piso #16
+        // (subsidy alta), distinto del default Desktop.
+        set_profile(
+            alice_account(),
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+        );
+        let arm_fee =
+            Fees::query_fee(action, base, HardwareTier::EmbeddedArm, SubscriptionTier::Free);
+        assert_eq!(
+            Fees::query_fee_for_account(action, base, &alice_account()),
+            arm_fee,
+            "account con perfil EmbeddedArm usa ese tier real"
+        );
+        assert!(
+            arm_fee < default_fee,
+            "EmbeddedArm (piso #16) paga menos que el default Desktop"
+        );
+    });
+}
+
+#[test]
 fn set_tier_profile_es_root_only() {
     new_test_ext().execute_with(|| {
         // Signed origin → BadOrigin (cierra el tier-fraud del audit V2).

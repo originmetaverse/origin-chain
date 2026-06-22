@@ -39,7 +39,7 @@
 #![cfg(feature = "std")]
 
 use crate::{
-    configs::{AuraId, GrandpaId},
+    configs::{AuraId, GovernanceTreasuryPalletId, GrandpaId},
     opaque::SessionKeys,
     Balance, ChainAccountId, Ogc, RuntimeGenesisConfig,
 };
@@ -47,6 +47,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use origin_chain_types::{HardwareTier, SubscriptionTier};
 use sp_genesis_builder::PresetId;
+use sp_runtime::traits::AccountIdConversion;
 
 // ============================================================
 // Canonical constants para mainnet allocation (BM V2)
@@ -343,10 +344,18 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
     };
 
     let ecosystem_pool = make_placeholder(b"ECO!"); // Ecosystem/Rewards Pool canonical
-    let foundation_treasury = make_placeholder(b"FNDT"); // Foundation Treasury canonical
+    let foundation_treasury = make_placeholder(b"FNDT"); // Foundation multisig = sudo_key interim
     let public_sale = make_placeholder(b"SALE"); // Public Sale canonical
     let founding_team = make_placeholder(b"TEAM"); // Founding Team canonical (4yr vesting)
     let exchange_liquidity = make_placeholder(b"LIQD"); // Exchange Liquidity canonical
+
+    // El 25% Foundation Treasury (250M) se asigna al VAULT de governance (og/gvtry),
+    // NO a una cuenta key-controlada — materializa "DAO governed (CHN-4)" desde el
+    // bloque 0. Es la MISMA cuenta de la que `treasury_disbursement` gasta (gated por
+    // governance council) y que emission/staking alimentan. El placeholder FNDT queda
+    // SOLO como sudo_key interim (Root) hasta el sunset a governance pre-mainnet.
+    let governance_vault: ChainAccountId =
+        GovernanceTreasuryPalletId::get().into_account_truncating();
 
     // 5 initial validators canonical Pi 5 placeholders (Dream House Studios + universities).
     let validators = vec![
@@ -361,15 +370,16 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
         // BM V2 allocation canonical exact: 40/25/15/15/5 → 1B OGC total
         vec![
             (ecosystem_pool, ECOSYSTEM_ALLOCATION),
-            (foundation_treasury.clone(), FOUNDATION_ALLOCATION),
+            (governance_vault, FOUNDATION_ALLOCATION), // 250M → vault og/gvtry (DAO-governed)
             (public_sale, PUBLIC_SALE_ALLOCATION),
             (founding_team, FOUNDING_TEAM_ALLOCATION),
             (exchange_liquidity, EXCHANGE_LIQUIDITY_ALLOCATION),
         ],
         validators,
-        // FIX-5: Foundation Treasury = sudo key interim (Root) en mainnet
-        // (multisig humano). PRE-LAUNCH Q1 2027: David ratifica la key real +
-        // sunset a governance (pallet-collective/referenda).
+        // FIX-5: el placeholder FNDT (Foundation multisig humano) = sudo key interim
+        // (Root) en mainnet. PRE-LAUNCH Q1 2027: David ratifica la key real + sunset
+        // a governance (pallet-collective/referenda). El treasury (250M) ya NO vive
+        // aquí — está en el vault og/gvtry, gastable solo vía governance.
         foundation_treasury,
         // FIX-6 Stage 2a: mainnet arranca SIN perfiles sembrados — todos en el
         // Default conservador (Desktop+Free) hasta que la attestation real
