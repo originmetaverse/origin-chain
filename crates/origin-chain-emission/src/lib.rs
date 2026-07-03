@@ -164,18 +164,31 @@ pub mod pallet {
                         .saturating_sub(author_amount)
                         .saturating_sub(treasury_amount);
 
-                    // mint_into aumenta el total issuance (emisión real).
-                    let _ = T::Currency::mint_into(&author, author_amount);
-                    let _ = T::Currency::mint_into(&Self::treasury_account(), treasury_amount);
-                    let _ = T::Currency::mint_into(&Self::subsidy_account(), subsidy_amount);
+                    // mint_into aumenta el total issuance (emisión real). Puede
+                    // fallar (e.g. destino por debajo del existential deposit):
+                    // TotalEmitted y el evento SOLO registran lo que de verdad
+                    // se acuñó, o la contabilidad miente (audit ultra 2026-07-02).
+                    let author_minted =
+                        T::Currency::mint_into(&author, author_amount).unwrap_or_default();
+                    let treasury_minted =
+                        T::Currency::mint_into(&Self::treasury_account(), treasury_amount)
+                            .unwrap_or_default();
+                    let subsidy_minted =
+                        T::Currency::mint_into(&Self::subsidy_account(), subsidy_amount)
+                            .unwrap_or_default();
 
-                    TotalEmitted::<T>::mutate(|t| *t = t.saturating_add(reward));
-                    Self::deposit_event(Event::BlockRewardMinted {
-                        author,
-                        author_amount,
-                        treasury_amount,
-                        subsidy_amount,
-                    });
+                    let total_minted = author_minted
+                        .saturating_add(treasury_minted)
+                        .saturating_add(subsidy_minted);
+                    if total_minted > 0 {
+                        TotalEmitted::<T>::mutate(|t| *t = t.saturating_add(total_minted));
+                        Self::deposit_event(Event::BlockRewardMinted {
+                            author,
+                            author_amount: author_minted,
+                            treasury_amount: treasury_minted,
+                            subsidy_amount: subsidy_minted,
+                        });
+                    }
                 }
             }
             // Placeholder de minteo (pendiente benchmarking real, leftover FIX-2) +

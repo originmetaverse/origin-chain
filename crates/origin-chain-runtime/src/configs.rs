@@ -157,6 +157,16 @@ impl pallet_timestamp::Config for Runtime {
 parameter_types! {
     /// Operational fee multiplier canonical: 5x baseline canonical Substrate.
     pub const OperationalFeeMultiplier: u8 = 5;
+    /// Multiplier constante = 1 para `FeeMultiplierUpdate`. El unit type `()`
+    /// NO es "sin ajuste": `impl<A, B: Default> Convert<A, B> for ()` devuelve
+    /// `Default` (= 0), y `on_finalize` hace `*fm = convert(*fm)` — con `()`
+    /// el `NextFeeMultiplier` colapsa a 0 tras el primer bloque y el componente
+    /// weight-fee desaparece de TODA la cadena (audit ultra 2026-07-02, HIGH).
+    /// `ConstFeeMultiplier<One>` congela el multiplier en 1 (sin congestion
+    /// pricing dinámico todavía); `TargetedFeeAdjustment` llega con el
+    /// benchmarking real (leftover FIX-2).
+    pub FeeMultiplierOne: pallet_transaction_payment::Multiplier =
+        pallet_transaction_payment::Multiplier::from_u32(1);
 }
 
 /// FIX-6 Stage 2a: clasificador call→ChainAction del fee unificado (taxonomía
@@ -215,7 +225,8 @@ impl pallet_transaction_payment::Config for Runtime {
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
     type WeightToFee = frame_support::weights::IdentityFee<Balance>;
     type LengthToFee = frame_support::weights::IdentityFee<Balance>;
-    type FeeMultiplierUpdate = ();
+    /// NUNCA `()` aquí: colapsa `NextFeeMultiplier` a 0 (ver `FeeMultiplierOne`).
+    type FeeMultiplierUpdate = pallet_transaction_payment::ConstFeeMultiplier<FeeMultiplierOne>;
     type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
 }
 
@@ -577,7 +588,11 @@ impl pallet_revive::Config for Runtime {
     // ── EVM & Address Mapping ──────────────────────────────────
     type AddressMapper = pallet_revive::AccountId32Mapper<Self>;
     type ChainId = ConstU64<9_120_005>; // Origin Metaverse EIP-155 unique
-    type NativeToEthRatio = ConstU32<1_000_000>; // OGC 12 decimals → ETH 18 decimals
+    /// OGC tiene 18 decimales (`Ogc::DECIMALS = 18`, ogc.rs:29) = la misma
+    /// precisión que ETH → ratio 1:1. El valor anterior `1_000_000` venía del
+    /// template (nativo de 12 decimales) y distorsionaba TODO valor visto por
+    /// la capa EVM ×10^6 (audit ultra 2026-07-02, HIGH).
+    type NativeToEthRatio = ConstU32<1>;
     type AllowEVMBytecode = ConstBool<true>; // Solidity contracts canonical
     /// EthGasEncoder canonical: gas ↔ balance conversion para EVM-style
     /// transactions. Empty tuple `()` usa default canonical pallet-revive
