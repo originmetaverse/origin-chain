@@ -243,7 +243,15 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// `TotalEmitted` + evento registran SOLO lo realmente acuñado (resultados de
 /// `mint_into` ya no se descartan). Cambia comportamiento ⇒ spec bump;
 /// TRANSACTION_VERSION intacto.
-pub const RUNTIME_VERSION: u32 = 6;
+/// v7: economía Level A (David 2026-07-03, 2 decisiones) — (a) **TECHO DURO 1B**:
+/// la emisión TRANSFIERE del pool Ecosystem finito (og/ecosy, 400M) en vez de
+/// `mint_into`; el total issuance jamás crece, el pool se agota en ~7.6 años,
+/// después economía circular (evento `BlockRewardReleased` + `EcosystemPoolDepleted`
+/// one-shot). (b) **fees con dientes**: `WeightToFee`/`LengthToFee` de `IdentityFee`
+/// (polvo ~10^-10 OGC) a `ConstantMultiplier` calibrado — un transfer ≈ 1 MILLI_OGC,
+/// el #16 Pi5 0.1× = ahorro real, quema deflacionaria medible. Comportamiento ⇒
+/// spec bump; TRANSACTION_VERSION intacto.
+pub const RUNTIME_VERSION: u32 = 7;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -835,12 +843,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v6_ultra_audit_fixes() {
-        // v6 = 3 fixes del audit ultra 2026-07-02: ConstFeeMultiplier (el `()`
-        // colapsaba NextFeeMultiplier a 0), NativeToEthRatio=1 (OGC 18 dec),
-        // y emisión con contabilidad honesta de mint_into. Cambios de
-        // comportamiento, no de formato de extrinsic ⇒ TRANSACTION_VERSION intacto.
-        assert_eq!(RUNTIME_VERSION, 6);
+    fn runtime_version_v7_hard_cap_and_fee_teeth() {
+        // v7 = economía Level A (David 2026-07-03): techo duro 1B (emisión =
+        // transfer del pool Ecosystem, no mint) + fees con dientes (ConstantMultiplier
+        // calibrado, transfer ≈ 1 MILLI_OGC). Cambios de comportamiento, no de
+        // formato de extrinsic ⇒ TRANSACTION_VERSION intacto.
+        assert_eq!(RUNTIME_VERSION, 7);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
@@ -950,6 +958,25 @@ mod tests {
             >>::convert(one);
         assert_eq!(next, one, "el multiplier debe permanecer en 1, no colapsar");
         assert!(!next.is_zero());
+    }
+
+    #[test]
+    fn weight_to_fee_transfer_tiene_dientes_no_polvo() {
+        // Calibración David 2026-07-03 (v7): un transfer simple debe costar ~1
+        // MILLI_OGC, NO el polvo ~10^-10 OGC de IdentityFee (que anulaba el #16).
+        // Guard de regresión: si alguien revierte a IdentityFee, el fee cae a
+        // ~1.5×10^8 base units (muy por debajo de MILLI_OGC/2) y esto rompe.
+        use frame_support::weights::{Weight, WeightToFee as _};
+        // transfer ≈ ExtrinsicBaseWeight (108.157M) + transfer_keep_alive (~39M).
+        let transfer_weight = Weight::from_parts(108_157_000 + 39_051_000, 0);
+        let fee = <<Runtime as pallet_transaction_payment::Config>::WeightToFee>::weight_to_fee(
+            &transfer_weight,
+        );
+        assert!(
+            fee >= MILLI_OGC / 2 && fee <= MILLI_OGC * 3,
+            "fee de transfer = {fee} base units; esperado ~1 MILLI_OGC ({MILLI_OGC}), \
+             ni polvo ni exorbitante"
+        );
     }
 
     #[test]

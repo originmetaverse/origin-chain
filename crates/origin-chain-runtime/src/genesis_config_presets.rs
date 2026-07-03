@@ -39,7 +39,7 @@
 #![cfg(feature = "std")]
 
 use crate::{
-    configs::{AuraId, GovernanceTreasuryPalletId, GrandpaId},
+    configs::{AuraId, EmissionEcosystemPalletId, GovernanceTreasuryPalletId, GrandpaId},
     opaque::SessionKeys,
     Balance, ChainAccountId, Ogc, RuntimeGenesisConfig,
 };
@@ -360,7 +360,12 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
         account_from_sr25519(bytes)
     };
 
-    let ecosystem_pool = make_placeholder(b"ECO!"); // Ecosystem/Rewards Pool canonical
+    // El 40% Ecosystem (400M) se asigna a la cuenta PalletId `og/ecosy` — la
+    // MISMA de la que `pallet-origin-emission` LIBERA las recompensas de bloque
+    // (transfer, techo duro 1B; David 2026-07-03). No es un placeholder key-
+    // controlado: es la cuenta determinista del pool, sin llave humana.
+    let ecosystem_pool: ChainAccountId =
+        EmissionEcosystemPalletId::get().into_account_truncating();
     let foundation_treasury = make_placeholder(b"FNDT"); // Foundation multisig = sudo_key interim
     let public_sale = make_placeholder(b"SALE"); // Public Sale canonical
     let founding_team = make_placeholder(b"TEAM"); // Founding Team canonical (4yr vesting)

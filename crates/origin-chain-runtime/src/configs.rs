@@ -167,6 +167,23 @@ parameter_types! {
     /// benchmarking real (leftover FIX-2).
     pub FeeMultiplierOne: pallet_transaction_payment::Multiplier =
         pallet_transaction_payment::Multiplier::from_u32(1);
+
+    /// Factor WeightToFee (base units OGC por unidad de ref_time). Calibrado
+    /// (David 2026-07-03) para que OCAFB-5 tenga DIENTES: con IdentityFee el fee
+    /// base de un transfer era ~2×10^-10 OGC (polvo cósmico) y el #16 anti-
+    /// clasista era un adorno. Con este factor, un transfer simple (ExtrinsicBase
+    /// 108.157M + transfer_keep_alive ~39M ≈ 1.47×10^8 ref_time) cuesta:
+    /// 1.47×10^8 × 7×10^6 ≈ 1.03×10^15 base units ≈ **1 MILLI_OGC (0.001 OGC)**.
+    /// Consecuencias: el descuento Pi5 (0.1×) = ahorro real (0.0001 OGC); la
+    /// quema del 100% de gas es deflación medible desde el testnet; el spam
+    /// cuesta OGC real. Calibrado a pesos placeholder — re-tunear con benchmarks
+    /// reales (leftover FIX-2). `ConstantMultiplier` usa solo ref_time.
+    pub const WeightFeeFactor: Balance = 7_000_000;
+
+    /// Factor LengthToFee: 10^11 base units por byte ⇒ 1 KiB ≈ 0.0001 OGC. Da
+    /// costo real (anti-bloat) a extrinsics grandes (código de contrato, remarks)
+    /// sin dominar el fee de un tx normal (150 bytes ≈ 0.000015 OGC).
+    pub const LengthFeeFactor: Balance = 100_000_000_000;
 }
 
 /// FIX-6 Stage 2a: clasificador call→ChainAction del fee unificado (taxonomía
@@ -223,8 +240,11 @@ impl pallet_transaction_payment::Config for Runtime {
     type OnChargeTransaction =
         origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
-    type WeightToFee = frame_support::weights::IdentityFee<Balance>;
-    type LengthToFee = frame_support::weights::IdentityFee<Balance>;
+    /// Calibrado (David 2026-07-03): un transfer simple ≈ 1 MILLI_OGC. NUNCA
+    /// `IdentityFee` — con 18 decimales el fee base era polvo (~10^-10 OGC) y
+    /// anulaba el #16. Ver `WeightFeeFactor`.
+    type WeightToFee = frame_support::weights::ConstantMultiplier<Balance, WeightFeeFactor>;
+    type LengthToFee = frame_support::weights::ConstantMultiplier<Balance, LengthFeeFactor>;
     /// NUNCA `()` aquí: colapsa `NextFeeMultiplier` a 0 (ver `FeeMultiplierOne`).
     type FeeMultiplierUpdate = pallet_transaction_payment::ConstFeeMultiplier<FeeMultiplierOne>;
     type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
@@ -481,22 +501,31 @@ impl origin_chain_governance::Config for Runtime {
 // origin_chain_emission::Config — FIX-6 Stage 1 (audit V2-CA2)
 // ============================================================
 //
-// En cada bloque mintea EmissionBlockReward y lo reparte: 70% al autor (el
-// validador Aura), 20% al treasury (og/gvtry, la MISMA cuenta de governance),
-// 10% al subsidy pool (og/subsy, proof-of-equity que financia el subsidio de
-// hardware #16 — ortogonal a la suscripción, David 2026-06-10). Cierra "los
-// validadores ganan 0 OGC". FindAuthor = el mapeo Aura→validador de session.
+// En cada bloque LIBERA EmissionBlockReward del pool Ecosystem (og/ecosy, 400M)
+// y lo reparte: 70% al autor (el validador Aura), 20% al treasury (og/gvtry, la
+// MISMA cuenta de governance), 10% al subsidy pool (og/subsy, proof-of-equity
+// que financia el subsidio de hardware #16 — ortogonal a la suscripción, David
+// 2026-06-10). Cierra "los validadores ganan 0 OGC". FindAuthor = el mapeo
+// Aura→validador de session.
 //
-// BlockReward 10 OGC × ~5.256M bloques/año ≈ 52.6M OGC/año ≈ 5.26% inflación
-// sobre el genesis de 1B (materializa la emisión del 40% Ecosystem BM V2).
+// TECHO DURO 1B (David 2026-07-03, Opción A): transfer del pool finito, NUNCA
+// mint. BlockReward 10 OGC × ~5.256M bloques/año ≈ 52.6M OGC/año ⇒ el pool de
+// 400M se agota en ~7.6 años; después, economía circular. El total issuance
+// JAMÁS crece — la aserción de compilación de 1B se cumple a rajatabla.
 // Stage 2 introduce pallet_staking NPoS sobre este substrate.
 parameter_types! {
-    /// Recompensa por bloque: 10 OGC (~5% inflación anual).
+    /// Recompensa por bloque: 10 OGC. NO es inflación — es el ritmo de
+    /// LIBERACIÓN del pool Ecosystem finito (400M): 10 × ~5.256M bloques/año ≈
+    /// 52.6M/año ⇒ el pool se agota en ~7.6 años (techo duro 1B, David 2026-07-03).
     pub const EmissionBlockReward: Balance = 10 * OGC;
     /// 70% al autor (validador Aura).
     pub const EmissionAuthorShareBps: u16 = 7_000;
     /// 20% al treasury (el residual 10% va al subsidy pool).
     pub const EmissionTreasuryShareBps: u16 = 2_000;
+    /// PalletId del pool Ecosystem (40% = 400M en génesis) — la FUENTE finita de
+    /// las recompensas. La emisión transfiere de aquí, jamás mintea (techo duro).
+    pub const EmissionEcosystemPalletId: frame_support::PalletId =
+        frame_support::PalletId(*b"og/ecosy");
     /// PalletId del subsidy pool (proof-of-equity, #16 anti-clasista).
     pub const EmissionSubsidyPalletId: frame_support::PalletId =
         frame_support::PalletId(*b"og/subsy");
@@ -510,6 +539,8 @@ impl origin_chain_emission::Config for Runtime {
     type BlockReward = EmissionBlockReward;
     type AuthorShareBps = EmissionAuthorShareBps;
     type TreasuryShareBps = EmissionTreasuryShareBps;
+    // La FUENTE finita: el pool Ecosystem (og/ecosy) = 400M pre-asignado en génesis.
+    type EcosystemPalletId = EmissionEcosystemPalletId;
     // Reusa el MISMO vault de governance (og/gvtry) para el treasury.
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     type SubsidyPalletId = EmissionSubsidyPalletId;
