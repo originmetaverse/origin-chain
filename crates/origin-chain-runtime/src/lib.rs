@@ -405,9 +405,10 @@ mod runtime {
     #[runtime::pallet_index(12)]
     pub type Sudo = pallet_sudo::Pallet<Runtime>;
 
-    /// Emission pallet (FIX-6 Stage 1 per audit V2-CA2). En cada bloque mintea un
-    /// block reward y lo reparte: autor Aura (validador) + treasury (og/gvtry) +
-    /// subsidy pool (og/subsy, proof-of-equity #16). Cierra "los validadores
+    /// Emission pallet (FIX-6 Stage 1 per audit V2-CA2). En cada bloque LIBERA un
+    /// block reward del pool Ecosystem finito (og/ecosy, techo duro 1B) y lo
+    /// reparte: autor Aura (validador) + treasury (og/gvtry) + subsidy pool
+    /// (og/subsy, proof-of-equity #16). Cierra "los validadores
     /// ganan 0 OGC". sub_mult ortogonal (David 2026-06-10): el subsidy financia
     /// el subsidio de hardware sin importar la suscripción.
     #[runtime::pallet_index(13)]

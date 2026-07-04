@@ -12,8 +12,9 @@
 //!
 //! **Mainnet preset materializa empíricamente la BM V2**:
 //!
-//! - **40% Ecosystem (400M OGC)** → distribución canonical 10-15 años via block rewards
-//!   (Pi 5 validators + VPS seeds). Pre-mint TODO al Ecosystem account canonical.
+//! - **40% Ecosystem (400M OGC)** → LIBERACIÓN finita ~7.6 años via block rewards
+//!   (transfer del pool og/ecosy, techo duro 1B; David 2026-07-03). Pre-asignado
+//!   TODO a la cuenta PalletId del Ecosystem (og/ecosy), sin llave humana.
 //! - **25% Foundation Treasury (250M OGC)** → DAO governed canonical (CHN-4).
 //! - **15% Public Sale (150M OGC)** → bootstrap capital + liquidity inicial.
 //! - **15% Founding Team (150M OGC)** → 4-year vesting cliff 12mo (vesting locks Phase 2+).

@@ -7,7 +7,12 @@
 //! AOI deps).
 //!
 //! Whenever Mathi publishes a new tier in `arkhe-core`, this enum MUST be updated
-//! in lockstep (regression test in `origin-coin-tokenomics` will fail until then).
+//! in lockstep. Honesty (audit 2026-07-04): there is NO automated cross-crate
+//! guard — by design the chain does not depend on `arkhe-core` (avoids render/AOI
+//! deps), so nothing can compile-compare the two ladders. The sync is a MANUAL
+//! discipline. The `#[test]`s in this module pin the *current* ladder (rank,
+//! ordinal, SCALE discriminants, #16 multipliers), so accidental local edits are
+//! caught; drift from a new `arkhe-core` tier is not — keep them in lockstep by hand.
 
 /// Canonical hardware tier ladder — Mathi sovereign (mirror).
 ///
