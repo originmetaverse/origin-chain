@@ -316,6 +316,26 @@ pub mod pallet {
     pub type AdvisorFlags<T: Config> =
         StorageMap<_, Blake2_128Concat, T::AccountId, (), OptionQuery>;
 
+    /// Marca (presence) de que una propuesta fue rechazada POR VETO del council
+    /// (no por voto popular). Audit 2026-07-04: `override_council_veto` solo veía
+    /// `status == Rejected`, pero una propuesta rechazada por la comunidad (voto
+    /// en contra en `finalize_proposal`) también queda `Rejected` — y podía ser
+    /// resucitada a `Approved` por el override, invirtiendo el voto popular. Solo
+    /// las propuestas con esta marca (vetadas por el council) son override-elegibles.
+    #[pallet::storage]
+    #[pallet::getter(fn veto_rejected_of)]
+    pub type VetoRejected<T: Config> =
+        StorageMap<_, Blake2_128Concat, ProposalId, (), OptionQuery>;
+
+    /// Marca (presence) de que una propuesta Approved YA fue desembolsada. Audit
+    /// 2026-07-04: `treasury_disbursement` no marcaba la propuesta como gastada,
+    /// así que la MISMA propuesta Approved podía re-desembolsarse N veces (drenaje
+    /// por replay). Esta marca lo convierte en single-use.
+    #[pallet::storage]
+    #[pallet::getter(fn disbursed_of)]
+    pub type Disbursed<T: Config> =
+        StorageMap<_, Blake2_128Concat, ProposalId, (), OptionQuery>;
+
     // FIX-6 (V2-CA2/V3-C3): la tesorería ya NO es un contador `u128` desconectado.
     // El balance real vive en pallet_balances, en la cuenta-tesorería derivada del
     // PalletId (`Self::treasury_account()`). Esto cierra el hallazgo del audit de
@@ -516,6 +536,12 @@ pub mod pallet {
         TreasuryInsufficientBalance,
         /// CHN-4 5.8 v0.0.35 canonical: proposal NO canonical Approved (cannot disburse Treasury).
         ProposalNotApproved,
+        /// Audit 2026-07-04: la propuesta Rejected NO fue vetada por el council
+        /// (fue rechazada por voto popular) — el override solo aplica a vetos.
+        ProposalNotVetoRejected,
+        /// Audit 2026-07-04: la propuesta Approved ya fue desembolsada (single-use,
+        /// anti-replay del treasury_disbursement).
+        AlreadyDisbursed,
     }
 
     /// Minimum stake canonical proposal submission per CHN-4 5.3.
@@ -802,28 +828,39 @@ pub mod pallet {
                 Error::<T>::AlreadyVetoed
             );
 
-            // Step 6: insert vote + increment count
+            // Step 6: insert vote
             VetoVotes::<T>::insert(proposal_id, &who, ());
-            let new_count = VetoCount::<T>::get(proposal_id).saturating_add(1);
-            VetoCount::<T>::insert(proposal_id, new_count);
 
-            // Step 7: check threshold canonical
+            // Step 7: cuenta SOLO los vetos de miembros AÚN en el council (audit
+            // 2026-07-04). Antes se usaba un contador MONÓTONO (VetoCount++), así
+            // que (a) el veto de un miembro REMOVIDO seguía contando, y (b) al
+            // encoger el council el umbral bajaba retroactivamente → una minoría
+            // (o ex-miembros) podía vetar, derrotando el safeguard 2/3. El conteo
+            // en vivo (Council ≤ 7 ⇒ O(7)) elimina los votos huérfanos.
+            let live_count = VetoVotes::<T>::iter_prefix(proposal_id)
+                .filter(|(acct, _)| Council::<T>::contains_key(acct))
+                .count() as u32;
+            VetoCount::<T>::insert(proposal_id, live_count); // cache = lo vivo
+
             let required = council_veto_threshold(council_size);
-            if new_count >= required {
+            if live_count >= required {
                 // Veto threshold reached canonical → flip status canonical
                 proposal.status = ProposalStatus::Rejected;
                 Proposals::<T>::insert(proposal_id, proposal);
+                // Marca: rechazado por VETO del council (no por voto popular) →
+                // única vía elegible para override_council_veto.
+                VetoRejected::<T>::insert(proposal_id, ());
 
                 Self::deposit_event(Event::ProposalVetoed {
                     id: proposal_id,
-                    veto_count: new_count,
+                    veto_count: live_count,
                     council_size,
                 });
             } else {
                 Self::deposit_event(Event::CouncilVetoVoteCast {
                     id: proposal_id,
                     voter: who,
-                    current_veto_count: new_count,
+                    current_veto_count: live_count,
                     required_threshold: required,
                 });
             }
@@ -900,6 +937,15 @@ pub mod pallet {
             ensure!(
                 matches!(proposal.status, ProposalStatus::Rejected),
                 Error::<T>::ProposalNotRejected
+            );
+
+            // Audit 2026-07-04: el override SOLO revierte un VETO del council, no
+            // un rechazo por voto popular. Sin esta marca, una propuesta que la
+            // comunidad votó EN CONTRA (Rejected vía finalize_proposal) podía
+            // resucitarse a Approved, invirtiendo el voto. Solo las vetadas aplican.
+            ensure!(
+                VetoRejected::<T>::contains_key(proposal_id),
+                Error::<T>::ProposalNotVetoRejected
             );
 
             ensure!(
@@ -1037,6 +1083,17 @@ pub mod pallet {
                 matches!(proposal.status, ProposalStatus::Approved),
                 Error::<T>::ProposalNotApproved
             );
+
+            // Audit 2026-07-04: single-use. Sin esta marca, la MISMA propuesta
+            // Approved podía re-desembolsarse N veces (drenaje del treasury por
+            // replay) — el guard `status == Approved` no cambiaba tras el pago.
+            ensure!(
+                !Disbursed::<T>::contains_key(proposal_id),
+                Error::<T>::AlreadyDisbursed
+            );
+            // Marcar ANTES del transfer (defensa en profundidad; los pallets no
+            // reentran, pero el marker refleja la intención de gasto atómica).
+            Disbursed::<T>::insert(proposal_id, ());
 
             // FIX-6: transfer REAL de OGC desde la cuenta-tesorería al recipient
             // (cierra el hallazgo de FIX-5: antes solo decrementaba un contador

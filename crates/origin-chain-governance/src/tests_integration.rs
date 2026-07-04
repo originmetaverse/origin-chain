@@ -857,6 +857,105 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
     });
 }
 
+// ─── Regresión audit 2026-07-04: hardening de governance ────────────
+
+#[test]
+fn override_no_puede_revertir_un_rechazo_por_voto_popular() {
+    // CRÍTICO: una propuesta que la COMUNIDAD votó en contra (Rejected vía
+    // finalize) NO es override-elegible — solo los VETOS del council lo son.
+    // Antes, el override solo veía `status == Rejected` y podía resucitarla.
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+        // La comunidad la rechaza en las urnas (Nay > Aye).
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 100));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 900));
+        run_to_block(200);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        let p = Proposals::<Test>::get(id).unwrap();
+        assert!(matches!(p.status, ProposalStatus::Rejected), "rechazada por voto");
+
+        // El override DEBE rechazarse: no fue un veto del council.
+        assert_noop!(
+            Governance::override_council_veto(bob_origin(), id, u128::MAX),
+            Error::<Test>::ProposalNotVetoRejected
+        );
+        // Sigue Rejected — el voto popular se respeta.
+        assert!(matches!(
+            Proposals::<Test>::get(id).unwrap().status,
+            ProposalStatus::Rejected
+        ));
+    });
+}
+
+#[test]
+fn treasury_disbursement_es_single_use_anti_replay() {
+    // La MISMA propuesta Approved no puede re-desembolsarse (drenaje por replay).
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+        let id = submit_default(alice_origin());
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
+        run_to_block(200);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+
+        // Primer desembolso: OK.
+        assert_ok!(Governance::treasury_disbursement(
+            RawOrigin::Root.into(),
+            id,
+            bob_account(),
+            300_000,
+        ));
+        // Segundo desembolso de la MISMA propuesta: rechazado.
+        assert_noop!(
+            Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 300_000),
+            Error::<Test>::AlreadyDisbursed
+        );
+        // El treasury solo perdió UN desembolso.
+        assert_eq!(Governance::treasury_balance(), 700_000);
+    });
+}
+
+#[test]
+fn veto_no_cuenta_votos_de_miembros_removidos() {
+    // El veto de un miembro removido NO cuenta (conteo en vivo). Antes, el
+    // contador monótono dejaba que votos huérfanos + shrink del council
+    // permitieran a una minoría vetar.
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{CouncilRole, CouncilSize, VetoCount};
+        use frame_support::dispatch::RawOrigin;
+
+        // Council de 3 (threshold 2/3 = 2).
+        for (acct, _) in [
+            (alice_account(), ()),
+            (bob_account(), ()),
+            (charlie_account(), ()),
+        ] {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                acct,
+                CouncilRole::Member,
+            ));
+        }
+        let id = submit_default(alice_origin());
+
+        // Alice veta (1 vivo < 2). Luego Alice es removida del council.
+        assert_ok!(Governance::veto_proposal(alice_origin(), id));
+        assert_ok!(Governance::remove_council_member(
+            RawOrigin::Root.into(),
+            alice_account()
+        ));
+        assert_eq!(CouncilSize::<Test>::get(), 2);
+
+        // Bob veta: el voto de Alice (removida) NO cuenta ⇒ live_count = 1 < 2.
+        assert_ok!(Governance::veto_proposal(bob_origin(), id));
+        assert_eq!(VetoCount::<Test>::get(id), 1, "solo el veto vivo de Bob cuenta");
+        assert!(
+            matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Voting),
+            "una minoría (1 vivo) NO puede vetar — sigue en Voting"
+        );
+    });
+}
+
 // ─── Scenario Council 7: 2/3 threshold canonical compile-detect ─────
 
 #[test]
