@@ -17,7 +17,7 @@
 
 use crate::mock::{
     alice_account, alice_origin, bob_account, bob_origin, charlie_account, charlie_origin,
-    new_test_ext, run_to_block, Balances, Governance, RuntimeEvent, System, Test,
+    new_test_ext, run_to_block, Balances, Governance, RuntimeEvent, System, Test, INITIAL_BALANCE,
 };
 use crate::pallet::{Proposal, ProposalStatus, MIN_PROPOSAL_STAKE};
 use crate::{derive_proposal_id, Error, Event, Proposals, Votes};
@@ -842,10 +842,11 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
         assert_eq!(Governance::treasury_balance(), 700_000);
 
         // FIX-6: el recipient recibió OGC REAL (lo que distingue un transfer real
-        // de un contador): bob pasó de 100M a 100M + 300k en pallet_balances.
+        // de un contador): bob pasó de INITIAL_BALANCE a +300k en pallet_balances
+        // (bob no somete propuesta, así que no paga bond — solo recibe).
         assert_eq!(
             <Balances as frame_support::traits::fungible::Inspect<_>>::balance(&bob_account()),
-            100_000_000 + 300_000
+            INITIAL_BALANCE + 300_000
         );
 
         System::assert_last_event(RuntimeEvent::Governance(Event::TreasuryDisbursed {
@@ -952,6 +953,64 @@ fn veto_no_cuenta_votos_de_miembros_removidos() {
         assert!(
             matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Voting),
             "una minoría (1 vivo) NO puede vetar — sigue en Voting"
+        );
+    });
+}
+
+// ─── Regresión audit 2026-07-04: bond REAL del stake de propuesta ───
+
+fn bal(who: &sp_runtime::AccountId32) -> u128 {
+    <Balances as frame_support::traits::fungible::Inspect<_>>::balance(who)
+}
+
+#[test]
+fn bond_se_retiene_al_someter_y_se_devuelve_al_finalizar() {
+    new_test_ext().execute_with(|| {
+        let bond_acct = Governance::proposal_bond_account();
+        let before = bal(&alice_account());
+        let id = submit_default(alice_origin());
+        // Bond retenido: alice bajó MIN_PROPOSAL_STAKE; la cuenta-bond lo tiene.
+        assert_eq!(bal(&alice_account()), before - MIN_PROPOSAL_STAKE, "bond retenido");
+        assert_eq!(bal(&bond_acct), MIN_PROPOSAL_STAKE, "og/props tiene el bond");
+        // Finaliza (sin votos → Rejected) → bond devuelto íntegro.
+        run_to_block(200);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert_eq!(bal(&alice_account()), before, "bond devuelto al finalizar");
+        assert_eq!(bal(&bond_acct), 0, "cuenta-bond vacía");
+    });
+}
+
+#[test]
+fn bond_se_devuelve_al_vetar() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Chair,
+        ));
+        let before = bal(&alice_account());
+        let id = submit_default(alice_origin());
+        assert_eq!(bal(&alice_account()), before - MIN_PROPOSAL_STAKE);
+        // Veto (council de 1 → auto-rechazo) → bond devuelto (si no, quedaría
+        // atrapado: una propuesta vetada nunca pasa por finalize).
+        assert_ok!(Governance::veto_proposal(alice_origin(), id));
+        assert_eq!(bal(&alice_account()), before, "bond devuelto al vetar");
+    });
+}
+
+#[test]
+fn submit_rechazado_si_no_alcanza_para_el_bond() {
+    new_test_ext().execute_with(|| {
+        // Cuenta sin fondos (no está en el génesis del mock) → no puede pagar el bond.
+        let pobre = frame_support::dispatch::RawOrigin::Signed(
+            sp_runtime::AccountId32::new([9u8; 32]),
+        )
+        .into();
+        assert_noop!(
+            Governance::submit_proposal(pobre, [7u8; 32], [8u8; 32], 100, MIN_PROPOSAL_STAKE),
+            Error::<Test>::StakeInsufficientBalance
         );
     });
 }

@@ -45,17 +45,23 @@ impl origin_chain_governance::Config for Test {
     type TreasuryPalletId = TestTreasuryPalletId;
 }
 
+/// Balance inicial de cada cuenta de test. Audit 2026-07-04: debe ser
+/// >= MIN_PROPOSAL_STAKE (10^21) para que el BOND REAL de submit_proposal no
+/// falle por fondos; con margen para bonds + treasury deposits simultáneos.
+pub const INITIAL_BALANCE: u128 = crate::pallet::MIN_PROPOSAL_STAKE * 10;
+
 /// Test externalities builder canonical (block_number=1).
 pub fn new_test_ext() -> sp_io::TestExternalities {
     let mut storage = frame_system::GenesisConfig::<Test>::default()
         .build_storage()
         .expect("genesis canonical builds");
-    // FIX-6: fondea cuentas para los tests de tesorería real (transfers OGC).
+    // FIX-6 + bond audit 2026-07-04: fondea cuentas para tesorería real Y para el
+    // bond del stake de propuesta (>= MIN_PROPOSAL_STAKE).
     pallet_balances::GenesisConfig::<Test> {
         balances: vec![
-            (alice_account(), 100_000_000),
-            (bob_account(), 100_000_000),
-            (charlie_account(), 100_000_000),
+            (alice_account(), INITIAL_BALANCE),
+            (bob_account(), INITIAL_BALANCE),
+            (charlie_account(), INITIAL_BALANCE),
         ],
         ..Default::default()
     }
