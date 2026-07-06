@@ -251,7 +251,14 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// (polvo ~10^-10 OGC) a `ConstantMultiplier` calibrado — un transfer ≈ 1 MILLI_OGC,
 /// el #16 Pi5 0.1× = ahorro real, quema deflacionaria medible. Comportamiento ⇒
 /// spec bump; TRANSACTION_VERSION intacto.
-pub const RUNTIME_VERSION: u32 = 7;
+/// v8: hardening de governance (audit ultra 2026-07-04 + decisiones A/B David) —
+/// correctitud: `override_council_veto` solo revierte vetos del council (no votos
+/// populares), `treasury_disbursement` single-use (anti-replay), veto con conteo
+/// en vivo. (A) reserva REAL del stake de propuesta (bond `og/props`). (B) flujo
+/// 5/7 de emergencia real: nueva dispatchable `endorse_emergency_proposal`
+/// (call_index 12) + gate real (antes tautológico). Nuevas storage/errors/evento
+/// + 1 call aditiva ⇒ spec bump; TRANSACTION_VERSION intacto (call_index nuevo).
+pub const RUNTIME_VERSION: u32 = 8;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -844,12 +851,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v7_hard_cap_and_fee_teeth() {
-        // v7 = economía Level A (David 2026-07-03): techo duro 1B (emisión =
-        // transfer del pool Ecosystem, no mint) + fees con dientes (ConstantMultiplier
-        // calibrado, transfer ≈ 1 MILLI_OGC). Cambios de comportamiento, no de
-        // formato de extrinsic ⇒ TRANSACTION_VERSION intacto.
-        assert_eq!(RUNTIME_VERSION, 7);
+    fn runtime_version_v8_governance_hardening() {
+        // v8 = hardening de governance (audit ultra 2026-07-04 + decisiones A/B):
+        // correctitud (override/treasury/veto) + bond de propuesta (A) + flujo 5/7
+        // de emergencia real con endorse_emergency_proposal (B, call_index 12).
+        // Call aditiva + storage/metadata nuevos ⇒ spec bump; los extrinsics
+        // EXISTENTES no cambian formato ⇒ TRANSACTION_VERSION intacto.
+        assert_eq!(RUNTIME_VERSION, 8);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

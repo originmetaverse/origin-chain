@@ -731,7 +731,31 @@ fn emergency_scenario_3_voting_period_shorter_canonical() {
         }
         assert_eq!(Governance::current_council_size(), 7);
 
-        // Alice (council Chair) submits emergency proposal canonical
+        // Audit 2026-07-04 (B): FASE 1 — 5/7 endosos reales requeridos (required =
+        // ceil(7×5/7) = 5). Endosan alice + 4 miembros.
+        let council_origin = |i: u8| {
+            frame_support::dispatch::RawOrigin::Signed(
+                sp_runtime::AccountId32::new([i + 50; 32]),
+            )
+            .into()
+        };
+        assert_ok!(Governance::endorse_emergency_proposal(alice_origin(), [10u8; 32], [20u8; 32]));
+        for i in 1..4u8 {
+            assert_ok!(Governance::endorse_emergency_proposal(
+                council_origin(i),
+                [10u8; 32],
+                [20u8; 32]
+            ));
+        }
+        // Solo 4 endosos hasta aquí (alice + 3) → aún NO alcanza 5: submit falla.
+        assert_noop!(
+            Governance::submit_emergency_proposal(alice_origin(), [10u8; 32], [20u8; 32], MIN_PROPOSAL_STAKE),
+            Error::<Test>::InsufficientCouncilEmergencyApprovals
+        );
+        // 5º endoso → alcanza el umbral.
+        assert_ok!(Governance::endorse_emergency_proposal(council_origin(4), [10u8; 32], [20u8; 32]));
+
+        // FASE 2 — ahora sí, cualquier miembro promueve la propuesta de emergencia.
         assert_ok!(Governance::submit_emergency_proposal(
             alice_origin(),
             [10u8; 32],
@@ -746,6 +770,31 @@ fn emergency_scenario_3_voting_period_shorter_canonical() {
 
         let proposal = Proposals::<Test>::get(id).unwrap();
         assert_eq!(proposal.end_block - proposal.start_block, EMERGENCY_VOTING_PERIOD_BLOCKS);
+    });
+}
+
+#[test]
+fn emergency_un_solo_miembro_no_puede_fast_trackear() {
+    // Regresión audit 2026-07-04 (B): el gate 5/7 era TAUTOLÓGICO — un solo
+    // council member fast-trackeaba a 48h. Ahora, sin 5/7 endosos reales, se
+    // rechaza. Council de 7 (required 5); alice sola (1 endoso) NO alcanza.
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{CouncilRole, MIN_PROPOSAL_STAKE};
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::add_council_member(RawOrigin::Root.into(), alice_account(), CouncilRole::Chair));
+        for i in 1..7u8 {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                sp_runtime::AccountId32::new([i + 50; 32]),
+                CouncilRole::Member,
+            ));
+        }
+        // Alice endosa (1) y trata de promover sola → rechazado (necesita 5).
+        assert_ok!(Governance::endorse_emergency_proposal(alice_origin(), [10u8; 32], [20u8; 32]));
+        assert_noop!(
+            Governance::submit_emergency_proposal(alice_origin(), [10u8; 32], [20u8; 32], MIN_PROPOSAL_STAKE),
+            Error::<Test>::InsufficientCouncilEmergencyApprovals
+        );
     });
 }
 

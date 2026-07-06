@@ -67,6 +67,18 @@ pub fn derive_proposal_id(
     ProposalId(blake2_256(&concat))
 }
 
+/// Content-id de una propuesta de emergencia (proposer-INDEPENDIENTE): `blake2`
+/// de `title ++ body`. Los endosos 5/7 del council se acumulan sobre este id;
+/// cualquier miembro puede promover la propuesta una vez alcanzado el umbral
+/// (audit 2026-07-04, decisión B — flujo de dos fases del emergency fast-track).
+pub fn emergency_content_id(title_hash: &[u8; 32], body_hash: &[u8; 32]) -> [u8; 32] {
+    use sp_core::hashing::blake2_256;
+    let mut concat = alloc::vec::Vec::with_capacity(64);
+    concat.extend_from_slice(title_hash);
+    concat.extend_from_slice(body_hash);
+    blake2_256(&concat)
+}
+
 /// Runtime API canonical para cross-pillar consumers + light clients (Phase 5.1 v0.0.31).
 ///
 /// Permite query canonical de proposal status + vote stance sin necesidad de
@@ -347,6 +359,25 @@ pub mod pallet {
     pub type ProposalBond<T: Config> =
         StorageMap<_, Blake2_128Concat, ProposalId, (T::AccountId, u128), OptionQuery>;
 
+    /// Endosos de emergencia por council members, keyed por el content-id de la
+    /// propuesta (`blake2(title ++ body)`) → miembro → (). Audit 2026-07-04
+    /// (decisión B de David): antes `submit_emergency_proposal` tenía un gate 5/7
+    /// TAUTOLÓGICO (`council_size >= threshold(council_size)`, siempre true) y solo
+    /// exigía UN miembro — así que un solo council member fast-trackeaba (48h en
+    /// vez de 14 días). Ahora es un flujo de DOS fases: los miembros endosan aquí,
+    /// y `submit_emergency_proposal` exige 5/7 endosos VIVOS reales.
+    #[pallet::storage]
+    #[pallet::getter(fn emergency_endorsement_of)]
+    pub type EmergencyEndorsements<T: Config> = StorageDoubleMap<
+        _,
+        Blake2_128Concat,
+        [u8; 32],
+        Blake2_128Concat,
+        T::AccountId,
+        (),
+        OptionQuery,
+    >;
+
     // FIX-6 (V2-CA2/V3-C3): la tesorería ya NO es un contador `u128` desconectado.
     // El balance real vive en pallet_balances, en la cuenta-tesorería derivada del
     // PalletId (`Self::treasury_account()`). Esto cierra el hallazgo del audit de
@@ -486,6 +517,19 @@ pub mod pallet {
             /// Council pre-approval count canonical.
             council_approvals: u32,
         },
+        /// Audit 2026-07-04 (B): un council member endosó una propuesta de
+        /// emergencia (fase 1 del flujo 5/7). Cuando `live_endorsements` alcanza
+        /// `required`, cualquier miembro puede promoverla vía submit_emergency.
+        EmergencyEndorsed {
+            /// Content-id (blake2 de title++body) que se endosa.
+            content_id: [u8; 32],
+            /// El council member que endosa.
+            endorser: T::AccountId,
+            /// Endosos vivos actuales (solo miembros aún en el council).
+            live_endorsements: u32,
+            /// Umbral 5/7 requerido sobre el council actual.
+            required: u32,
+        },
         /// Treasury disbursement canonical (Phase 5.8 v0.0.35).
         ///
         /// Emitted canonical cuando Approved proposal canonical canonical canonical disburses
@@ -556,6 +600,9 @@ pub mod pallet {
         /// Audit 2026-07-04: el proponente NO tiene balance libre para el bond del
         /// stake (el stake ahora se retiene de verdad — piel en el juego anti-spam).
         StakeInsufficientBalance,
+        /// Audit 2026-07-04 (B): el council member ya endosó esta propuesta de
+        /// emergencia (anti doble-endoso).
+        AlreadyEndorsed,
     }
 
     /// Minimum stake canonical proposal submission per CHN-4 5.3.
@@ -1053,10 +1100,18 @@ pub mod pallet {
 
             ensure!(stake >= MIN_PROPOSAL_STAKE, Error::<T>::StakeInsufficient);
 
+            // Audit 2026-07-04 (B): gate 5/7 REAL (antes era tautológico:
+            // `council_size >= threshold(council_size)`, siempre true, y solo
+            // exigía UN miembro). Ahora exige que 5/7 miembros VIVOS hayan endosado
+            // este contenido (vía endorse_emergency_proposal) ANTES de fast-trackear.
             let council_size = CouncilSize::<T>::get();
             let required = council_emergency_threshold(council_size);
+            let content_id = crate::emergency_content_id(&title_hash, &body_hash);
+            let live_endorsements = EmergencyEndorsements::<T>::iter_prefix(content_id)
+                .filter(|(acct, _)| Council::<T>::contains_key(acct))
+                .count() as u32;
             ensure!(
-                council_size >= required,
+                live_endorsements >= required,
                 Error::<T>::InsufficientCouncilEmergencyApprovals
             );
 
@@ -1098,9 +1153,13 @@ pub mod pallet {
 
             Proposals::<T>::insert(id, proposal);
 
+            // Limpia los endosos consumidos (evita re-promover con los mismos y
+            // libera storage). `clear_prefix` acotado por el council (≤ 7).
+            let _ = EmergencyEndorsements::<T>::clear_prefix(content_id, MAX_COUNCIL_SIZE, None);
+
             Self::deposit_event(Event::EmergencyProposalSubmitted {
                 id,
-                council_approvals: council_size,
+                council_approvals: live_endorsements,
             });
 
             Ok(())
@@ -1182,6 +1241,46 @@ pub mod pallet {
             let who = ensure_signed(origin)?;
             T::Currency::transfer(&who, &Self::treasury_account(), amount, Preservation::Preserve)
                 .map_err(|_| Error::<T>::TreasuryInsufficientBalance)?;
+            Ok(())
+        }
+
+        /// Audit 2026-07-04 (decisión B de David): FASE 1 del emergency fast-track
+        /// real. Un council member endosa una propuesta de emergencia por su
+        /// content-id (`blake2(title++body)`). Cuando 5/7 endosos VIVOS se acumulan,
+        /// cualquier miembro puede promoverla vía `submit_emergency_proposal`. Esto
+        /// reemplaza el gate 5/7 TAUTOLÓGICO anterior (que dejaba a UN solo miembro
+        /// fast-trackear a 48h).
+        #[pallet::call_index(12)]
+        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        pub fn endorse_emergency_proposal(
+            origin: OriginFor<T>,
+            title_hash: [u8; 32],
+            body_hash: [u8; 32],
+        ) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+            ensure!(
+                Council::<T>::contains_key(&who),
+                Error::<T>::NotCouncilMember
+            );
+            let content_id = crate::emergency_content_id(&title_hash, &body_hash);
+            ensure!(
+                !EmergencyEndorsements::<T>::contains_key(content_id, &who),
+                Error::<T>::AlreadyEndorsed
+            );
+            EmergencyEndorsements::<T>::insert(content_id, &who, ());
+
+            // Conteo VIVO (solo miembros aún en el council) — mismo principio que
+            // el veto: endosos de miembros removidos NO cuentan.
+            let live = EmergencyEndorsements::<T>::iter_prefix(content_id)
+                .filter(|(acct, _)| Council::<T>::contains_key(acct))
+                .count() as u32;
+            let required = council_emergency_threshold(CouncilSize::<T>::get());
+            Self::deposit_event(Event::EmergencyEndorsed {
+                content_id,
+                endorser: who,
+                live_endorsements: live,
+                required,
+            });
             Ok(())
         }
     }
