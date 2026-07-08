@@ -252,6 +252,24 @@ pub fn decode_signing_payload(payload: &[u8]) -> Result<DecodedSigningPayload, S
 
 #[cfg(test)]
 mod tests {
+    //! ## SSOT parity anchor — `arkhe-noesis-attestation-types`
+    //!
+    //! Estos golden vectors SON el "golden parity test" de la SSOT: fueron generados
+    //! por el oráculo REAL (`arkhe-noesis-core`, que serializa los tipos canónicos de
+    //! **`arkhe-noesis-attestation-types`** — ahora un crate standalone `no_std` en el
+    //! monorepo, feature `scale` disponible). El decoder [`decode_signing_payload`]
+    //! DEBE parsear el wire postcard en el MISMO orden de campos que
+    //! `arkhe-noesis-attestation-types::SigningPayload` (§SSOT): `schema_version` →
+    //! `asset_id` → `validator_oit{identifier, level, public_key}` → `validated_at_us`
+    //! → `verdict` → `severity` → `constraints_checked`.
+    //!
+    //! **Por qué VENDOR-COPY y no dep directo**: Origin Chain es un submódulo; depender
+    //! del crate del monorepo invertiría la dirección de dependencias
+    //! (submódulo→monorepo = ILEGAL, el chain dejaría de buildear standalone). La SSOT
+    //! se preserva por estos vectores byte-fieles, NO por un `Cargo.toml` compartido.
+    //! Si Ergon cambia el orden/tipo de un campo del `SigningPayload`, estos tests
+    //! fallan al decodificar → la deriva se caza aquí. Regenerar: re-emitir los
+    //! vectores desde `arkhe-noesis-core` con la nueva SSOT y pegar el hex.
     use super::*;
 
     /// Golden vector 1 generado desde el oráculo REAL de Ergon

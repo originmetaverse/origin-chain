@@ -142,8 +142,17 @@ impl ValidationAttestation {
     // verificarían contra el verificador on-chain. El verificador real
     // (`crate::attestation_verify`) opera sobre los bytes postcard opacos del
     // oráculo de Ergon; este método muerto era un footgun (flagged en la
-    // verificación adversarial). El struct se conserva como type-mirror hasta
-    // que aterrice `arkhe-noesis-attestation-types`.
+    // verificación adversarial).
+    //
+    // SSOT (2026-07-07): `arkhe-noesis-attestation-types` YA aterrizó como crate
+    // standalone `no_std` (feature `scale` disponible) en el monorepo. Este struct
+    // se conserva como type-MIRROR deliberado — NO se puede reemplazar por un dep
+    // real porque el chain es submódulo (dep submódulo→monorepo = ILEGAL). La
+    // parity con la SSOT NO se garantiza por Cargo sino por los golden vectors del
+    // oráculo real en `crate::attestation_verify` (§SSOT parity anchor). Diferencia
+    // conocida del mirror: `schema_version: [u8;8]` aquí vs `String` en la SSOT — es
+    // irrelevante porque este struct NO serializa el wire (el decoder secuencial de
+    // `attestation_verify` sí es byte-fiel al postcard real, probado por los vectores).
 }
 
 #[cfg(test)]

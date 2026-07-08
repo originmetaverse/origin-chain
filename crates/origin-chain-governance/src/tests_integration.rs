@@ -222,6 +222,37 @@ fn scenario_8_finalize_rejected_nay_majority_canonical() {
     });
 }
 
+// ─── Scenario 8b: Finalize con EMPATE (yes == nay) → Rejected ────────
+// Polish audit: documenta la semántica del desempate. `finalize_proposal` usa
+// `yes_weight > nay_weight` (mayoría ESTRICTA); un empate NO alcanza el umbral
+// y la propuesta se RECHAZA. Esto es intencional (una propuesta necesita más
+// síes que noes para pasar; el empate favorece el status quo). El gate estaba
+// sin cobertura — este test lo fija como comportamiento consensuado.
+
+#[test]
+fn scenario_8b_finalize_tie_rejected_canonical() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+
+        // EMPATE exacto: Aye 500 == Nay 500.
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 500));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 500));
+
+        run_to_block(200);
+
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+
+        let proposal = Proposals::<Test>::get(id).unwrap();
+        assert_eq!(proposal.yes_weight, 500);
+        assert_eq!(proposal.nay_weight, 500);
+        // yes(500) > nay(500) es FALSE ⇒ Rejected (mayoría estricta requerida).
+        assert!(
+            matches!(proposal.status, ProposalStatus::Rejected),
+            "empate debe rechazar: se exige mayoría estricta"
+        );
+    });
+}
+
 // ─── Scenario 9: Vote closed period rejected canonical ──────────────
 
 #[test]
