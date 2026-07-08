@@ -32,6 +32,10 @@ frame-support.workspace = true
 frame-executive.workspace = true
 frame-metadata-hash-extension.workspace = true
 
+# Benchmarking canonical (FRAME v2) — optional, solo activo bajo runtime-benchmarks.
+# Provee el runtime API `Benchmark` + los macros define/list/add_benchmarks.
+frame-benchmarking = { workspace = true, optional = true }
+
 # FRAME pallets Phase 1.3-1.5 (per SBS-4 ratified)
 pallet-balances.workspace = true
 pallet-timestamp.workspace = true
@@ -154,13 +158,45 @@ std = [
     "pallet-transaction-payment-rpc-runtime-api/std",
     "parity-scale-codec/std",
     "scale-info/std",
+    "frame-benchmarking?/std",
     # Slice 2c canonical deferred — substrate-wasm-builder bloqueado WASM build
 ]
 runtime-benchmarks = [
+    "dep:frame-benchmarking",
+    "frame-benchmarking/runtime-benchmarks",
     "frame-system/runtime-benchmarks",
     "frame-support/runtime-benchmarks",
     "pallet-balances/runtime-benchmarks",
     "pallet-timestamp/runtime-benchmarks",
     "pallet-transaction-payment/runtime-benchmarks",
-    "pallet-grandpa/try-runtime",
+    # Pallets upstream wired restantes. Necesarios para ALINEAR sus impls de traits
+    # benchmark-gated (p.ej. StakingUnchecked::migrate_to_direct_staker de
+    # pallet-staking, gated en sp-staking/runtime-benchmarks) con los traits upstream.
+    # La feature del runtime nunca fue comprehensiva — producción Substrate lista TODO.
+    "pallet-staking/runtime-benchmarks",
+    "frame-election-provider-support/runtime-benchmarks",
+    "sp-staking/runtime-benchmarks",
+    "pallet-session/runtime-benchmarks",
+    "pallet-sudo/runtime-benchmarks",
+    "pallet-grandpa/runtime-benchmarks",
+    # NOTA: `pallet-revive/runtime-benchmarks` OMITIDO a propósito — arrastra
+    # `pallet-revive-fixtures`, cuyo build script requiere el toolchain PolkaVM
+    # RISC-V (rv32/rv64) que no está disponible aquí y NO es benchmarkeado (ReviveApi
+    # deferred, ver impl_runtime_apis §SCAFFOLD). Su gating queda OFF de forma
+    # consistente → sin misalignment de traits. Re-activar cuando el toolchain PolkaVM
+    # esté en el reference HW y se quieran weights de contratos.
+    # Pallets custom Charon. TODOS deben propagar runtime-benchmarks para que sus
+    # impls de traits benchmark-gated (p.ej. OnChargeTransaction del OriginFeeAdapter
+    # en fees) alineen con los traits upstream. Provenance ya tiene maquinaria FRAME
+    # v2 (ver `mod benches`); los demás la reciben en el fan-out.
+    "origin-chain-provenance/runtime-benchmarks",
+    "origin-chain-fees/runtime-benchmarks",
+    "origin-chain-emission/runtime-benchmarks",
+    "origin-chain-agent-identity/runtime-benchmarks",
+    "origin-chain-governance/runtime-benchmarks",
+    # BUGFIX: antes decía `pallet-grandpa/try-runtime` — activar try-runtime desde
+    # la feature de benchmarks era un copy-paste erróneo (features ortogonales;
+    # metía código try-runtime en builds de benchmark y NUNCA activaba los
+    # benchmarks de grandpa). Grandpa no está en `define_benchmarks!`, así que la
+    # corrección es removerlo, no re-apuntarlo.
 ]

@@ -43,6 +43,7 @@ impl origin_chain_governance::Config for Test {
     type RuntimeEvent = RuntimeEvent;
     type Currency = Balances;
     type TreasuryPalletId = TestTreasuryPalletId;
+    type WeightInfo = ();
 }
 
 /// Balance inicial de cada cuenta de test. Audit 2026-07-04: debe ser

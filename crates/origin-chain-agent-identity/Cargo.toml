@@ -34,6 +34,9 @@ sp-io = { workspace = true }
 parity-scale-codec = { workspace = true }
 scale-info = { workspace = true }
 
+# Benchmarking canonical (FRAME v2) — optional, solo activo bajo runtime-benchmarks.
+frame-benchmarking = { workspace = true, optional = true }
+
 [dev-dependencies]
 # Mock runtime canonical para integration tests v0.0.26 — Pattern v0.0.18/v0.0.22 mirror.
 sp-core = { workspace = true, default-features = true }
@@ -52,8 +55,11 @@ std = [
     "sp-runtime/std",
     "parity-scale-codec/std",
     "scale-info/std",
+    "frame-benchmarking?/std",
 ]
 runtime-benchmarks = [
+    "dep:frame-benchmarking",
+    "frame-benchmarking/runtime-benchmarks",
     "frame-support/runtime-benchmarks",
     "frame-system/runtime-benchmarks",
 ]

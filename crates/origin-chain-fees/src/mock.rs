@@ -87,6 +87,7 @@ parameter_types! {
 impl origin_chain_fees::Config for Test {
     type RuntimeEvent = RuntimeEvent;
     type SubsidyPalletId = MockSubsidyPalletId;
+    type WeightInfo = ();
 }
 
 /// Test externalities builder canonical (pattern v0.0.18 mirror).

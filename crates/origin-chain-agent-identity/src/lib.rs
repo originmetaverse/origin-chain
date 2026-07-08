@@ -52,6 +52,14 @@
 
 pub use pallet::*;
 
+/// Weights canonical (INTERIM hand-derived DB-aware — ver `weights.rs` §Estado).
+pub mod weights;
+pub use weights::WeightInfo;
+
+/// Benchmarks canonical (FRAME v2) — solo bajo `runtime-benchmarks`.
+#[cfg(feature = "runtime-benchmarks")]
+mod benchmarking;
+
 /// Re-export canonical types desde origin-chain-types para consumers.
 pub use origin_chain_types::{AgentIdentity, AgentKind, Did};
 
@@ -127,6 +135,8 @@ pub mod pallet {
     use origin_chain_types::{AccountId, AgentChain, AgentIdentity, AgentKind, Did};
     use sp_core::ed25519;
     use sp_runtime::traits::SaturatedConversion;
+    // Trait de weights en scope para resolver `T::WeightInfo::<method>()`.
+    use crate::weights::WeightInfo;
 
     /// Pallet configuration trait canonical.
     ///
@@ -142,6 +152,9 @@ pub mod pallet {
         /// Runtime event type canonical wired into `RuntimeEvent` aggregate.
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
+
+        /// Weight information canonical para los extrinsics de este pallet.
+        type WeightInfo: crate::weights::WeightInfo;
     }
 
     /// Pallet definition canonical.
@@ -248,7 +261,7 @@ pub mod pallet {
         /// 7. Insert storage canonical: `Identities` + `DidToAccount`
         /// 8. Emit `AgentRegistered` + `AgentBound` (if cross-species) canonical
         #[pallet::call_index(0)]
-        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        #[pallet::weight(T::WeightInfo::register_agent_did())]
         pub fn register_agent_did(
             origin: OriginFor<T>,
             public_key: [u8; 32],

@@ -51,6 +51,18 @@
 
 pub use pallet::*;
 
+/// Weights canonical (INTERIM hand-derived DB-aware — ver `weights.rs` §Estado).
+pub mod weights;
+pub use weights::WeightInfo;
+
+/// Benchmarks canonical (FRAME v2) — solo bajo `runtime-benchmarks`.
+#[cfg(feature = "runtime-benchmarks")]
+mod benchmarking;
+
+/// Mock runtime canonical (cfg test) — extraído para reuso del benchmark test-suite.
+#[cfg(test)]
+pub mod mock;
+
 extern crate alloc;
 
 #[frame_support::pallet]
@@ -62,6 +74,8 @@ pub mod pallet {
     use frame_support::PalletId;
     use frame_system::pallet_prelude::*;
     use sp_runtime::traits::AccountIdConversion;
+    // Trait de weights en scope para resolver `T::WeightInfo::<method>()`.
+    use crate::weights::WeightInfo;
 
     /// StorageVersion en código (FIX-2 lifecycle): arranca en 0 (genesis).
     const STORAGE_VERSION: StorageVersion = StorageVersion::new(0);
@@ -109,6 +123,9 @@ pub mod pallet {
         /// PalletId del subsidy pool (proof-of-equity, Inmutable #16 anti-clasista).
         #[pallet::constant]
         type SubsidyPalletId: Get<PalletId>;
+
+        /// Weight information canonical para los extrinsics de este pallet.
+        type WeightInfo: crate::weights::WeightInfo;
     }
 
     /// Pallet definition.
@@ -291,7 +308,7 @@ pub mod pallet {
         /// todo cambio de governance quede como evento observable on-chain.
         /// `TotalEmitted` se preserva — pausar NO reescribe el histórico.
         #[pallet::call_index(0)]
-        #[pallet::weight(T::DbWeight::get().reads_writes(1, 1))]
+        #[pallet::weight(T::WeightInfo::set_emission_paused())]
         pub fn set_emission_paused(origin: OriginFor<T>, paused: bool) -> DispatchResult {
             frame_system::ensure_root(origin)?;
             ensure!(
@@ -326,100 +343,14 @@ pub mod pallet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate as origin_chain_emission;
+    // Mock extraído a `crate::mock` (ver mock.rs) — reusado por el benchmark
+    // test-suite. El glob trae Test/System/Balances/Emission/RuntimeOrigin +
+    // helpers (new_test_ext, author, ecosystem_account, …).
+    use crate::mock::*;
     use frame_support::traits::fungible::Inspect;
-    use frame_support::traits::{FindAuthor, Hooks};
-    use frame_support::{
-        assert_noop, assert_ok, construct_runtime, derive_impl, parameter_types, PalletId,
-    };
-    use sp_runtime::traits::AccountIdConversion;
-    use sp_runtime::{AccountId32, BuildStorage, DispatchError};
-
-    type Block = frame_system::mocking::MockBlock<Test>;
-
-    construct_runtime!(
-        pub enum Test {
-            System: frame_system,
-            Balances: pallet_balances,
-            Emission: origin_chain_emission,
-        }
-    );
-
-    #[derive_impl(frame_system::config_preludes::TestDefaultConfig)]
-    impl frame_system::Config for Test {
-        type Block = Block;
-        type AccountId = AccountId32;
-        type Lookup = sp_runtime::traits::IdentityLookup<Self::AccountId>;
-        type AccountData = pallet_balances::AccountData<u128>;
-    }
-
-    #[derive_impl(pallet_balances::config_preludes::TestDefaultConfig)]
-    impl pallet_balances::Config for Test {
-        type AccountStore = System;
-        type Balance = u128;
-    }
-
-    /// FindAuthor de prueba: devuelve siempre ALICE como autor del bloque.
-    pub struct MockFindAuthor;
-    impl FindAuthor<AccountId32> for MockFindAuthor {
-        fn find_author<'a, I>(_digests: I) -> Option<AccountId32>
-        where
-            I: 'a + IntoIterator<Item = (sp_runtime::ConsensusEngineId, &'a [u8])>,
-        {
-            Some(AccountId32::new([1u8; 32]))
-        }
-    }
-
-    parameter_types! {
-        pub const BlockRewardCfg: u128 = 1_000;
-        pub const AuthorShareBpsCfg: u16 = 7_000; // 70%
-        pub const TreasuryShareBpsCfg: u16 = 2_000; // 20% (subsidy = 10% residual)
-        pub const EcosystemPid: PalletId = PalletId(*b"og/ecosy");
-        pub const TreasuryPid: PalletId = PalletId(*b"og/gvtry");
-        pub const SubsidyPid: PalletId = PalletId(*b"og/subsy");
-    }
-
-    impl crate::Config for Test {
-        type RuntimeEvent = RuntimeEvent;
-        type Currency = Balances;
-        type FindAuthor = MockFindAuthor;
-        type BlockReward = BlockRewardCfg;
-        type AuthorShareBps = AuthorShareBpsCfg;
-        type TreasuryShareBps = TreasuryShareBpsCfg;
-        type EcosystemPalletId = EcosystemPid;
-        type TreasuryPalletId = TreasuryPid;
-        type SubsidyPalletId = SubsidyPid;
-    }
-
-    fn ecosystem_account() -> AccountId32 {
-        EcosystemPid::get().into_account_truncating()
-    }
-
-    /// Fondea el pool Ecosystem con `pool_balance` en génesis (la fuente finita
-    /// de la que se libera; sin esto, transfer no mueve nada — techo duro).
-    fn new_test_ext_with_pool(pool_balance: u128) -> sp_io::TestExternalities {
-        let mut storage = frame_system::GenesisConfig::<Test>::default()
-            .build_storage()
-            .expect("genesis builds");
-        pallet_balances::GenesisConfig::<Test> {
-            balances: vec![(ecosystem_account(), pool_balance)],
-            ..Default::default()
-        }
-        .assimilate_storage(&mut storage)
-        .expect("balances genesis");
-        let mut ext: sp_io::TestExternalities = storage.into();
-        ext.execute_with(|| System::set_block_number(1));
-        ext
-    }
-
-    /// Default: pool amplio (1M) — cubre miles de bloques sin agotarse.
-    fn new_test_ext() -> sp_io::TestExternalities {
-        new_test_ext_with_pool(1_000_000)
-    }
-
-    fn author() -> AccountId32 {
-        AccountId32::new([1u8; 32])
-    }
+    use frame_support::traits::Hooks;
+    use frame_support::{assert_noop, assert_ok};
+    use sp_runtime::{AccountId32, DispatchError};
 
     #[test]
     fn block_reward_released_and_split_correctly() {

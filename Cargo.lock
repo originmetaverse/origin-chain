@@ -6383,6 +6383,7 @@ name = "origin-chain-agent-identity"
 version = "0.0.1"
 dependencies = [
  "blake3",
+ "frame-benchmarking",
  "frame-support",
  "frame-system",
  "origin-chain-types",
@@ -6413,6 +6414,7 @@ dependencies = [
 name = "origin-chain-emission"
 version = "0.0.1"
 dependencies = [
+ "frame-benchmarking",
  "frame-support",
  "frame-system",
  "pallet-balances",
@@ -6427,6 +6429,7 @@ dependencies = [
 name = "origin-chain-fees"
 version = "0.0.1"
 dependencies = [
+ "frame-benchmarking",
  "frame-support",
  "frame-system",
  "origin-chain-types",
@@ -6444,6 +6447,7 @@ dependencies = [
 name = "origin-chain-governance"
 version = "0.0.1"
 dependencies = [
+ "frame-benchmarking",
  "frame-support",
  "frame-system",
  "origin-chain-types",
@@ -6499,6 +6503,7 @@ version = "0.0.1"
 dependencies = [
  "blake3",
  "ed25519-dalek",
+ "frame-benchmarking",
  "frame-support",
  "frame-system",
  "origin-chain-types",
@@ -6514,6 +6519,7 @@ dependencies = [
 name = "origin-chain-runtime"
 version = "0.0.1"
 dependencies = [
+ "frame-benchmarking",
  "frame-election-provider-support",
  "frame-executive",
  "frame-metadata-hash-extension",
@@ -6789,6 +6795,7 @@ dependencies = [
  "pallet-authorship",
  "pallet-session",
  "parity-scale-codec",
+ "rand_chacha 0.3.1",
  "scale-info",
  "serde",
  "sp-application-crypto 43.0.0",

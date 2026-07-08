@@ -29,6 +29,7 @@ impl frame_system::Config for Test {
 
 impl origin_chain_agent_identity::Config for Test {
     type RuntimeEvent = RuntimeEvent;
+    type WeightInfo = ();
 }
 
 /// Test externalities builder canonical (pattern v0.0.18/v0.0.22 mirror).

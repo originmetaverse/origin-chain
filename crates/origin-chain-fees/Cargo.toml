@@ -29,6 +29,9 @@ scale-info = { workspace = true }
 pallet-transaction-payment = { workspace = true }
 sp-runtime = { workspace = true }
 
+# Benchmarking canonical (FRAME v2) — optional, solo activo bajo runtime-benchmarks.
+frame-benchmarking = { workspace = true, optional = true }
+
 [dev-dependencies]
 # Mock runtime canonical para integration tests v0.0.22 — Pattern v0.0.18 mirror.
 # FIX-6 Stage 2a: + pallet-balances para los tests del OriginFeeAdapter
@@ -48,8 +51,11 @@ std = [
     "scale-info/std",
     "pallet-transaction-payment/std",
     "sp-runtime/std",
+    "frame-benchmarking?/std",
 ]
 runtime-benchmarks = [
+    "dep:frame-benchmarking",
+    "frame-benchmarking/runtime-benchmarks",
     "frame-support/runtime-benchmarks",
     "frame-system/runtime-benchmarks",
     "pallet-transaction-payment/runtime-benchmarks",

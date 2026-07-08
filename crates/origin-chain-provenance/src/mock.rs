@@ -33,6 +33,7 @@ impl frame_system::Config for Test {
 
 impl origin_chain_provenance::Config for Test {
     type RuntimeEvent = RuntimeEvent;
+    type WeightInfo = ();
 }
 
 /// Genesis hash de los golden vectors ASP-3 (`/tmp/golden-asp3`, GENESIS=0xAB×32).

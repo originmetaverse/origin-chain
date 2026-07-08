@@ -47,6 +47,14 @@
 
 pub use pallet::*;
 
+/// Weights canonical (INTERIM hand-derived DB-aware — ver `weights.rs` §Estado).
+pub mod weights;
+pub use weights::WeightInfo;
+
+/// Benchmarks canonical (FRAME v2) — solo bajo `runtime-benchmarks`.
+#[cfg(feature = "runtime-benchmarks")]
+mod benchmarking;
+
 /// Vendor copy temporal Mathi `OitFeeSchedule` (cross-workspace boundary).
 pub mod fee_schedule;
 
@@ -121,6 +129,8 @@ pub mod pallet {
     use frame_support::pallet_prelude::*;
     use frame_system::pallet_prelude::*;
     use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
+    // Trait de weights en scope para resolver `T::WeightInfo::<method>()`.
+    use crate::weights::WeightInfo;
 
     /// Pallet configuration trait canonical.
     ///
@@ -140,6 +150,9 @@ pub mod pallet {
         /// misma cuenta determinística.
         #[pallet::constant]
         type SubsidyPalletId: Get<frame_support::PalletId>;
+
+        /// Weight information canonical para los extrinsics de este pallet.
+        type WeightInfo: crate::weights::WeightInfo;
     }
 
     /// Pallet definition canonical.
@@ -329,7 +342,7 @@ pub mod pallet {
         /// FIX-3/FIX-4), este dispatchable migra a verificación de attestation
         /// firmada en vez de Root fiat.
         #[pallet::call_index(0)]
-        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        #[pallet::weight(T::WeightInfo::set_tier_profile())]
         pub fn set_tier_profile(
             origin: OriginFor<T>,
             who: T::AccountId,

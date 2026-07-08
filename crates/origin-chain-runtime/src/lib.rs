@@ -258,7 +258,15 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// 5/7 de emergencia real: nueva dispatchable `endorse_emergency_proposal`
 /// (call_index 12) + gate real (antes tautológico). Nuevas storage/errors/evento
 /// + 1 call aditiva ⇒ spec bump; TRANSACTION_VERSION intacto (call_index nuevo).
-pub const RUNTIME_VERSION: u32 = 8;
+///
+/// **v9 (benchmarking real machinery)**: los 19 extrinsics de los 5 pallets custom
+/// pasan de weights placeholder `from_parts(10_000, 0)` (proof_size=0, sin contar
+/// DB — DoS) a weights INTERIM hand-derived DB-aware vía `WeightInfo`. Los weights
+/// son consenso-relevantes (afectan fee y llenado de bloque) ⇒ spec bump obligatorio.
+/// Las FIRMAS de los extrinsics NO cambian ⇒ TRANSACTION_VERSION intacto. La feature
+/// `runtime-benchmarks` gana `define_benchmarks!` + runtime API `Benchmark` (inerte
+/// sin la feature) + fix del bug `pallet-grandpa/try-runtime` en la feature.
+pub const RUNTIME_VERSION: u32 = 9;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -764,6 +772,52 @@ impl_runtime_apis! {
     }
 
     // ============================================================
+    // frame_benchmarking::Benchmark — runtime API para `benchmark pallet`
+    // ============================================================
+    //
+    // Solo bajo la feature `runtime-benchmarks`. Expone la maquinaria FRAME v2 de
+    // los pallets custom (ver `benches` mod + `define_benchmarks!`). La GENERACIÓN
+    // de números canónicos por CLI está gated por el node sc-service o
+    // omni-bencher+WASM (ambos bloqueados hace sesiones, ver `main.rs` §BLOQUEO y
+    // el §Estado de cada `weights.rs`); mientras tanto los `SubstrateWeight` llevan
+    // números conservadores DB-aware. Este impl compila y queda listo para que el
+    // loop de medición sea mecánico cuando la infra aterrice.
+    #[cfg(feature = "runtime-benchmarks")]
+    impl frame_benchmarking::Benchmark<Block> for Runtime {
+        fn benchmark_metadata(
+            extra: bool,
+        ) -> (
+            alloc::vec::Vec<frame_benchmarking::BenchmarkList>,
+            alloc::vec::Vec<frame_support::traits::StorageInfo>,
+        ) {
+            use frame_support::traits::StorageInfoTrait;
+
+            let mut list = alloc::vec::Vec::<frame_benchmarking::BenchmarkList>::new();
+            list_benchmarks!(list, extra);
+
+            let storage_info = AllPalletsWithSystem::storage_info();
+            (list, storage_info)
+        }
+
+        fn dispatch_benchmark(
+            config: frame_benchmarking::BenchmarkConfig,
+        ) -> Result<alloc::vec::Vec<frame_benchmarking::BenchmarkBatch>, alloc::string::String>
+        {
+            use frame_support::traits::TrackedStorageKey;
+
+            // Whitelist vacía: cada benchmark siembra su propio estado (validador
+            // golden, etc.) y no depende de claves pre-existentes.
+            let whitelist: alloc::vec::Vec<TrackedStorageKey> = alloc::vec::Vec::new();
+
+            let mut batches = alloc::vec::Vec::<frame_benchmarking::BenchmarkBatch>::new();
+            let params = (&config, &whitelist);
+            add_benchmarks!(params, batches);
+
+            Ok(batches)
+        }
+    }
+
+    // ============================================================
     // Phase 3 Slice 3.1 SCAFFOLD — ReviveApi exposure DEFERRED
     // ============================================================
     //
@@ -819,6 +873,26 @@ impl_runtime_apis! {
 }
 
 // ============================================================
+// Registro de benchmarks canonical (frame_benchmarking::define_benchmarks!)
+// ============================================================
+//
+// Lista los pallets custom cuya maquinaria FRAME v2 se expone vía el runtime API
+// `Benchmark`. Genera los macros `list_benchmarks!` + `add_benchmarks!` (ambos
+// `#[macro_export]` → crate-global). Cada `[crate_path, PalletAlias]` mapea al
+// alias del `#[runtime]` de arriba. Los pallets upstream (balances/timestamp/…)
+// se benchmarkean con sus propios weights ya generados; aquí solo van los míos.
+#[cfg(feature = "runtime-benchmarks")]
+mod benches {
+    frame_benchmarking::define_benchmarks!(
+        [origin_chain_provenance, Provenance]
+        [origin_chain_fees, Fees]
+        [origin_chain_agent_identity, AgentIdentity]
+        [origin_chain_emission, Emission]
+        [origin_chain_governance, Governance]
+    );
+}
+
+// ============================================================
 // Runtime metadata canonical (RuntimeVersion + Executive)
 // ============================================================
 
@@ -851,13 +925,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v8_governance_hardening() {
-        // v8 = hardening de governance (audit ultra 2026-07-04 + decisiones A/B):
-        // correctitud (override/treasury/veto) + bond de propuesta (A) + flujo 5/7
-        // de emergencia real con endorse_emergency_proposal (B, call_index 12).
-        // Call aditiva + storage/metadata nuevos ⇒ spec bump; los extrinsics
-        // EXISTENTES no cambian formato ⇒ TRANSACTION_VERSION intacto.
-        assert_eq!(RUNTIME_VERSION, 8);
+    fn runtime_version_v9_benchmarking_weights() {
+        // v9 = benchmarking real machinery: los 19 extrinsics de los 5 pallets
+        // custom pasan de weights placeholder (proof_size=0, DoS) a weights INTERIM
+        // hand-derived DB-aware vía WeightInfo. Los weights son consenso-relevantes
+        // (fee + llenado de bloque) ⇒ spec bump. Las FIRMAS de los extrinsics NO
+        // cambian ⇒ TRANSACTION_VERSION intacto.
+        assert_eq!(RUNTIME_VERSION, 9);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

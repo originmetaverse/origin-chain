@@ -63,6 +63,10 @@
 
 pub use pallet::*;
 
+/// Weights canonical (INTERIM hand-derived DB-aware — ver `weights.rs` §Estado).
+pub mod weights;
+pub use weights::WeightInfo;
+
 /// Re-export canonical types desde origin-chain-types para consumers.
 pub use origin_chain_types::{
     AssetAttestation, AssetHash, OitIdentity, SeverityTier, ValidationAttestation,
@@ -107,6 +111,8 @@ pub mod pallet {
     use origin_chain_types::{
         attestation_signed_message, decode_signing_payload, AssetAttestation, AssetHash,
     };
+    // Trait de weights en scope para resolver `T::WeightInfo::<method>()`.
+    use crate::weights::WeightInfo;
 
     /// Cota DoS del `signing_payload` postcard recibido (el real ~115 bytes;
     /// 512 es holgado para schema/identifier futuros sin permitir flooding).
@@ -120,6 +126,11 @@ pub mod pallet {
         /// Runtime event type canonical wired into `RuntimeEvent` aggregate.
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
+
+        /// Weight information canonical para los extrinsics de este pallet.
+        /// El runtime lo cablea a `weights::SubstrateWeight<Runtime>`; los mocks
+        /// usan `()`. Ver `weights.rs` + `benchmarking.rs`.
+        type WeightInfo: crate::weights::WeightInfo;
 
         // Future canonical (post OCAFB ratify):
         // type OitFeeSchedule: arkhe_amis_server::OitFeeSchedule;
@@ -281,7 +292,7 @@ pub mod pallet {
         ///    con el `genesis_hash` de ESTA cadena (cierra replay cross-chain).
         /// 7. Insert `AssetAttestation` (creator = validador, block real) + evento.
         #[pallet::call_index(0)]
-        #[pallet::weight(Weight::from_parts(20_000, 0))]
+        #[pallet::weight(T::WeightInfo::attest_asset())]
         pub fn attest_asset(
             origin: OriginFor<T>,
             signing_payload: BoundedVec<u8, MaxPayloadLen>,
@@ -353,7 +364,7 @@ pub mod pallet {
         /// validadores que governance habilita pueden anclar. Sunset a
         /// attestation-driven cuando el registro OIT de Mathi aterrice.
         #[pallet::call_index(1)]
-        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        #[pallet::weight(T::WeightInfo::register_validator())]
         pub fn register_validator(
             origin: OriginFor<T>,
             public_key: [u8; 32],
@@ -367,7 +378,7 @@ pub mod pallet {
 
         /// FIX-4: revoca un validador — ya no puede anclar. **Root-only.**
         #[pallet::call_index(2)]
-        #[pallet::weight(Weight::from_parts(10_000, 0))]
+        #[pallet::weight(T::WeightInfo::revoke_validator())]
         pub fn revoke_validator(
             origin: OriginFor<T>,
             public_key: [u8; 32],
@@ -381,6 +392,11 @@ pub mod pallet {
 }
 
 extern crate alloc;
+
+/// Benchmarks canonical (FRAME v2) — solo bajo la feature `runtime-benchmarks`.
+/// Verificados por `impl_benchmark_test_suite!` en el mock (ver `benchmarking.rs`).
+#[cfg(feature = "runtime-benchmarks")]
+mod benchmarking;
 
 // v0.0.18 — Mock runtime canonical + integration tests E2E PROV-3 flow.
 // Per audit canonical sesión 3+ (`AUDIT_CHARON_SESION_3_STATE_V1.md`),
