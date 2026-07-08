@@ -492,6 +492,17 @@ mod origin_nft_mint {
         /// Transfer canonical de token con sale_price (secondary sale).
         /// Royalty 5% canonical paid al original creator from sale_price.
         ///
+        /// **Modelo de delegación (David Opción C.1, 2026-07-04, audit ultra):**
+        /// el guard es `caller == owner || approved`, semántica ERC-721 ESTÁNDAR —
+        /// una aprobación ES delegación total ("si no confías, no apruebes"). Que un
+        /// spender aprobado pueda mover el token con `sale_price = 0` NO es un bug:
+        /// es el estándar de oro Web3. La lógica de VENTA con precio pactado + la
+        /// división 91/9 (creador/tesorería) NO vive aquí: vivirá en un contrato de
+        /// **marketplace SEPARADO** (disciplina de costuras de traits, ADR-0057) —
+        /// meterla aquí acoplaría el NFT base al marketplace y romper los NFTs al
+        /// actualizar las reglas de venta. `sale_price` aquí es un pago opcional que
+        /// fluye al vendedor + royalty; el precio-obligatorio es cancha del marketplace.
+        ///
         /// Flow canonical:
         /// 1. Verify paused == false
         /// 2. Verify token exists canonical
