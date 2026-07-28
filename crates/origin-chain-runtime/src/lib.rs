@@ -266,7 +266,16 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// Las FIRMAS de los extrinsics NO cambian ⇒ TRANSACTION_VERSION intacto. La feature
 /// `runtime-benchmarks` gana `define_benchmarks!` + runtime API `Benchmark` (inerte
 /// sin la feature) + fix del bug `pallet-grandpa/try-runtime` en la feature.
-pub const RUNTIME_VERSION: u32 = 9;
+///
+/// **v10 (identidad unificada)**: DC ORIGIN IDENTITY UNIFICATION V1 — `derive_did`
+/// pasa del contexto propio de la chain (`origin-chain/agent-did/v1`) al contexto
+/// COMPARTIDO `origin/identity/v1`, de modo que la misma pubkey Ed25519 produce EL
+/// MISMO identificador de 32 bytes en chain y en OCF (antes eran distintos: dos
+/// identidades para el mismo usuario). Cambia la transición de estado de
+/// `register_agent_did` (el DID calculado y almacenado) ⇒ spec bump obligatorio.
+/// Las FIRMAS de los extrinsics NO cambian ⇒ TRANSACTION_VERSION intacto. Sin
+/// migración: verificado que ningún estado on-chain dependía del esquema viejo.
+pub const RUNTIME_VERSION: u32 = 10;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -925,13 +934,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v9_benchmarking_weights() {
-        // v9 = benchmarking real machinery: los 19 extrinsics de los 5 pallets
-        // custom pasan de weights placeholder (proof_size=0, DoS) a weights INTERIM
-        // hand-derived DB-aware vía WeightInfo. Los weights son consenso-relevantes
-        // (fee + llenado de bloque) ⇒ spec bump. Las FIRMAS de los extrinsics NO
-        // cambian ⇒ TRANSACTION_VERSION intacto.
-        assert_eq!(RUNTIME_VERSION, 9);
+    fn runtime_version_v10_unified_identity() {
+        // v10 = DC ORIGIN IDENTITY UNIFICATION V1: derive_did usa el contexto KDF
+        // COMPARTIDO `origin/identity/v1` → la misma pubkey Ed25519 produce el
+        // MISMO identificador de 32 bytes en chain y en OCF. Cambia la transición
+        // de estado de register_agent_did ⇒ spec bump. Las FIRMAS de los extrinsics
+        // NO cambian ⇒ TRANSACTION_VERSION intacto.
+        // (v9 fue la maquinaria de benchmarking: weights INTERIM DB-aware.)
+        assert_eq!(RUNTIME_VERSION, 10);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
