@@ -275,7 +275,16 @@ pub const IMPL_NAME: &str = "origin-chain-charon";
 /// `register_agent_did` (el DID calculado y almacenado) ⇒ spec bump obligatorio.
 /// Las FIRMAS de los extrinsics NO cambian ⇒ TRANSACTION_VERSION intacto. Sin
 /// migración: verificado que ningún estado on-chain dependía del esquema viejo.
-pub const RUNTIME_VERSION: u32 = 10;
+///
+/// **v11 (`Did` newtype)**: condición vinculante #3 de Mathi en la firma que
+/// ratificó el DC — `Did` deja de ser alias de `AssetHash` y pasa a newtype
+/// propio. ⚠️ A diferencia de v9/v10, esto **NO cambia la transición de estado**:
+/// `derive_did` produce los MISMOS bytes y el encoding SCALE es byte-idéntico
+/// (probado en `did_is_a_newtype_not_an_alias_of_asset_hash`), así que
+/// `DidToAccount` no requiere migración. El bump es por **higiene de metadata**:
+/// el `TypeInfo` de la clave de storage pasa a nombrarse `Did`, y los clientes
+/// que cachean metadata deben re-leerla. TRANSACTION_VERSION intacto.
+pub const RUNTIME_VERSION: u32 = 11;
 
 /// Canonical authoring version per Substrate semver canonical.
 pub const AUTHORING_VERSION: u32 = 1;
@@ -934,14 +943,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_version_v10_unified_identity() {
-        // v10 = DC ORIGIN IDENTITY UNIFICATION V1: derive_did usa el contexto KDF
-        // COMPARTIDO `origin/identity/v1` → la misma pubkey Ed25519 produce el
-        // MISMO identificador de 32 bytes en chain y en OCF. Cambia la transición
-        // de estado de register_agent_did ⇒ spec bump. Las FIRMAS de los extrinsics
-        // NO cambian ⇒ TRANSACTION_VERSION intacto.
-        // (v9 fue la maquinaria de benchmarking: weights INTERIM DB-aware.)
-        assert_eq!(RUNTIME_VERSION, 10);
+    fn runtime_version_v11_did_newtype() {
+        // v11 = condición #3 de Mathi: `Did` pasa de alias de `AssetHash` a newtype
+        // propio (cierra la confusión cross-namespace que el contexto KDF compartido
+        // agravaba). NO cambia la transición de estado — mismos bytes, mismo encoding
+        // SCALE ⇒ sin migración; el bump es higiene de metadata (TypeInfo).
+        // (v10 = identidad unificada `origin/identity/v1`; v9 = weights DB-aware.)
+        assert_eq!(RUNTIME_VERSION, 11);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

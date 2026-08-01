@@ -86,8 +86,13 @@ pub fn derive_did(public_key: &[u8; 32]) -> Did {
     // ⚠️ Cambia el DID para un mismo public_key vs el esquema previo — aceptable
     // pre-mainnet (greenfield): verificado que NINGÚN estado on-chain depende del
     // esquema viejo (sin GenesisConfig, sin DIDs en presets, StorageVersion 0).
+    //
+    // Condición #3 de Mathi (ratificada): `Did` es un NEWTYPE, no un alias de
+    // `AssetHash` — con el contexto compartido, un alias dejaría al compilador
+    // aceptar un hash de asset donde se espera una identidad. Ver `Did` en
+    // origin-chain-types::identity.
     let did_bytes = blake3::derive_key(ORIGIN_IDENTITY_KDF_CONTEXT, public_key);
-    origin_chain_types::AssetHash::new(did_bytes)
+    Did::new(did_bytes)
 }
 
 /// Contexto KDF **canónico de identidad de Origin** — DC ORIGIN IDENTITY
@@ -514,7 +519,32 @@ mod tests {
     fn re_export_agent_identity_canonical() {
         // Verify re-exports canonical desde origin-chain-types
         let _kind: AgentKind = AgentKind::AGI;
-        let _did_alias: Did = origin_chain_types::AssetHash::new([0u8; 32]);
+        let _did: Did = Did::new([0u8; 32]);
+    }
+
+    // Condición #3 de Mathi (vinculante, DC ratificado 2026-07-29).
+    //
+    // Este test reemplaza al que ANTES afirmaba lo contrario:
+    //     let _did_alias: Did = AssetHash::new([0u8; 32]);   // compilaba: era alias
+    // Ese assert pinneaba justo el defecto — que un hash de asset se aceptara como
+    // identidad. Con el contexto KDF compartido eso es peor: ambos son "32 bytes
+    // canónicos de Origin" y el compilador ya no distinguía dominios.
+
+    #[test]
+    fn did_is_a_newtype_not_an_alias_of_asset_hash() {
+        // Si `Did` volviera a ser `pub type Did = AssetHash`, estas dos líneas
+        // compilarían y este test dejaría de proteger nada. El cruce de dominio
+        // ahora EXISTE pero es explícito y auditable en el código:
+        let did = derive_did(&[7u8; 32]);
+        let as_asset: origin_chain_types::AssetHash = did.into_asset_hash();
+        let back: Did = Did::from_asset_hash(as_asset);
+        assert_eq!(did, back, "el round-trip explícito debe preservar los bytes");
+
+        // Y la garantía de wire: el newtype NO cambió el encoding SCALE (mismo
+        // layout que el alias anterior) ⇒ `DidToAccount` no requiere migración.
+        use parity_scale_codec::Encode;
+        assert_eq!(did.encode(), as_asset.encode());
+        assert_eq!(core::mem::size_of::<Did>(), 32);
     }
 }
 

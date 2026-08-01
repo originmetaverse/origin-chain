@@ -41,12 +41,73 @@ use scale_info::TypeInfo;
 
 use crate::{AccountId, AgentChain, AssetHash};
 
-/// Agent DID canonical — BLAKE3 32-byte hash derived deterministic via public_key.
+/// Agent DID canonical — identificador unificado de Origin, 32 bytes.
 ///
-/// Per CHN-7: `did = BLAKE3(public_key || schema_version)`. Esto garantiza
-/// determinismo cross-runtime canonical (Pi 5 + Desktop + M4 Ultra producen
-/// el mismo DID para el mismo public_key, Inmutable #16 byte-determinism).
-pub type Did = AssetHash;
+/// Derivado determinísticamente de la pubkey Ed25519 con el contexto KDF
+/// **compartido** `origin/identity/v1` (DC ORIGIN IDENTITY UNIFICATION V1,
+/// ratificado 2026-07-29): los MISMOS 32 bytes identifican a una persona en la
+/// chain, en el chat (OCF `OitFingerprint`) y en Palace. Determinismo
+/// cross-runtime garantizado (Pi 5 · Desktop · M4 Ultra ⇒ mismo DID, Inmutable
+/// #16 byte-determinism).
+///
+/// # Por qué es un NEWTYPE y no un alias de [`AssetHash`]
+///
+/// Condición vinculante **#3 de Mathi** en la firma que ratificó el DC: *"un
+/// contexto compartido sin newtype reabre por la puerta de atrás la colisión
+/// cross-namespace que V3-H2 cerró"*.
+///
+/// El razonamiento es correcto y la unificación lo AGRAVA: mientras cada capa
+/// derivaba con su propio contexto, un DID y un hash de asset eran valores de
+/// dominios separados por construcción. Con un contexto compartido, ambos son
+/// "32 bytes canónicos de Origin" y un alias deja que el compilador acepte
+/// silenciosamente un `AssetHash` donde se espera un `Did` (y viceversa) — p.ej.
+/// anclar una attestation bajo un DID, o resolver `DidToAccount` con el hash de
+/// un asset. El newtype convierte esa clase entera de confusión en un error de
+/// compilación.
+///
+/// **Compatibilidad de wire preservada**: igual que [`AssetHash`], es un newtype
+/// sobre `[u8; 32]` con los mismos derives ⇒ el encoding SCALE es byte-idéntico
+/// al del alias anterior. `DidToAccount` no requiere migración de storage.
+///
+/// La conversión sigue disponible pero es **explícita** ([`Did::from_asset_hash`]
+/// / [`Did::into_asset_hash`]): cruzar el dominio es legítimo, pero debe leerse
+/// en el código.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[derive(Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo)]
+pub struct Did(pub [u8; 32]);
+
+impl Did {
+    /// DID cero — centinela; jamás una identidad válida.
+    pub const ZERO: Did = Did([0u8; 32]);
+
+    /// Construye desde el digest crudo de 32 bytes.
+    #[inline]
+    pub const fn new(bytes: [u8; 32]) -> Self {
+        Did(bytes)
+    }
+
+    /// Lee como slice crudo de bytes.
+    #[inline]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
+    /// Cruce EXPLÍCITO de dominio desde un [`AssetHash`] (p.ej. decodificar un
+    /// identificador que viajó como hash genérico). Deliberadamente verboso: si
+    /// aparece en el código, debe poder justificarse.
+    #[inline]
+    pub const fn from_asset_hash(hash: AssetHash) -> Self {
+        Did(*hash.as_bytes())
+    }
+
+    /// Cruce EXPLÍCITO de dominio hacia un [`AssetHash`].
+    #[inline]
+    pub const fn into_asset_hash(self) -> AssetHash {
+        AssetHash::new(self.0)
+    }
+}
 
 /// Tres clases canonical de agent en Origin Metaverse per Inmutable #41.
 #[derive(
