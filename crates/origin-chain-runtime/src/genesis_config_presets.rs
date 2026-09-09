@@ -37,8 +37,6 @@
 //! Los bytes canonical son los **mismos exactos** que `sp_keyring::Sr25519Keyring::Alice.public()`
 //! retorna canonical — verified empíricamente contra Substrate canonical source.
 
-#![cfg(feature = "std")]
-
 use crate::{
     configs::{AuraId, EmissionEcosystemPalletId, GovernanceTreasuryPalletId, GrandpaId},
     opaque::SessionKeys,
@@ -241,14 +239,22 @@ fn build_genesis(
         fees: FeesConfig {
             initial_profiles: initial_fee_profiles,
         },
+        // VACIOS A PROPOSITO — con `pallet-session` (Index 6) cableado, las
+        // authorities de Aura y Grandpa las instala la SESSION, no el genesis
+        // de cada pallet. `initialize_authorities` corta con
+        // `assert!(Authorities::get().is_empty(), "Authorities are already
+        // initialized!")` en cuanto la lista NO esta vacia, y `SessionConfig`
+        // ya la habia puesto: poblar los tres es un panic garantizado en
+        // `build_state`. Se descubrio el 2026-09-09 al correr `omni-bencher`,
+        // que construye el estado de verdad; ningun test lo hacia, asi que los
+        // TRES presets llevaban desde su nacimiento sin construir un genesis
+        // valido ni una sola vez. El test `los_tres_presets_construyen_estado`
+        // existe para que eso no pueda repetirse.
         aura: AuraConfig {
-            authorities: validators.iter().map(|(_, aura, _)| aura.clone()).collect(),
+            authorities: vec![],
         },
         grandpa: GrandpaConfig {
-            authorities: validators
-                .iter()
-                .map(|(_, _, grandpa)| (grandpa.clone(), 1))
-                .collect(),
+            authorities: vec![],
             _config: core::marker::PhantomData,
         },
         session: SessionConfig {
@@ -460,6 +466,33 @@ pub fn preset_names() -> Vec<PresetId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LOS TRES PRESETS TIENEN QUE CONSTRUIR ESTADO DE VERDAD, no solo serializar.
+    ///
+    /// Este test nace de un fallo que sobrevivio a toda la vida del crate: los
+    /// tres presets poblaban `aura.authorities` Y `session.keys` a la vez, y
+    /// `pallet_session::GenesisConfig::build` instala las authorities de Aura
+    /// via `on_genesis_session`, con lo que el `build` de Aura reventaba con
+    /// «Authorities are already initialized!». Ningun test lo veia porque todos
+    /// inspeccionaban el JSON del preset — la caja por fuera — y `build_state`
+    /// no se ejecutaba en ninguna parte. Lo destapo `frame-omni-bencher`, que
+    /// construye el estado porque no le queda mas remedio.
+    ///
+    /// Un preset que serializa pero no construye es un genesis que no existe.
+    #[test]
+    fn los_tres_presets_construyen_estado() {
+        for id in preset_names() {
+            let json = get_preset(&id)
+                .unwrap_or_else(|| panic!("preset {id:?} sin JSON"));
+            let mut ext = sp_io::TestExternalities::new_empty();
+            ext.execute_with(|| {
+                frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(
+                    json.clone(),
+                )
+                .unwrap_or_else(|e| panic!("preset {id:?} no construye estado: {e}"));
+            });
+        }
+    }
 
     #[test]
     fn bm_v2_allocations_sum_canonical_to_one_billion_ogc() {

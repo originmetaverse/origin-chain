@@ -106,6 +106,12 @@ log.workspace = true
 # dep rompía isolated WASM build canonical.
 serde_json.workspace = true
 
+[dev-dependencies]
+# Solo para `los_tres_presets_construyen_estado`: `TestExternalities` es el unico
+# sitio donde se puede EJECUTAR `build_state` y descubrir un genesis que panica.
+# Sin esto los presets se validaban leyendo su JSON, que es mirar la caja por fuera.
+sp-io = { workspace = true, default-features = true }
+
 [build-dependencies]
 # Slice 2e v0.0.35 — Re-enabled substrate-wasm-builder for active investigation.
 # Slice 2c+2d findings: WASM_BUILD_STD=0 resuelve alloc/exchange_malloc pero
