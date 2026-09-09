@@ -58,14 +58,18 @@ fi
 echo "blob: $( (shasum -a 256 "$WASM" 2>/dev/null || sha256sum "$WASM") | cut -d' ' -f1)"
 
 echo "═══ 2/2 midiendo (steps=$STEPS repeat=$REPEAT) ═══"
-declare -A DEST=(
-  [origin_chain_provenance]=crates/origin-chain-provenance/src/weights.rs
-  [origin_chain_agent_identity]=crates/origin-chain-agent-identity/src/weights.rs
-  [origin_chain_fees]=crates/origin-chain-fees/src/weights.rs
-  [origin_chain_emission]=crates/origin-chain-emission/src/weights.rs
-  [origin_chain_governance]=crates/origin-chain-governance/src/weights.rs
-)
-for p in "${!DEST[@]}"; do
+PARES="
+origin_chain_provenance:crates/origin-chain-provenance/src/weights.rs
+origin_chain_agent_identity:crates/origin-chain-agent-identity/src/weights.rs
+origin_chain_fees:crates/origin-chain-fees/src/weights.rs
+origin_chain_emission:crates/origin-chain-emission/src/weights.rs
+origin_chain_governance:crates/origin-chain-governance/src/weights.rs
+"
+# Lista plana y no array asociativo a proposito: el bash por defecto de macOS
+# es el 3.2, que no tiene `declare -A`, y con `set -u` falla con un
+# «unbound variable» que no se parece en nada a la causa.
+echo "$PARES" | while IFS=: read -r p dest; do
+  [ -n "$p" ] || continue
   echo "── $p"
   "$BENCHER" v1 benchmark pallet \
     --runtime "$WASM" --genesis-builder-preset development \
@@ -73,7 +77,7 @@ for p in "${!DEST[@]}"; do
     --steps "$STEPS" --repeat "$REPEAT" \
     --template "$ROOT/scripts/bench/origin-weights-template.hbs" \
     --header "$ROOT/scripts/bench/HEADER.txt" \
-    --output "$ROOT/${DEST[$p]}"
+    --output "$ROOT/$dest"
 done
 
 echo "═══ listo — ahora: cargo test --workspace ═══"
