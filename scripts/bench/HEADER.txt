@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Origin Chain — Pilar 4 · Charon
+//
+// ATENCION AL LEER ESTOS NUMEROS: un weight es una LATENCIA, y una latencia sin
+// el hardware y el perfil de potencia que la produjeron no se puede reproducir.
+// La cabecera dice HOSTNAME y CPU: creele a eso y a nada mas. Un weight medido
+// en un portatil y cobrado en un Pi 5 es mispricing estructural, solo que
+// invisible. Los numeros CANONICOS de mainnet salen del banco de referencia
+// (Pi 5, governor y aislamiento declarados), no de la maquina de quien compila.
