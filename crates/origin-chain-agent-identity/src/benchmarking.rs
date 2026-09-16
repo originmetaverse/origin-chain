@@ -19,7 +19,9 @@
 use super::*;
 use frame_benchmarking::v2::*;
 use frame_support::pallet_prelude::Decode;
+use frame_system::pallet_prelude::BlockNumberFor;
 use frame_system::RawOrigin;
+use sp_runtime::traits::Zero;
 // `AgentKind` llega vía `super::*` (re-exportado en el crate root).
 
 use alloc::vec::Vec;
@@ -90,6 +92,54 @@ mod benchmarks {
 
         // Post-estado: la identidad quedó registrada para el caller.
         assert!(Identities::<T>::contains_key(&who));
+    }
+
+    /// Rotación ALICE→DAVE con las dos firmas dorados (`crate::benchmark_golden`).
+    ///
+    /// Mide el camino FELIZ completo: dos verificaciones Ed25519 y las cuatro
+    /// escrituras. Si las firmas quedaran viejas, la primera verificación fallaría y
+    /// el benchmark mediría el error temprano — por eso el assert del final, y por
+    /// eso un test fija los vectores contra el builder del mensaje.
+    #[benchmark]
+    fn rotate_agent_key() {
+        let who: T::AccountId =
+            Decode::decode(&mut &CALLER[..]).expect("AccountId32 decodes from 32 bytes");
+        // El mensaje de rotación lleva el génesis (anti-replay entre cadenas). Las firmas
+        // doradas se calcularon con `0xAB×32`, el mismo valor que siembra el mock; en el
+        // runtime real `block_hash(0)` es otro, así que hay que sembrarlo aquí.
+        //
+        // Sin esta línea el benchmark pasaba en el mock y FALLABA en el WASM real con
+        // `InvalidCurrentKeySignature`: lo cazó el bencher en el primer intento de medir
+        // RV14. Si no fallara ruidoso, habría medido el camino de error y producido un
+        // peso falso — por eso el assert del final existe.
+        let genesis: T::Hash =
+            Decode::decode(&mut &[0xABu8; 32][..]).expect("H256 decodes from 32 bytes");
+        frame_system::BlockHash::<T>::insert(BlockNumberFor::<T>::zero(), genesis);
+        // Precondición: ALICE registrada con su llave de nacimiento.
+        Pallet::<T>::register_agent_did(
+            RawOrigin::Signed(who.clone()).into(),
+            to_32(BENCH_PUBKEY),
+            AgentKind::Human,
+            Vec::new(),
+            to_64(BENCH_SIG),
+        )
+        .expect("registro dorado válido");
+
+        let new_key = to_32(crate::benchmark_golden::ROT_DAVE_PUBKEY);
+        let sig_current = to_64(crate::benchmark_golden::ROT_SIG_CURRENT);
+        let sig_new = to_64(crate::benchmark_golden::ROT_SIG_NEW);
+
+        #[extrinsic_call]
+        rotate_agent_key(
+            RawOrigin::Signed(who.clone()),
+            new_key,
+            sig_current,
+            sig_new,
+        );
+
+        // Si esto falla, se midió el camino de error y el peso es falso.
+        let did = crate::derive_did(&to_32(BENCH_PUBKEY));
+        assert_eq!(CurrentKey::<T>::get(did), Some(new_key));
     }
 
     impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(), crate::mock::Test);

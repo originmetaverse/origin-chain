@@ -6383,6 +6383,7 @@ name = "origin-chain-agent-identity"
 version = "0.0.1"
 dependencies = [
  "blake3",
+ "curve25519-dalek",
  "frame-benchmarking",
  "frame-support",
  "frame-system",

@@ -224,7 +224,7 @@ fn print_info() {
     println!("  • Index 9  AgentIdentity       (pallet_agent_identity AGI DIDs Inmutable #41) [Phase 2.7 COMPLETE v0.0.27]");
     println!("  • Index 10 Governance          (origin_chain_governance Treasury+Council+Advisors+Emergency+Disbursement CHN-4) [Phase 5 FULLY COMPLETE v0.0.34]");
     println!();
-    println!("Runtime APIs canonical (15):");
+    println!("Runtime APIs canonical (16):");
     println!("  • sp_api::Core                                  (version + execute_block)");
     println!("  • sp_api::Metadata                              (runtime metadata)");
     println!("  • sp_block_builder::BlockBuilder                (block production)");
@@ -239,6 +239,7 @@ fn print_info() {
     println!("  • origin_chain_provenance::ProvenanceApi        (verify_provenance RPC) [Phase 2.1 v0.0.17]");
     println!("  • origin_chain_fees::FeesApi                    (query_fee_for_action RPC) [Phase 2.4 COMPLETE v0.0.23]");
     println!("  • origin_chain_agent_identity::AgentIdentityApi (query_identity RPC) [Phase 2.7 COMPLETE v0.0.27]");
+    println!("  • origin_chain_agent_identity::AgentKeyApi      (current_key RPC: DID → llave vigente) [RV14]");
     println!("  • origin_chain_governance::GovernanceApi        (query_proposal + Council + Advisor + Treasury RPCs) [Phase 5 FULLY COMPLETE v0.0.34]");
     println!();
     println!("Genesis presets canonical (3):");

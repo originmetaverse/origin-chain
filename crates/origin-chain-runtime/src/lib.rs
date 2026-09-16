@@ -340,6 +340,33 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 /// correr `scripts/bench/regen-weights.sh` en el Pi 5 con governor y aislamiento
 /// declarados (peticion abierta a Laurha, `request:66f500d54e28a80c`).
 /// TRANSACTION_VERSION intacto: ninguna firma de extrinsic cambia.
+///
+/// **v14 (una identidad sobrevive a perder su llave)**: nace `rotate_agent_key`
+/// (call_index 1 de `origin-chain-agent-identity`) y la runtime API `AgentKeyApi`.
+/// Hasta hoy el DID quedaba atado de hecho a su llave de nacimiento: no se
+/// re-derivaba, pero tampoco había forma de pasar la autoridad a otra llave, así que
+/// perder o filtrar la llave obligaba a registrarse otra vez con OTRO DID y perder
+/// credenciales, créditos e historial. Ahora el DID es el mismo de por vida y lo que
+/// rota es qué llave manda sobre él. Exige dos firmas —la vigente autoriza, la nueva
+/// prueba control— y una llave retirada queda quemada para siempre. Es la
+/// dependencia de dos hilos: el DID del niño (Marihan) y los créditos de referido
+/// indexados por DID (Codex). Nuevo storage (`CurrentKey`, `KeyToDid`,
+/// `RotationNonce`) + call aditiva en índice nuevo ⇒ spec bump; TRANSACTION_VERSION
+/// intacto. Sin migración: una identidad sin entrada en `CurrentKey` resuelve a su
+/// llave de nacimiento, que ya vivía en `creator`.
+///
+/// **Y lo que la revisión adversarial encontró antes de publicar** (5 lentes, 18
+/// hallazgos, 17 confirmados, cada arreglo con su contrafactual visto en rojo):
+/// - **`DbWeight = ()` en todo el runtime** — heredado sin declarar de
+///   `SolochainDefaultConfig`. La E/S de storage valía CERO en fees y en llenado de
+///   bloque para TODOS los extrinsics. Ahora `RocksDbWeight`. Esto invalida en parte lo
+///   que dice la nota de v13: los reads/writes que midió no tenían efecto en el runtime;
+///   el `proof_size` y el `ref_time` de ejecución sí.
+/// - **Llaves de orden pequeño**: el verificador del host (ZIP215) las acepta, y con la
+///   firma trivial `R = identidad, s = 0` la «prueba de control» se superaba sin llave
+///   privada, en rotación Y en registro. Ahora `is_strong_ed25519_key` las rechaza.
+/// - **El registro no consultaba `KeyToDid`**: una llave rotada fundaba otro DID.
+/// - **Replay entre cadenas**: el mensaje de rotación no llevaba génesis. Ahora sí.
 pub const RUNTIME_VERSION: u32 = VERSION.spec_version;
 
 /// Canonical authoring version per Substrate semver canonical.
@@ -783,6 +810,12 @@ impl_runtime_apis! {
     //
     // Phase 2.7 COMPLETE canonical post-v0.0.27 🎉
 
+    impl origin_chain_agent_identity::AgentKeyApi<Block> for Runtime {
+        fn current_key(did: origin_chain_types::Did) -> Option<[u8; 32]> {
+            AgentIdentity::current_key_of(&did)
+        }
+    }
+
     impl origin_chain_agent_identity::AgentIdentityApi<Block> for Runtime {
         fn query_identity(
             account: origin_chain_types::AccountId,
@@ -986,7 +1019,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 13,
+    spec_version: 14,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1009,6 +1042,38 @@ use sp_api::impl_runtime_apis;
 mod tests {
     use super::*;
 
+    /// El storage cuesta: leer y escribir no puede ser gratis en el runtime.
+    ///
+    /// Nace de un defecto que sobrevivió a toda la vida de la cadena: `frame_system`
+    /// heredaba `DbWeight = ()` y cada `.reads(n)`/`.writes(n)` de los pesos valía cero.
+    /// Las 19 mediciones de RV13 subieron esos números sin cambiar nada en la práctica.
+    #[test]
+    fn leer_y_escribir_storage_no_es_gratis() {
+        use frame_support::traits::Get;
+        // Tipo anotado a propósito: con `DbWeight = ()` la llamada sin anotar ni compila
+        // (ambigüedad de `Get<T>`), y un test que solo reprueba por un error de inferencia
+        // protege por accidente. Anotado, compila en los dos casos y reprueba la ASERCIÓN.
+        let db: frame_support::weights::RuntimeDbWeight =
+            <Runtime as frame_system::Config>::DbWeight::get();
+        assert!(
+            db.read > 0,
+            "DbWeight.read = 0: las lecturas de storage salen gratis"
+        );
+        assert!(
+            db.write > 0,
+            "DbWeight.write = 0: las escrituras de storage salen gratis"
+        );
+        // Y llega de verdad a un peso real de la cadena.
+        let rot = <origin_chain_agent_identity::weights::SubstrateWeight<Runtime>
+            as origin_chain_agent_identity::weights::WeightInfo>::rotate_agent_key();
+        let base = <() as origin_chain_agent_identity::weights::WeightInfo>::rotate_agent_key();
+        assert_eq!(
+            rot.ref_time(),
+            base.ref_time(),
+            "el runtime debe usar RocksDbWeight, igual que el impl ()"
+        );
+    }
+
     /// Fija la version vigente y la invariante que la acompaña.
     ///
     /// El test NO cuenta la historia de cada version — eso vive en el doc comment
@@ -1022,7 +1087,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 13);
+        assert_eq!(RUNTIME_VERSION, 14);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

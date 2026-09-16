@@ -23,6 +23,12 @@ sp-api = { workspace = true }
 # Crypto canonical (BLAKE3 hash derivation para DID)
 blake3 = { workspace = true }
 
+# Rechazo de llaves débiles: descomprimir el punto, exigir codificación canónica y
+# que no sea de orden pequeño. El verificador del host (ed25519-zebra, reglas ZIP215)
+# ACEPTA esas llaves por compatibilidad de consenso, así que el pallet tiene que
+# rechazarlas antes de que una firma trivial «pruebe» control sin llave privada.
+curve25519-dalek = { workspace = true }
+
 # Substrate primitives canonical (BoundedVec consumer)
 sp-core = { workspace = true }
 sp-runtime = { workspace = true }

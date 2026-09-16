@@ -188,6 +188,9 @@ scale-info = { version = "2.11", default-features = false, features = ["derive"]
 # ============================================================
 ed25519-dalek = { version = "2", default-features = false }
 blake3 = { version = "1", default-features = false }
+# Rechazo de llaves Ed25519 débiles (orden pequeño / codificación no canónica) en
+# agent-identity. Ya estaba en el grafo del WASM vía schnorrkel y ed25519-zebra.
+curve25519-dalek = { version = "4.1.3", default-features = false }
 
 # ============================================================
 # Error handling + serialization canonical

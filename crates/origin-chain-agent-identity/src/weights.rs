@@ -14,7 +14,7 @@
 //! procedimiento completo y el hardware al que hay que creerle).
 //!
 //! GENERADO POR SUBSTRATE BENCHMARK CLI VERSION 51.0.0
-//! FECHA: 2026-09-09, STEPS: `50`, REPEAT: `20`
+//! FECHA: 2026-09-16, STEPS: `50`, REPEAT: `20`
 //! HOSTNAME: `MacBookProM3Max.local`, CPU: `<UNKNOWN>`
 //! WASM-EXECUTION: `Compiled`, DB CACHE: 1024
 
@@ -24,7 +24,7 @@
 // benchmark
 // pallet
 // --runtime
-// /Users/davidherran/originmetaverse/artifacts/origin-chain/origin_chain_runtime_rv12_bench.compact.compressed.wasm
+// target/release/wbuild/origin-chain-runtime/origin_chain_runtime.compact.compressed.wasm
 // --genesis-builder-preset
 // development
 // --pallet
@@ -36,11 +36,11 @@
 // --repeat
 // 20
 // --template
-// /Users/davidherran/originmetaverse/external/arkhe-origin-chain/scripts/bench/origin-weights-template.hbs
+// scripts/bench/origin-weights-template.hbs
 // --header
-// /Users/davidherran/originmetaverse/external/arkhe-origin-chain/scripts/bench/HEADER.txt
+// scripts/bench/HEADER.txt
 // --output
-// /Users/davidherran/originmetaverse/external/arkhe-origin-chain/crates/origin-chain-agent-identity/src/weights.rs
+// crates/origin-chain-agent-identity/src/weights.rs
 
 #![cfg_attr(rustfmt, rustfmt_skip)]
 #![allow(unused_parens)]
@@ -54,6 +54,8 @@ use frame_support::{traits::Get, weights::constants::RocksDbWeight, weights::Wei
 pub trait WeightInfo {
 	/// Peso de `register_agent_did` — MEDIDO sobre el WASM, no estimado a mano.
 	fn register_agent_did() -> Weight;
+	/// Peso de `rotate_agent_key` — MEDIDO sobre el WASM, no estimado a mano.
+	fn rotate_agent_key() -> Weight;
 }
 
 /// Weights parametrizados por el `DbWeight` real del runtime.
@@ -63,6 +65,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `AgentIdentity::Identities` (`max_values`: None, `max_size`: Some(475), added: 2950, mode: `MaxEncodedLen`)
 	/// Storage: `AgentIdentity::DidToAccount` (r:1 w:1)
 	/// Proof: `AgentIdentity::DidToAccount` (`max_values`: None, `max_size`: Some(80), added: 2555, mode: `MaxEncodedLen`)
+	/// Storage: `AgentIdentity::KeyToDid` (r:1 w:1)
+	/// Proof: `AgentIdentity::KeyToDid` (`max_values`: None, `max_size`: Some(80), added: 2555, mode: `MaxEncodedLen`)
 	/// Storage: `System::Number` (r:1 w:0)
 	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
 	/// Storage: `System::ExecutionPhase` (r:1 w:0)
@@ -75,21 +79,57 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `25`
 		//  Estimado:  `3940`
-		// Tiempo minimo de ejecucion: 41_000_000 picosegundos.
-		Weight::from_parts(43_000_000, 0)
+		// Tiempo minimo de ejecucion: 54_000_000 picosegundos.
+		Weight::from_parts(55_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3940))
-			.saturating_add(T::DbWeight::get().reads(6_u64))
-			.saturating_add(T::DbWeight::get().writes(4_u64))
+			.saturating_add(T::DbWeight::get().reads(7_u64))
+			.saturating_add(T::DbWeight::get().writes(5_u64))
+	}
+	/// Storage: `AgentIdentity::Identities` (r:1 w:0)
+	/// Proof: `AgentIdentity::Identities` (`max_values`: None, `max_size`: Some(475), added: 2950, mode: `MaxEncodedLen`)
+	/// Storage: `AgentIdentity::CurrentKey` (r:1 w:1)
+	/// Proof: `AgentIdentity::CurrentKey` (`max_values`: None, `max_size`: Some(80), added: 2555, mode: `MaxEncodedLen`)
+	/// Storage: `AgentIdentity::KeyToDid` (r:2 w:1)
+	/// Proof: `AgentIdentity::KeyToDid` (`max_values`: None, `max_size`: Some(80), added: 2555, mode: `MaxEncodedLen`)
+	/// Storage: `AgentIdentity::DidToAccount` (r:1 w:0)
+	/// Proof: `AgentIdentity::DidToAccount` (`max_values`: None, `max_size`: Some(80), added: 2555, mode: `MaxEncodedLen`)
+	/// Storage: `AgentIdentity::RotationNonce` (r:1 w:1)
+	/// Proof: `AgentIdentity::RotationNonce` (`max_values`: None, `max_size`: Some(52), added: 2527, mode: `MaxEncodedLen`)
+	/// Storage: `System::BlockHash` (r:1 w:0)
+	/// Proof: `System::BlockHash` (`max_values`: None, `max_size`: Some(44), added: 2519, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	fn rotate_agent_key() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `434`
+		//  Estimado:  `6100`
+		// Tiempo minimo de ejecucion: 93_000_000 picosegundos.
+		Weight::from_parts(97_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 6100))
+			.saturating_add(T::DbWeight::get().reads(11_u64))
+			.saturating_add(T::DbWeight::get().writes(5_u64))
 	}
 }
 
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn register_agent_did() -> Weight {
-		Weight::from_parts(43_000_000, 0)
+		Weight::from_parts(55_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3940))
-			.saturating_add(RocksDbWeight::get().reads(6_u64))
-			.saturating_add(RocksDbWeight::get().writes(4_u64))
+			.saturating_add(RocksDbWeight::get().reads(7_u64))
+			.saturating_add(RocksDbWeight::get().writes(5_u64))
+	}
+	fn rotate_agent_key() -> Weight {
+		Weight::from_parts(97_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 6100))
+			.saturating_add(RocksDbWeight::get().reads(11_u64))
+			.saturating_add(RocksDbWeight::get().writes(5_u64))
 	}
 }
 
@@ -119,6 +159,7 @@ mod guard {
 	fn ningun_weight_declara_proof_size_cero() {
 		let casos: &[(&str, Weight)] = &[
 			("register_agent_did", <() as WeightInfo>::register_agent_did()),
+			("rotate_agent_key", <() as WeightInfo>::rotate_agent_key()),
 		];
 		for (nombre, w) in casos {
 			assert!(

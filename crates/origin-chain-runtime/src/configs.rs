@@ -99,6 +99,19 @@ impl frame_system::Config for Runtime {
     type AccountData = pallet_balances::AccountData<Balance>;
     type SS58Prefix = SS58Prefix;
     type MaxConsumers = ConstU32<16>;
+    /// **El coste de leer y escribir storage.** Faltaba, y por eso valía CERO.
+    ///
+    /// `SolochainDefaultConfig` trae `type DbWeight = ();`, y este `impl` lo heredaba sin
+    /// declararlo: `RuntimeDbWeight { read: 0, write: 0 }`. Todo `.reads(n)` y
+    /// `.writes(n)` de los `weights.rs` de la cadena se multiplicaba por cero, así que la
+    /// E/S de storage no se cobraba en fees ni contaba para llenar el bloque. Lo midió la
+    /// revisión adversarial de RV14 con una sonda sobre el runtime real.
+    ///
+    /// ⚠️ Esto corrige también lo que RV13 afirmaba haber arreglado. RV13 midió los 19
+    /// extrinsics y subió sus reads/writes, pero con `DbWeight = ()` esa parte no tuvo
+    /// ningún efecto en el runtime. Lo que RV13 sí arregló de verdad es el `proof_size`
+    /// y el `ref_time` de ejecución, que no pasan por `DbWeight`.
+    type DbWeight = frame_support::weights::constants::RocksDbWeight;
 }
 
 // ============================================================

@@ -127,6 +127,83 @@ pub fn agent_did_register_message(who_encoded: &[u8]) -> alloc::vec::Vec<u8> {
     msg
 }
 
+/// Dominio de la firma de ROTACIÓN de llave. Distinto del de registro a propósito:
+/// una firma de registro nunca puede reutilizarse como autorización de rotación.
+pub const AGENT_KEY_ROTATE_DOMAIN: &[u8] = b"origin-chain/agent-key-rotate/v1";
+
+/// Mensaje que firman AMBAS llaves —la vigente y la nueva— para rotar.
+///
+/// `AGENT_KEY_ROTATE_DOMAIN || genesis || did || llave_vigente || llave_nueva || nonce_le || who`
+///
+/// Cada campo cierra un ataque distinto, y por eso están todos:
+/// - `genesis`: la firma solo vale en ESTA cadena. Sin él, una rotación firmada en
+///   testnet se podía reenviar en mainnet si alguien reusaba cuenta y llaves, y quien
+///   robara la cuenta en mainnet podía aplicar una autorización vieja de la llave sin
+///   tener la llave. Encontrado por la revisión adversarial de RV14, medido con dos
+///   entornos de prueba independientes. Mismo patrón que `origin-chain-provenance`.
+/// - `did`: la firma solo vale para ESTA identidad.
+/// - `llave_vigente`: ata la autorización a la llave que manda HOY; tras rotar, la
+///   misma firma ya no describe el estado y no puede reutilizarse.
+/// - `llave_nueva`: la nueva llave prueba que su dueño consiente ser la autoridad.
+/// - `nonce`: anti-replay explícito, independiente de lo anterior.
+/// - `who`: la firma queda atada a la cuenta que la envía; nadie puede tomar una
+///   rotación firmada del mempool y enviarla desde otra cuenta.
+///
+/// Una sola fuente de verdad para el verificador on-chain y para el firmante.
+pub fn agent_key_rotate_message(
+    genesis_hash: &[u8; 32],
+    did: &[u8; 32],
+    current_key: &[u8; 32],
+    new_key: &[u8; 32],
+    nonce: u32,
+    who_encoded: &[u8],
+) -> alloc::vec::Vec<u8> {
+    let mut msg = alloc::vec::Vec::with_capacity(
+        AGENT_KEY_ROTATE_DOMAIN.len() + 32 * 4 + 4 + who_encoded.len(),
+    );
+    msg.extend_from_slice(AGENT_KEY_ROTATE_DOMAIN);
+    msg.extend_from_slice(genesis_hash);
+    msg.extend_from_slice(did);
+    msg.extend_from_slice(current_key);
+    msg.extend_from_slice(new_key);
+    msg.extend_from_slice(&nonce.to_le_bytes());
+    msg.extend_from_slice(who_encoded);
+    msg
+}
+
+/// ¿Es esta llave Ed25519 una llave con la que solo su dueño puede firmar?
+///
+/// Exige tres cosas: que el punto esté en la curva, que su codificación sea la
+/// CANÓNICA (volver a comprimirlo da los mismos 32 bytes) y que **no sea de orden
+/// pequeño**.
+///
+/// **Por qué hace falta, y es grave:** el verificador del host
+/// (`sp_io::crypto::ed25519_verify`, ed25519-zebra con reglas ZIP215) ACEPTA llaves de
+/// orden pequeño por compatibilidad de consenso. Con el punto identidad como llave
+/// (`01 00..00`) y la firma trivial `R = identidad, s = 0`, la verificación da `true`
+/// **para cualquier mensaje**. Sin este chequeo, la «prueba de control de la llave
+/// nueva» de una rotación —y la firma de registro— se superaban sin llave privada, y
+/// el DID quedaba bajo una llave con la que CUALQUIERA firma en su nombre. Para
+/// Ethos, donde un DID puede ser el de un niño, eso es suplantación.
+///
+/// Encontrado por la revisión adversarial de RV14 y medido con sonda: la rotación y el
+/// registro devolvían `Ok` con `01 00..00`, con el punto de orden 2 (`ec ff..ff 7f`) y
+/// con una codificación NO canónica de la identidad (`ee ff..ff 7f`). Tener que
+/// cubrir codificaciones no canónicas es la razón para comprimir de vuelta en vez de
+/// mantener una lista: una lista escrita a mano se deja fuera alguna.
+///
+/// No se exige `is_torsion_free`: una llave de orden mixto no se puede falsificar (hace
+/// falta el logaritmo discreto de su componente de orden primo) y ese chequeo cuesta
+/// una multiplicación escalar completa por extrinsic.
+pub fn is_strong_ed25519_key(key: &[u8; 32]) -> bool {
+    use curve25519_dalek::edwards::CompressedEdwardsY;
+    let compressed = CompressedEdwardsY(*key);
+    let Some(point) = compressed.decompress() else {
+        return false;
+    };
+    point.compress().to_bytes() == *key && !point.is_small_order()
+}
+
 /// Runtime API canonical para cross-pillar consumers + light clients.
 ///
 /// Permite query canonical de agent identity canonical sin necesidad de full
@@ -149,10 +226,44 @@ sp_api::decl_runtime_apis! {
     pub trait AgentIdentityApi {
         /// Query agent identity canonical por AccountId canonical.
         ///
+        /// ⚠️ El campo `creator` que devuelve es la llave de NACIMIENTO y no cambia al
+        /// rotar. **No lo uses para verificar firmas del titular**: usa
+        /// `AgentKeyApi::current_key`.
+        ///
         /// Returns `Some(AgentIdentity)` si registered previamente on-chain,
         /// `None` si nunca registered canonical. Read-only canonical sin
         /// transaction fee canonical (off-chain via RPC).
         fn query_identity(account: origin_chain_types::AccountId) -> Option<origin_chain_types::AgentIdentity>;
+    }
+}
+
+sp_api::decl_runtime_apis! {
+    /// Resolución DID → llave vigente.
+    ///
+    /// Es la pregunta que hace cualquiera que verifique una firma del titular de un
+    /// DID (Ethos para `subject_pubkey`, Codex para créditos, un light client): no
+    /// «¿qué llave generó este DID?» sino «¿qué llave manda HOY sobre él?». Tras una
+    /// rotación son distintas, y un consumidor que cachee la llave de nacimiento
+    /// dejaría de validar al titular legítimo.
+    ///
+    /// Trait aparte de `AgentIdentityApi` a propósito: añadir un método a una API ya
+    /// publicada obliga a versionarla, y una API nueva no toca a sus consumidores.
+    ///
+    /// **Tres reglas para quien consuma esta API**, y las tres salieron de la revisión
+    /// adversarial de RV14:
+    /// 1. **Responde «ahora».** Para validar una firma hecha en el bloque N, llama a esta
+    ///    API EN el hash del bloque N (toda runtime API de Substrate lo admite), o
+    ///    reconstruye la historia con los eventos `KeyRotated`. Verificar una firma
+    ///    antigua contra la llave de hoy la rechaza aunque fuera legítima.
+    /// 2. **Verifica con reglas estrictas** (`verify_strict` en dalek o equivalente). La
+    ///    cadena ya rechaza llaves de orden pequeño, pero un verificador permisivo fuera
+    ///    de cadena sigue aceptando firmas maleables.
+    /// 3. **Separa dominios.** Esta misma llave firma cosas fuera de cadena. Si algún
+    ///    protocolo le hace firmar bytes elegidos por otro sin prefijo propio, quien tenga
+    ///    solo la cuenta podría conseguir una firma de rotación.
+    pub trait AgentKeyApi {
+        /// Llave Ed25519 vigente de `did`, o `None` si el DID no está registrado.
+        fn current_key(did: origin_chain_types::Did) -> Option<[u8; 32]>;
     }
 }
 
@@ -163,7 +274,7 @@ pub mod pallet {
     use frame_system::pallet_prelude::*;
     use origin_chain_types::{AccountId, AgentChain, AgentIdentity, AgentKind, Did};
     use sp_core::ed25519;
-    use sp_runtime::traits::SaturatedConversion;
+    use sp_runtime::traits::{SaturatedConversion, Zero};
     // Trait de weights en scope para resolver `T::WeightInfo::<method>()`.
     use crate::weights::WeightInfo;
 
@@ -216,6 +327,32 @@ pub mod pallet {
     pub type DidToAccount<T: Config> =
         StorageMap<_, Blake2_128Concat, Did, T::AccountId, OptionQuery>;
 
+    /// Llave Ed25519 VIGENTE de cada DID.
+    ///
+    /// **Ausente ⇒ manda la llave de nacimiento**, que ya vive en
+    /// `Identities[cuenta].creator`. Así las identidades registradas antes de que
+    /// existiera la rotación no necesitan migración: para ellas la vigente y la de
+    /// nacimiento son la misma, y el resolutor lo sabe.
+    ///
+    /// El DID NO cambia al rotar. Nunca se re-deriva: se calculó una vez en el
+    /// registro y es el identificador de por vida. Lo que cambia es qué llave tiene
+    /// autoridad sobre él.
+    #[pallet::storage]
+    pub type CurrentKey<T: Config> = StorageMap<_, Blake2_128Concat, Did, [u8; 32], OptionQuery>;
+
+    /// Registro de TODA llave que alguna vez tuvo autoridad sobre un DID.
+    ///
+    /// Una llave manda sobre un solo DID en toda la vida de la cadena. Una llave
+    /// retirada queda **quemada**: no puede volver ni al mismo DID ni a otro. La
+    /// razón es la más común para rotar —que la llave vieja se haya filtrado— y
+    /// dejar reutilizarla sería devolverle la autoridad a quien la robó.
+    #[pallet::storage]
+    pub type KeyToDid<T: Config> = StorageMap<_, Blake2_128Concat, [u8; 32], Did, OptionQuery>;
+
+    /// Contador de rotaciones por DID. Entra en el mensaje firmado (anti-replay).
+    #[pallet::storage]
+    pub type RotationNonce<T: Config> = StorageMap<_, Blake2_128Concat, Did, u32, ValueQuery>;
+
     /// Events emisión canonical (CHN-7 + Inmutable #41).
     #[pallet::event]
     #[pallet::generate_deposit(pub(super) fn deposit_event)]
@@ -249,6 +386,23 @@ pub mod pallet {
             /// T::AccountId del agent canonical.
             account: T::AccountId,
         },
+        /// La autoridad sobre un DID pasó a otra llave. El DID no cambió.
+        ///
+        /// Va AL FINAL del enum a propósito: insertarlo en medio corría el índice SCALE de
+        /// `AgentUpdated` de 2 a 3, y un decodificador estático generado con la metadata de
+        /// RV13 leería un `KeyRotated` como `AgentUpdated`.
+        KeyRotated {
+            /// Cuenta titular de la identidad.
+            account: T::AccountId,
+            /// El DID, idéntico antes y después.
+            did: Did,
+            /// Llave que tenía la autoridad y queda quemada.
+            old_key: [u8; 32],
+            /// Llave que la tiene ahora.
+            new_key: [u8; 32],
+            /// Nonce consumido por esta rotación.
+            nonce: u32,
+        },
     }
 
     /// Pallet errors canonical.
@@ -269,6 +423,25 @@ pub mod pallet {
         /// debe ser `AGENT_DID_REGISTER_DOMAIN || who.encode()`, firmado con la
         /// private key de `public_key`.
         InvalidSignature,
+        /// La cuenta no tiene identidad registrada: no hay nada que rotar.
+        NotRegistered,
+        /// La llave nueva es la vigente. Rotar a la misma llave no cambia nada y
+        /// consumiría un nonce en vano.
+        SameKey,
+        /// La llave nueva ya tuvo autoridad sobre algún DID —éste u otro, vigente o
+        /// retirada—, o es la llave de nacimiento de otro DID. Una llave manda sobre
+        /// un solo DID en toda la vida de la cadena.
+        KeyAlreadyUsed,
+        /// La firma de la llave VIGENTE no verifica: quien pide rotar no tiene la
+        /// autoridad actual sobre el DID.
+        InvalidCurrentKeySignature,
+        /// La firma de la llave NUEVA no verifica: no se puede ceder la autoridad a
+        /// una llave cuyo dueño no ha probado controlarla.
+        InvalidNewKeySignature,
+        /// La llave no es una llave con la que solo su dueño pueda firmar: no está en la
+        /// curva, su codificación no es canónica o es de orden pequeño. Con una llave así
+        /// cualquiera produce firmas válidas en nombre del DID.
+        WeakKey,
     }
 
     /// Dispatchables canonical (real impl v0.0.26).
@@ -309,6 +482,13 @@ pub mod pallet {
                 Error::<T>::AlreadyRegistered
             );
 
+            // Step 2.2: la llave tiene que ser una con la que solo su dueño firme. Sin esto
+            // una llave de orden pequeño supera la verificación con una firma trivial.
+            ensure!(
+                crate::is_strong_ed25519_key(&public_key),
+                Error::<T>::WeakKey
+            );
+
             // Step 2.5: FIX-3 (V3-H1) DID BINDING — prueba de control de public_key.
             // El registrante presenta una firma Ed25519 (por la private key de
             // public_key) sobre AGENT_DID_REGISTER_DOMAIN || who.encode(). Cierra el
@@ -331,6 +511,21 @@ pub mod pallet {
             ensure!(
                 !DidToAccount::<T>::contains_key(did),
                 Error::<T>::DidAlreadyTaken
+            );
+
+            // Step 4.5: una llave manda sobre un solo DID en toda la vida de la cadena.
+            // Faltaba: el registro ESCRIBÍA en `KeyToDid` pero no lo CONSULTABA, así que
+            // quien tuviera una llave a la que otro DID ya había rotado —vigente o
+            // retirada— podía fundar con ella un DID nuevo y sobrescribir el índice.
+            // Encontrado cinco veces, por separado, en la revisión adversarial de RV14.
+            //
+            // Va DETRÁS de la colisión de DID a propósito: registrar dos veces la misma
+            // llave desde dos cuentas sigue devolviendo `DidAlreadyTaken`, el error
+            // documentado de ese caso (scenario_12). Este chequeo atrapa lo que aquel no
+            // ve: llaves que entraron por ROTACIÓN, cuyo `derive_did` nunca se registró.
+            ensure!(
+                !KeyToDid::<T>::contains_key(public_key),
+                Error::<T>::KeyAlreadyUsed
             );
 
             // Step 5: build AgentChain canonical BoundedVec<AccountId, ConstU32<10>>
@@ -364,6 +559,9 @@ pub mod pallet {
 
             Identities::<T>::insert(&who, identity);
             DidToAccount::<T>::insert(did, &who);
+            // La llave de nacimiento entra en el registro de llaves usadas desde el
+            // primer bloque: ninguna rotación posterior de nadie podrá apuntar a ella.
+            KeyToDid::<T>::insert(public_key, did);
 
             // Step 8: emit events canonical
             Self::deposit_event(Event::AgentRegistered {
@@ -381,6 +579,116 @@ pub mod pallet {
 
             Ok(())
         }
+
+        /// Rota la llave con autoridad sobre el DID del firmante. **El DID no cambia.**
+        ///
+        /// Existe porque sin ella una identidad no sobrevive a perder o filtrar su
+        /// llave: la única salida era registrarse otra vez, que genera OTRO DID, y con
+        /// él se pierden credenciales, créditos e historial. Es la misma ley que cerró
+        /// la condición #4 del DC de identidad: una identidad tiene que sobrevivir a
+        /// aquello en lo que se le permite convertirse.
+        ///
+        /// Exige DOS firmas sobre `agent_key_rotate_message`:
+        /// - la de la llave **vigente**, que autoriza ceder la autoridad;
+        /// - la de la llave **nueva**, que prueba que su dueño la controla.
+        ///
+        /// Sin la segunda, un titular podría «rotar» su DID a la llave pública de un
+        /// tercero, que pasaría a figurar como autoridad de una identidad que no es suya.
+        ///
+        /// **Hacen falta LAS DOS cosas: la cuenta titular Y la llave vigente.** Son dos
+        /// secretos distintos (sr25519 para firmar la extrinsic, Ed25519 para la autoridad
+        /// sobre el DID) y perder CUALQUIERA de los dos deja la rotación imposible:
+        /// - sin la llave vigente, nadie produce la primera firma;
+        /// - sin la cuenta, `Identities[who]` no existe para la cuenta nueva
+        ///   (`NotRegistered`), aunque la llave esté a salvo.
+        ///
+        /// La versión anterior de este comentario decía que el único caso sin cubrir era
+        /// perder la llave. Era falso a medias, y la revisión adversarial lo midió. Los dos
+        /// casos son la RECUPERACIÓN por guardianes, que va aparte porque tiene su propio
+        /// ataque (robar la cuenta y retirar a los guardianes antes de que el dueño
+        /// reaccione).
+        #[pallet::call_index(1)]
+        #[pallet::weight(T::WeightInfo::rotate_agent_key())]
+        pub fn rotate_agent_key(
+            origin: OriginFor<T>,
+            new_public_key: [u8; 32],
+            current_key_signature: [u8; 64],
+            new_key_signature: [u8; 64],
+        ) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+
+            let identity = Identities::<T>::get(&who).ok_or(Error::<T>::NotRegistered)?;
+            let did = identity.did;
+            let current_key = CurrentKey::<T>::get(did).unwrap_or(identity.creator.0);
+
+            ensure!(new_public_key != current_key, Error::<T>::SameKey);
+            ensure!(
+                crate::is_strong_ed25519_key(&new_public_key),
+                Error::<T>::WeakKey
+            );
+
+            // Quemada si alguna vez mandó sobre un DID, o si es la llave de nacimiento
+            // de un DID registrado (la segunda condición cubre registros que
+            // precedieran al índice `KeyToDid`).
+            ensure!(
+                !KeyToDid::<T>::contains_key(new_public_key)
+                    && !DidToAccount::<T>::contains_key(crate::derive_did(&new_public_key)),
+                Error::<T>::KeyAlreadyUsed
+            );
+
+            let nonce = RotationNonce::<T>::get(did);
+            let genesis_full = <frame_system::Pallet<T>>::block_hash(BlockNumberFor::<T>::zero());
+            let genesis_ref: &[u8] = genesis_full.as_ref();
+            let mut genesis_hash = [0u8; 32];
+            let n = genesis_ref.len().min(32);
+            genesis_hash[..n].copy_from_slice(&genesis_ref[..n]);
+            let message = crate::agent_key_rotate_message(
+                &genesis_hash,
+                did.as_bytes(),
+                &current_key,
+                &new_public_key,
+                nonce,
+                &who.encode(),
+            );
+
+            ensure!(
+                sp_io::crypto::ed25519_verify(
+                    &ed25519::Signature::from_raw(current_key_signature),
+                    &message,
+                    &ed25519::Public::from_raw(current_key),
+                ),
+                Error::<T>::InvalidCurrentKeySignature
+            );
+            ensure!(
+                sp_io::crypto::ed25519_verify(
+                    &ed25519::Signature::from_raw(new_key_signature),
+                    &message,
+                    &ed25519::Public::from_raw(new_public_key),
+                ),
+                Error::<T>::InvalidNewKeySignature
+            );
+
+            CurrentKey::<T>::insert(did, new_public_key);
+            // La vieja ya está en el índice en todo camino actual (el registro la escribe y
+            // cada rotación escribe la nueva). Solo se escribe si falta, y NUNCA se
+            // sobrescribe: antes era un insert incondicional que podía pisar una entrada
+            // que apuntaba a OTRO DID.
+            if !KeyToDid::<T>::contains_key(current_key) {
+                KeyToDid::<T>::insert(current_key, did);
+            }
+            KeyToDid::<T>::insert(new_public_key, did);
+            RotationNonce::<T>::insert(did, nonce.saturating_add(1));
+
+            Self::deposit_event(Event::KeyRotated {
+                account: who,
+                did,
+                old_key: current_key,
+                new_key: new_public_key,
+                nonce,
+            });
+
+            Ok(())
+        }
     }
 
     /// Pure helper canonical para Runtime API v0.0.27 consumer.
@@ -388,6 +696,16 @@ pub mod pallet {
         /// Query identity canonical sin storage mutation (read-only canonical).
         pub fn query_identity_of(account: &T::AccountId) -> Option<AgentIdentity> {
             Identities::<T>::get(account)
+        }
+
+        /// Llave Ed25519 con autoridad HOY sobre `did`: la rotada si hubo rotación, la
+        /// de nacimiento si no. `None` si el DID no está registrado.
+        pub fn current_key_of(did: &Did) -> Option<[u8; 32]> {
+            if let Some(k) = CurrentKey::<T>::get(did) {
+                return Some(k);
+            }
+            let account = DidToAccount::<T>::get(did)?;
+            Identities::<T>::get(account).map(|id| id.creator.0)
         }
     }
 }
@@ -401,6 +719,22 @@ pub mod mock;
 
 #[cfg(test)]
 mod tests_integration;
+
+#[cfg(test)]
+mod tests_rotation;
+
+/// Vectores dorados de la rotación para el benchmark (que no puede firmar en no_std).
+/// Los fija `tests_rotation::vectores_dorados_del_benchmark_de_rotacion`.
+#[cfg(any(test, feature = "runtime-benchmarks"))]
+pub mod benchmark_golden {
+    /// Llave pública de DAVE (seed `[0x44;32]`), destino de la rotación.
+    pub const ROT_DAVE_PUBKEY: &str =
+        "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48";
+    /// ALICE (vigente) firma la rotación ALICE→DAVE, génesis `0xAB×32`, nonce 0, who=`[1u8;32]`.
+    pub const ROT_SIG_CURRENT: &str = "4492d319dfbd4c2e4701b3b0b3e4391f269b96b8c85f3bd388c8275a8d0c5ef0c2af41d47d422db53571f2f93ad7abb9b0b2603813169223d3a0b756202afb05";
+    /// DAVE (nueva) firma la misma rotación.
+    pub const ROT_SIG_NEW: &str = "122f3d749410f0029610c402e9096d0709f570fbd1819db057fac2d698654019ed0766c3ff08959be7a14ecf65c47fb46c93aa3361bc102dcf639975f154e60b";
+}
 
 #[cfg(test)]
 mod tests {
@@ -547,4 +881,3 @@ mod tests {
         assert_eq!(core::mem::size_of::<Did>(), 32);
     }
 }
-

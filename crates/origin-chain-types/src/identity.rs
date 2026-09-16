@@ -28,7 +28,7 @@
 //!
 //! 1. `did`: BLAKE3 32-byte hash canonical (deterministic via public_key derivation)
 //! 2. `kind`: AgentKind enum Human/AGI/Hybrid canonical
-//! 3. `creator`: AccountId32 que registró el identity canonical
+//! 3. `creator`: la llave Ed25519 de NACIMIENTO (no la cuenta firmante; ver el campo)
 //! 4. `registered_at_block`: u64 block number canonical sealed by runtime
 //! 5. `provenance_proof`: Option<AssetHash> linking to chain attestation canonical
 //! 6. `agent_chain`: BoundedVec<AccountId, ConstU32<10>> co-authorship chain
@@ -49,6 +49,21 @@ use crate::{AccountId, AgentChain, AssetHash};
 /// chain, en el chat (OCF `OitFingerprint`) y en Palace. Determinismo
 /// cross-runtime garantizado (Pi 5 · Desktop · M4 Ultra ⇒ mismo DID, Inmutable
 /// #16 byte-determinism).
+///
+/// # ⚠️ Desde RV14 esto vale para la llave de NACIMIENTO, no para la vigente
+///
+/// La rotación de llave (`rotate_agent_key`) cambia qué llave manda sobre el DID y
+/// **deja el DID igual**, que es su razón de ser: una identidad no puede morir por
+/// perder o filtrar su llave. Consecuencia que hay que tener clara, y que midió la
+/// revisión adversarial de RV14: tras rotar, **`derive(llave_vigente) != did`**.
+///
+/// Por eso la promesa del DC de unificación se cumple completa solo para identidades
+/// que nunca rotaron. Para cualquier llave, la forma correcta de obtener el DID es
+/// RESOLVERLO contra la cadena (`KeyToDid[llave]`), no derivarlo. Una capa que siga
+/// derivando —OCF con `OitFingerprint::from_ed25519_pubkey`, Palace con su wallet—
+/// verá a un usuario que rotó como una identidad nueva y vacía. Eso es una enmienda
+/// pendiente del DC, con las firmantes de la unificación, y no se resuelve en este
+/// repo.
 ///
 /// # Por qué es un NEWTYPE y no un alias de [`AssetHash`]
 ///
@@ -180,8 +195,19 @@ pub struct AgentIdentity {
     pub did: Did,
     /// Agent kind canonical (Human + AGI + Hybrid per Inmutable #41).
     pub kind: AgentKind,
-    /// AccountId que registró el identity on-chain canonical. Para Human +
-    /// AGI = self-registration. Para Hybrid = canonical Human que coordinates.
+    /// **La llave pública Ed25519 de NACIMIENTO** de esta identidad, guardada en un
+    /// `AccountId` porque ambos son 32 bytes.
+    ///
+    /// ⚠️ El nombre engaña y el comentario anterior también: decía que era «el
+    /// AccountId que registró», pero `register_agent_did` guarda aquí
+    /// `AccountId::new(public_key)` — la llave Ed25519 de la que se derivó el DID, no
+    /// la cuenta firmante. Corregido el 2026-09-16 al construir la rotación, que
+    /// depende exactamente de esto: si no ha habido rotación, ésta es la llave con
+    /// autoridad sobre el DID.
+    ///
+    /// **Para verificar una firma del titular NO uses este campo**: usa la llave
+    /// VIGENTE (`AgentKeyApi::current_key`). Tras una rotación son distintas, y este
+    /// campo nunca cambia.
     pub creator: AccountId,
     /// Block number canonical at which identity was registered (sealed by runtime).
     pub registered_at_block: u64,

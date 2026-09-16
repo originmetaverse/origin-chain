@@ -40,9 +40,16 @@ pub fn new_test_ext() -> sp_io::TestExternalities {
         .into();
     ext.execute_with(|| {
         System::set_block_number(1);
+        // El mensaje de rotación lleva el hash de génesis (anti-replay entre cadenas).
+        // Se siembra un valor fijo para que las firmas de los tests sean deterministas,
+        // igual que `origin-chain-provenance`.
+        frame_system::BlockHash::<Test>::insert(0u64, sp_core::H256(GENESIS));
     });
     ext
 }
+
+/// Génesis de los tests de rotación. Mismo valor que usa `origin-chain-provenance`.
+pub const GENESIS: [u8; 32] = [0xABu8; 32];
 
 /// Test origin canonical ALICE.
 pub fn alice_origin() -> RuntimeOrigin {
@@ -101,5 +108,52 @@ pub fn charlie_pubkey() -> [u8; 32] {
 pub fn sign_registration(pair: &ed25519::Pair, who: &sp_runtime::AccountId32) -> [u8; 64] {
     use parity_scale_codec::Encode;
     let msg = origin_chain_agent_identity::agent_did_register_message(&who.encode());
+    pair.sign(&msg).0
+}
+
+// ─── Rotación de llave ────────────────────────────────────────────────────
+
+/// Ed25519 pair DAVE — llave NUEVA a la que rota ALICE en los tests.
+pub fn dave_pair() -> ed25519::Pair {
+    ed25519::Pair::from_seed(&[0x44u8; 32])
+}
+/// Ed25519 pair EVE — segunda rotación / atacante.
+pub fn eve_pair() -> ed25519::Pair {
+    ed25519::Pair::from_seed(&[0x55u8; 32])
+}
+
+/// Firma de rotación: `pair` firma el mensaje de rotación con EL MISMO builder que
+/// el pallet. Se usa dos veces por rotación —llave vigente y llave nueva—.
+pub fn sign_rotation(
+    pair: &ed25519::Pair,
+    did: &[u8; 32],
+    current_key: &[u8; 32],
+    new_key: &[u8; 32],
+    nonce: u32,
+    who: &sp_runtime::AccountId32,
+) -> [u8; 64] {
+    sign_rotation_on(&GENESIS, pair, did, current_key, new_key, nonce, who)
+}
+
+/// Igual que `sign_rotation` pero firmando para OTRA cadena (otro génesis). Existe para
+/// probar que una rotación firmada en una cadena no vale en otra.
+pub fn sign_rotation_on(
+    genesis: &[u8; 32],
+    pair: &ed25519::Pair,
+    did: &[u8; 32],
+    current_key: &[u8; 32],
+    new_key: &[u8; 32],
+    nonce: u32,
+    who: &sp_runtime::AccountId32,
+) -> [u8; 64] {
+    use parity_scale_codec::Encode;
+    let msg = origin_chain_agent_identity::agent_key_rotate_message(
+        genesis,
+        did,
+        current_key,
+        new_key,
+        nonce,
+        &who.encode(),
+    );
     pair.sign(&msg).0
 }
