@@ -604,4 +604,76 @@ mod tests {
             "el pool og/ecosy debe tener exactamente los 400M que la emisión libera"
         );
     }
+
+    /// RV15 con la configuración REAL del runtime (no el mock): un voto congela su
+    /// OGC en `pallet-balances`, lo congelado no sale, y vencido el voto un TERCERO
+    /// lo libera. Sin este test, un cambio de configuración (por ejemplo
+    /// `MaxFreezes = 0`) haría fallar en producción todo voto con peso sin que
+    /// ningún test del pallet lo viera (revisión adversaria de RV15).
+    #[test]
+    fn un_voto_congela_ogc_con_la_configuracion_real_del_runtime() {
+        use crate::{Balances, Governance, RuntimeFreezeReason, RuntimeOrigin, System};
+        use frame_support::assert_ok;
+        use frame_support::traits::fungible::{Inspect, InspectFreeze};
+        use origin_chain_governance::{FreezeReason, MIN_PROPOSAL_STAKE};
+        use origin_chain_types::VoteStance;
+
+        let json = get_preset(&PresetId::from(PRESET_LOCAL_TESTNET)).expect("preset");
+        let mut ext = sp_io::TestExternalities::new_empty();
+        ext.execute_with(|| {
+            frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                .expect("el preset construye estado");
+            System::set_block_number(1);
+            let alice = account_from_sr25519(ALICE_SR25519);
+            let bob = account_from_sr25519(BOB_SR25519);
+            let charlie = account_from_sr25519(CHARLIE_SR25519);
+
+            let (titulo, cuerpo, periodo) = ([1u8; 32], [2u8; 32], 100u64);
+            assert_ok!(Governance::submit_proposal(
+                RuntimeOrigin::signed(alice.clone()),
+                titulo,
+                cuerpo,
+                periodo,
+                MIN_PROPOSAL_STAKE,
+            ));
+            let id = origin_chain_governance::derive_proposal_id(
+                &origin_chain_types::AccountId::new(ALICE_SR25519),
+                &titulo,
+                &cuerpo,
+            );
+
+            let saldo = Balances::balance(&bob);
+            assert!(saldo > 0, "el preset local debe fondear a Bob");
+            assert_ok!(Governance::cast_vote(
+                RuntimeOrigin::signed(bob.clone()),
+                id,
+                VoteStance::Aye,
+                saldo,
+            ));
+            let razon: RuntimeFreezeReason = FreezeReason::GovernanceVote.into();
+            assert_eq!(Balances::balance_frozen(&razon, &bob), saldo);
+            assert!(
+                Balances::transfer_allow_death(
+                    RuntimeOrigin::signed(bob.clone()),
+                    charlie.clone().into(),
+                    1,
+                )
+                .is_err(),
+                "salió OGC congelado por un voto vivo"
+            );
+
+            System::set_block_number(1 + periodo as u32 + 1);
+            assert_ok!(Governance::unlock_vote_funds(
+                RuntimeOrigin::signed(charlie.clone()),
+                bob.clone(),
+            ));
+            assert_eq!(Balances::balance_frozen(&razon, &bob), 0);
+            // Control positivo: liberado, el OGC vuelve a moverse.
+            assert_ok!(Balances::transfer_allow_death(
+                RuntimeOrigin::signed(bob),
+                charlie.into(),
+                1,
+            ));
+        });
+    }
 }

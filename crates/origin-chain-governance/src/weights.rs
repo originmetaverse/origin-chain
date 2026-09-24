@@ -14,17 +14,17 @@
 //! procedimiento completo y el hardware al que hay que creerle).
 //!
 //! GENERADO POR SUBSTRATE BENCHMARK CLI VERSION 51.0.0
-//! FECHA: 2026-09-09, STEPS: `50`, REPEAT: `20`
+//! FECHA: 2026-09-24, STEPS: `50`, REPEAT: `20`
 //! HOSTNAME: `MacBookProM3Max.local`, CPU: `<UNKNOWN>`
 //! WASM-EXECUTION: `Compiled`, DB CACHE: 1024
 
 // Comando ejecutado:
-// /Users/davidherran/.cargo/bin/frame-omni-bencher
+// frame-omni-bencher
 // v1
 // benchmark
 // pallet
 // --runtime
-// /Users/davidherran/originmetaverse/artifacts/origin-chain/origin_chain_runtime_rv12_bench.compact.compressed.wasm
+// /Users/davidherran/originmetaverse/external/arkhe-origin-chain/target-bench/release/wbuild/origin-chain-runtime/origin_chain_runtime.compact.compressed.wasm
 // --genesis-builder-preset
 // development
 // --pallet
@@ -78,6 +78,8 @@ pub trait WeightInfo {
 	fn treasury_deposit() -> Weight;
 	/// Peso de `endorse_emergency_proposal` — MEDIDO sobre el WASM, no estimado a mano.
 	fn endorse_emergency_proposal() -> Weight;
+	/// Peso de `unlock_vote_funds` — MEDIDO sobre el WASM, no estimado a mano.
+	fn unlock_vote_funds() -> Weight;
 }
 
 /// Weights parametrizados por el `DbWeight` real del runtime.
@@ -103,8 +105,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `107`
 		//  Estimado:  `3722`
-		// Tiempo minimo de ejecucion: 46_000_000 picosegundos.
-		Weight::from_parts(46_000_000, 0)
+		// Tiempo minimo de ejecucion: 54_000_000 picosegundos.
+		Weight::from_parts(55_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3722))
 			.saturating_add(T::DbWeight::get().reads(7_u64))
 			.saturating_add(T::DbWeight::get().writes(5_u64))
@@ -117,6 +119,12 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::Votes` (r:1 w:1)
 	/// Proof: `Governance::Votes` (`max_values`: None, `max_size`: Some(97), added: 2572, mode: `MaxEncodedLen`)
+	/// Storage: `Governance::VoteLocks` (r:1 w:1)
+	/// Proof: `Governance::VoteLocks` (`max_values`: None, `max_size`: Some(1873), added: 4348, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Freezes` (r:1 w:1)
+	/// Proof: `Balances::Freezes` (`max_values`: None, `max_size`: Some(67), added: 2542, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Locks` (r:1 w:0)
+	/// Proof: `Balances::Locks` (`max_values`: None, `max_size`: Some(1299), added: 3774, mode: `MaxEncodedLen`)
 	/// Storage: `System::ExecutionPhase` (r:1 w:0)
 	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
 	/// Storage: `System::EventCount` (r:1 w:1)
@@ -125,20 +133,24 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
 	fn cast_vote() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `310`
-		//  Estimado:  `3722`
-		// Tiempo minimo de ejecucion: 16_000_000 picosegundos.
-		Weight::from_parts(18_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(T::DbWeight::get().reads(7_u64))
-			.saturating_add(T::DbWeight::get().writes(4_u64))
+		//  Medido:    `2320`
+		//  Estimado:  `5338`
+		// Tiempo minimo de ejecucion: 46_000_000 picosegundos.
+		Weight::from_parts(48_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(T::DbWeight::get().reads(10_u64))
+			.saturating_add(T::DbWeight::get().writes(6_u64))
 	}
 	/// Storage: `Governance::Proposals` (r:1 w:1)
 	/// Proof: `Governance::Proposals` (`max_values`: None, `max_size`: Some(257), added: 2732, mode: `MaxEncodedLen`)
 	/// Storage: `System::Number` (r:1 w:0)
 	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
-	/// Storage: `Governance::ProposalBond` (r:1 w:0)
+	/// Storage: `Governance::ProposalBond` (r:1 w:1)
 	/// Proof: `Governance::ProposalBond` (`max_values`: None, `max_size`: Some(96), added: 2571, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Account` (r:2 w:2)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
 	/// Storage: `System::ExecutionPhase` (r:1 w:0)
 	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
 	/// Storage: `System::EventCount` (r:1 w:1)
@@ -147,13 +159,13 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
 	fn finalize_proposal() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `310`
-		//  Estimado:  `3722`
-		// Tiempo minimo de ejecucion: 13_000_000 picosegundos.
-		Weight::from_parts(14_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(T::DbWeight::get().reads(6_u64))
-			.saturating_add(T::DbWeight::get().writes(3_u64))
+		//  Medido:    `614`
+		//  Estimado:  `6196`
+		// Tiempo minimo de ejecucion: 61_000_000 picosegundos.
+		Weight::from_parts(62_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 6196))
+			.saturating_add(T::DbWeight::get().reads(9_u64))
+			.saturating_add(T::DbWeight::get().writes(6_u64))
 	}
 	/// Storage: `Governance::CouncilSize` (r:1 w:1)
 	/// Proof: `Governance::CouncilSize` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
@@ -171,8 +183,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `25`
 		//  Estimado:  `3554`
-		// Tiempo minimo de ejecucion: 10_000_000 picosegundos.
-		Weight::from_parts(11_000_000, 0)
+		// Tiempo minimo de ejecucion: 12_000_000 picosegundos.
+		Weight::from_parts(12_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3554))
 			.saturating_add(T::DbWeight::get().reads(6_u64))
 			.saturating_add(T::DbWeight::get().writes(4_u64))
@@ -193,43 +205,49 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `153`
 		//  Estimado:  `3554`
-		// Tiempo minimo de ejecucion: 11_000_000 picosegundos.
-		Weight::from_parts(12_000_000, 0)
+		// Tiempo minimo de ejecucion: 13_000_000 picosegundos.
+		Weight::from_parts(14_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3554))
 			.saturating_add(T::DbWeight::get().reads(6_u64))
 			.saturating_add(T::DbWeight::get().writes(4_u64))
 	}
-	/// Storage: `Governance::Council` (r:1 w:0)
+	/// Storage: `Governance::Council` (r:5 w:0)
 	/// Proof: `Governance::Council` (`max_values`: None, `max_size`: Some(89), added: 2564, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::Proposals` (r:1 w:1)
 	/// Proof: `Governance::Proposals` (`max_values`: None, `max_size`: Some(257), added: 2732, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::CouncilSize` (r:1 w:0)
 	/// Proof: `Governance::CouncilSize` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
-	/// Storage: `Governance::VetoVotes` (r:2 w:1)
+	/// Storage: `Governance::VetoVotes` (r:6 w:1)
 	/// Proof: `Governance::VetoVotes` (`max_values`: None, `max_size`: Some(96), added: 2571, mode: `MaxEncodedLen`)
-	/// Storage: `Governance::ProposalBond` (r:1 w:0)
-	/// Proof: `Governance::ProposalBond` (`max_values`: None, `max_size`: Some(96), added: 2571, mode: `MaxEncodedLen`)
 	/// Storage: `System::Number` (r:1 w:0)
 	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `Governance::ProposalBond` (r:1 w:1)
+	/// Proof: `Governance::ProposalBond` (`max_values`: None, `max_size`: Some(96), added: 2571, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Account` (r:2 w:2)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
 	/// Storage: `System::ExecutionPhase` (r:1 w:0)
 	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
 	/// Storage: `System::EventCount` (r:1 w:1)
 	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
 	/// Storage: `System::Events` (r:1 w:1)
 	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Governance::OverrideDeadline` (r:0 w:1)
+	/// Proof: `Governance::OverrideDeadline` (`max_values`: None, `max_size`: Some(56), added: 2531, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::VetoRejected` (r:0 w:1)
 	/// Proof: `Governance::VetoRejected` (`max_values`: None, `max_size`: Some(48), added: 2523, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::VetoCount` (r:0 w:1)
 	/// Proof: `Governance::VetoCount` (`max_values`: None, `max_size`: Some(52), added: 2527, mode: `MaxEncodedLen`)
 	fn veto_proposal() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `435`
-		//  Estimado:  `6132`
-		// Tiempo minimo de ejecucion: 28_000_000 picosegundos.
-		Weight::from_parts(30_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 6132))
-			.saturating_add(T::DbWeight::get().reads(10_u64))
-			.saturating_add(T::DbWeight::get().writes(6_u64))
+		//  Medido:    `1440`
+		//  Estimado:  `16416`
+		// Tiempo minimo de ejecucion: 109_000_000 picosegundos.
+		Weight::from_parts(112_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 16416))
+			.saturating_add(T::DbWeight::get().reads(21_u64))
+			.saturating_add(T::DbWeight::get().writes(10_u64))
 	}
 	/// Storage: `Governance::AdvisorFlags` (r:1 w:1)
 	/// Proof: `Governance::AdvisorFlags` (`max_values`: None, `max_size`: Some(48), added: 2523, mode: `MaxEncodedLen`)
@@ -265,13 +283,13 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `98`
 		//  Estimado:  `3513`
-		// Tiempo minimo de ejecucion: 10_000_000 picosegundos.
-		Weight::from_parts(10_000_000, 0)
+		// Tiempo minimo de ejecucion: 11_000_000 picosegundos.
+		Weight::from_parts(11_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3513))
 			.saturating_add(T::DbWeight::get().reads(5_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
 	}
-	/// Storage: `Governance::Proposals` (r:1 w:0)
+	/// Storage: `Governance::Proposals` (r:1 w:1)
 	/// Proof: `Governance::Proposals` (`max_values`: None, `max_size`: Some(257), added: 2732, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::VetoRejected` (r:1 w:0)
 	/// Proof: `Governance::VetoRejected` (`max_values`: None, `max_size`: Some(48), added: 2523, mode: `MaxEncodedLen`)
@@ -279,17 +297,33 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Governance::AdvisorFlags` (`max_values`: None, `max_size`: Some(48), added: 2523, mode: `MaxEncodedLen`)
 	/// Storage: `Governance::OverrideVotes` (r:1 w:1)
 	/// Proof: `Governance::OverrideVotes` (`max_values`: None, `max_size`: Some(112), added: 2587, mode: `MaxEncodedLen`)
+	/// Storage: `Governance::OverrideDeadline` (r:1 w:0)
+	/// Proof: `Governance::OverrideDeadline` (`max_values`: None, `max_size`: Some(56), added: 2531, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `Governance::VoteLocks` (r:1 w:1)
+	/// Proof: `Governance::VoteLocks` (`max_values`: None, `max_size`: Some(1873), added: 4348, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Freezes` (r:1 w:1)
+	/// Proof: `Balances::Freezes` (`max_values`: None, `max_size`: Some(67), added: 2542, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Locks` (r:1 w:0)
+	/// Proof: `Balances::Locks` (`max_values`: None, `max_size`: Some(1299), added: 3774, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
 	/// Storage: `Governance::OverrideStakeTotal` (r:1 w:1)
 	/// Proof: `Governance::OverrideStakeTotal` (`max_values`: None, `max_size`: Some(64), added: 2539, mode: `MaxEncodedLen`)
 	fn override_council_veto() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `361`
-		//  Estimado:  `3722`
-		// Tiempo minimo de ejecucion: 16_000_000 picosegundos.
-		Weight::from_parts(16_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(T::DbWeight::get().reads(5_u64))
-			.saturating_add(T::DbWeight::get().writes(2_u64))
+		//  Medido:    `2468`
+		//  Estimado:  `5338`
+		// Tiempo minimo de ejecucion: 56_000_000 picosegundos.
+		Weight::from_parts(58_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(T::DbWeight::get().reads(13_u64))
+			.saturating_add(T::DbWeight::get().writes(7_u64))
 	}
 	/// Storage: `Governance::Council` (r:1 w:0)
 	/// Proof: `Governance::Council` (`max_values`: None, `max_size`: Some(89), added: 2564, mode: `MaxEncodedLen`)
@@ -317,8 +351,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `353`
 		//  Estimado:  `6132`
-		// Tiempo minimo de ejecucion: 60_000_000 picosegundos.
-		Weight::from_parts(61_000_000, 0)
+		// Tiempo minimo de ejecucion: 68_000_000 picosegundos.
+		Weight::from_parts(69_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6132))
 			.saturating_add(T::DbWeight::get().reads(11_u64))
 			.saturating_add(T::DbWeight::get().writes(6_u64))
@@ -343,8 +377,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `494`
 		//  Estimado:  `6196`
-		// Tiempo minimo de ejecucion: 51_000_000 picosegundos.
-		Weight::from_parts(52_000_000, 0)
+		// Tiempo minimo de ejecucion: 56_000_000 picosegundos.
+		Weight::from_parts(58_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6196))
 			.saturating_add(T::DbWeight::get().reads(9_u64))
 			.saturating_add(T::DbWeight::get().writes(5_u64))
@@ -365,8 +399,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `101`
 		//  Estimado:  `3593`
-		// Tiempo minimo de ejecucion: 38_000_000 picosegundos.
-		Weight::from_parts(42_000_000, 0)
+		// Tiempo minimo de ejecucion: 43_000_000 picosegundos.
+		Weight::from_parts(43_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3593))
 			.saturating_add(T::DbWeight::get().reads(6_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -389,51 +423,77 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `153`
 		//  Estimado:  `6132`
-		// Tiempo minimo de ejecucion: 20_000_000 picosegundos.
-		Weight::from_parts(21_000_000, 0)
+		// Tiempo minimo de ejecucion: 22_000_000 picosegundos.
+		Weight::from_parts(23_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6132))
 			.saturating_add(T::DbWeight::get().reads(8_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
+	}
+	/// Storage: `Governance::VoteLocks` (r:1 w:1)
+	/// Proof: `Governance::VoteLocks` (`max_values`: None, `max_size`: Some(1873), added: 4348, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Freezes` (r:1 w:1)
+	/// Proof: `Balances::Freezes` (`max_values`: None, `max_size`: Some(67), added: 2542, mode: `MaxEncodedLen`)
+	/// Storage: `System::Account` (r:1 w:1)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::Locks` (r:1 w:0)
+	/// Proof: `Balances::Locks` (`max_values`: None, `max_size`: Some(1299), added: 3774, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	fn unlock_vote_funds() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `2197`
+		//  Estimado:  `5338`
+		// Tiempo minimo de ejecucion: 34_000_000 picosegundos.
+		Weight::from_parts(40_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(T::DbWeight::get().reads(8_u64))
+			.saturating_add(T::DbWeight::get().writes(5_u64))
 	}
 }
 
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn submit_proposal() -> Weight {
-		Weight::from_parts(46_000_000, 0)
+		Weight::from_parts(55_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3722))
 			.saturating_add(RocksDbWeight::get().reads(7_u64))
 			.saturating_add(RocksDbWeight::get().writes(5_u64))
 	}
 	fn cast_vote() -> Weight {
-		Weight::from_parts(18_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(RocksDbWeight::get().reads(7_u64))
-			.saturating_add(RocksDbWeight::get().writes(4_u64))
+		Weight::from_parts(48_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(RocksDbWeight::get().reads(10_u64))
+			.saturating_add(RocksDbWeight::get().writes(6_u64))
 	}
 	fn finalize_proposal() -> Weight {
-		Weight::from_parts(14_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(RocksDbWeight::get().reads(6_u64))
-			.saturating_add(RocksDbWeight::get().writes(3_u64))
+		Weight::from_parts(62_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 6196))
+			.saturating_add(RocksDbWeight::get().reads(9_u64))
+			.saturating_add(RocksDbWeight::get().writes(6_u64))
 	}
 	fn add_council_member() -> Weight {
-		Weight::from_parts(11_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3554))
-			.saturating_add(RocksDbWeight::get().reads(6_u64))
-			.saturating_add(RocksDbWeight::get().writes(4_u64))
-	}
-	fn remove_council_member() -> Weight {
 		Weight::from_parts(12_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3554))
 			.saturating_add(RocksDbWeight::get().reads(6_u64))
 			.saturating_add(RocksDbWeight::get().writes(4_u64))
 	}
+	fn remove_council_member() -> Weight {
+		Weight::from_parts(14_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 3554))
+			.saturating_add(RocksDbWeight::get().reads(6_u64))
+			.saturating_add(RocksDbWeight::get().writes(4_u64))
+	}
 	fn veto_proposal() -> Weight {
-		Weight::from_parts(30_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 6132))
-			.saturating_add(RocksDbWeight::get().reads(10_u64))
-			.saturating_add(RocksDbWeight::get().writes(6_u64))
+		Weight::from_parts(112_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 16416))
+			.saturating_add(RocksDbWeight::get().reads(21_u64))
+			.saturating_add(RocksDbWeight::get().writes(10_u64))
 	}
 	fn mark_as_advisor() -> Weight {
 		Weight::from_parts(10_000_000, 0)
@@ -442,40 +502,46 @@ impl WeightInfo for () {
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn unmark_as_advisor() -> Weight {
-		Weight::from_parts(10_000_000, 0)
+		Weight::from_parts(11_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3513))
 			.saturating_add(RocksDbWeight::get().reads(5_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn override_council_veto() -> Weight {
-		Weight::from_parts(16_000_000, 0)
-			.saturating_add(Weight::from_parts(0, 3722))
-			.saturating_add(RocksDbWeight::get().reads(5_u64))
-			.saturating_add(RocksDbWeight::get().writes(2_u64))
+		Weight::from_parts(58_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(RocksDbWeight::get().reads(13_u64))
+			.saturating_add(RocksDbWeight::get().writes(7_u64))
 	}
 	fn submit_emergency_proposal() -> Weight {
-		Weight::from_parts(61_000_000, 0)
+		Weight::from_parts(69_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6132))
 			.saturating_add(RocksDbWeight::get().reads(11_u64))
 			.saturating_add(RocksDbWeight::get().writes(6_u64))
 	}
 	fn treasury_disbursement() -> Weight {
-		Weight::from_parts(52_000_000, 0)
+		Weight::from_parts(58_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6196))
 			.saturating_add(RocksDbWeight::get().reads(9_u64))
 			.saturating_add(RocksDbWeight::get().writes(5_u64))
 	}
 	fn treasury_deposit() -> Weight {
-		Weight::from_parts(42_000_000, 0)
+		Weight::from_parts(43_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3593))
 			.saturating_add(RocksDbWeight::get().reads(6_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn endorse_emergency_proposal() -> Weight {
-		Weight::from_parts(21_000_000, 0)
+		Weight::from_parts(23_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 6132))
 			.saturating_add(RocksDbWeight::get().reads(8_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
+	}
+	fn unlock_vote_funds() -> Weight {
+		Weight::from_parts(40_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 5338))
+			.saturating_add(RocksDbWeight::get().reads(8_u64))
+			.saturating_add(RocksDbWeight::get().writes(5_u64))
 	}
 }
 
@@ -517,6 +583,7 @@ mod guard {
 			("treasury_disbursement", <() as WeightInfo>::treasury_disbursement()),
 			("treasury_deposit", <() as WeightInfo>::treasury_deposit()),
 			("endorse_emergency_proposal", <() as WeightInfo>::endorse_emergency_proposal()),
+			("unlock_vote_funds", <() as WeightInfo>::unlock_vote_funds()),
 		];
 		for (nombre, w) in casos {
 			assert!(

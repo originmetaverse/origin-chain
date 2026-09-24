@@ -17,7 +17,8 @@
 
 use crate::mock::{
     alice_account, alice_origin, bob_account, bob_origin, charlie_account, charlie_origin,
-    new_test_ext, run_to_block, Balances, Governance, RuntimeEvent, System, Test, INITIAL_BALANCE,
+    new_test_ext, run_to_block, Balances, Governance, RuntimeEvent, RuntimeFreezeReason,
+    RuntimeOrigin, System, Test, INITIAL_BALANCE,
 };
 use crate::pallet::{Proposal, ProposalStatus, MIN_PROPOSAL_STAKE};
 use crate::{derive_proposal_id, Error, Event, Proposals, Votes};
@@ -1145,19 +1146,12 @@ fn scenario_10_lifecycle_walkthrough_canonical() {
     });
 }
 
-/// HUECO ABIERTO — medido por Palace el 2026-09-06, confirmado por Charon el
-/// 2026-09-23 sobre `63918f3`. `cast_vote` (y `override_council_veto`) suman el
-/// `stake_weight` que DECLARA el votante sin contrastarlo con nada: el diseño dice
-/// «1 OGC = 1 voto» (doc de `lib.rs:403`) y el código es un contador que suma lo que
-/// le digan. Hoy no drena la tesorería porque `treasury_disbursement` exige además
-/// `ensure_root`, pero cualquiera aprueba o bloquea una propuesta con `u128::MAX`,
-/// y el día que se retire el sudo (L-7) y la gobernanza ejecute (L-8) sí la drena.
-///
-/// El `ignore` NO lo esconde: `cargo test -- --ignored` lo enseña en rojo, y
-/// QUITARLO es el criterio de cierre de RV15 (peso derivado del saldo + un freeze
-/// para que el mismo OGC no vote dos veces pasando por una transferencia).
+/// CERRADO en RV15. Hueco medido por Palace el 2026-09-06 y confirmado por Charon el
+/// 2026-09-23 sobre `63918f3`: `cast_vote` (y `override_council_veto`) sumaban el
+/// `stake_weight` que DECLARA el votante sin contrastarlo con nada. Este test estuvo
+/// publicado en rojo (`d37a278`, con `#[ignore]`) antes de la cura; quitar el
+/// `ignore` era el criterio de cierre.
 #[test]
-#[ignore = "RV15: cast_vote acepta el peso que declara el votante (hueco medido 2026-09-06)"]
 fn un_voto_no_puede_pesar_mas_que_el_saldo_del_votante() {
     new_test_ext().execute_with(|| {
         let id = submit_default(alice_origin());
@@ -1182,5 +1176,473 @@ fn un_voto_no_puede_pesar_mas_que_el_saldo_del_votante() {
         ));
         let p = Proposals::<Test>::get(id).expect("propuesta existe");
         assert_eq!(p.yes_weight, saldo, "un voto legítimo no contó entero");
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RV15 — el peso de un voto sale del saldo y ese OGC queda congelado mientras
+// el voto pueda cambiar un resultado. Cada test lleva su control positivo, y
+// cada uno mata al menos una mutación que la revisión adversaria de RV15 vio
+// sobrevivir a la primera versión de esta suite.
+// ═══════════════════════════════════════════════════════════════
+
+/// OGC congelado HOY por votos de gobernanza (lo que mide `pallet-balances`, no
+/// el registro del pallet: la revisión mostró que mirar solo el registro deja
+/// vivo un freeze equivocado).
+fn congelado_por_votos(who: &sp_runtime::AccountId32) -> u128 {
+    use frame_support::traits::fungible::InspectFreeze;
+    let razon: RuntimeFreezeReason = crate::FreezeReason::GovernanceVote.into();
+    Balances::balance_frozen(&razon, who)
+}
+
+/// Otra propuesta de Alice, con su propio periodo.
+fn propuesta_con_periodo(semilla: u8, periodo: u64) -> ProposalId {
+    let (t, b) = ([semilla; 32], [semilla.wrapping_add(100); 32]);
+    assert_ok!(Governance::submit_proposal(
+        alice_origin(),
+        t,
+        b,
+        periodo,
+        MIN_PROPOSAL_STAKE,
+    ));
+    derive_proposal_id(&AccountId::new(alice_account_bytes()), &t, &b)
+}
+
+fn fin_de(id: ProposalId) -> u64 {
+    Proposals::<Test>::get(id).expect("propuesta").end_block
+}
+
+/// El mismo OGC no puede votar dos veces pasando por una transferencia: el que
+/// respalda un voto vivo no sale de la cuenta.
+#[test]
+fn el_ogc_que_respalda_un_voto_no_sale_de_la_cuenta_mientras_el_voto_vive() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+        let saldo = Balances::free_balance(bob_account());
+        let peso = saldo / 2;
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Aye,
+            peso
+        ));
+        assert_eq!(congelado_por_votos(&bob_account()), peso);
+
+        let r = Balances::transfer_allow_death(bob_origin(), charlie_account(), saldo - peso + 1);
+        assert!(
+            r.is_err(),
+            "salió de la cuenta OGC congelado por un voto vivo"
+        );
+        assert_eq!(Balances::free_balance(bob_account()), saldo);
+
+        // Control positivo: lo que NO respalda el voto se mueve libre.
+        assert_ok!(Balances::transfer_allow_death(
+            bob_origin(),
+            charlie_account(),
+            saldo - peso
+        ));
+        assert_eq!(Balances::free_balance(bob_account()), peso);
+    });
+}
+
+/// Con varios votos vivos, el freeze REAL es el mayor, no el último. Primero la
+/// propuesta larga con más peso, luego la corta con menos: congelar el peso del
+/// voto actual dejaría 300 y liberaría 200 que respaldan un voto vivo.
+#[test]
+fn el_freeze_real_es_el_mayor_de_los_votos_vivos_no_el_ultimo() {
+    new_test_ext().execute_with(|| {
+        let corta = submit_default(alice_origin());
+        let larga = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            larga,
+            VoteStance::Nay,
+            500
+        ));
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            corta,
+            VoteStance::Aye,
+            300
+        ));
+        assert_eq!(congelado_por_votos(&bob_account()), 500);
+
+        // El ataque con dinero real: sacar los 200 que respaldan el voto largo.
+        assert!(
+            Balances::transfer_allow_death(bob_origin(), charlie_account(), saldo - 300).is_err()
+        );
+        // Control positivo: lo no respaldado sí sale.
+        assert_ok!(Balances::transfer_allow_death(
+            bob_origin(),
+            charlie_account(),
+            saldo - 500
+        ));
+
+        // Acabada la corta, el voto largo sigue vivo: nada que liberar.
+        run_to_block(fin_de(corta) + 1);
+        assert_ok!(Governance::unlock_vote_funds(bob_origin(), bob_account()));
+        assert_eq!(congelado_por_votos(&bob_account()), 500);
+    });
+}
+
+/// Al vencer el voto grande, se libera lo que ya no respalda nada y sigue
+/// congelado lo que respalda el voto pequeño todavía vivo.
+#[test]
+fn al_vencer_el_voto_grande_solo_queda_congelado_el_pequeno_que_sigue_vivo() {
+    new_test_ext().execute_with(|| {
+        let corta = submit_default(alice_origin());
+        let larga = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            larga,
+            VoteStance::Aye,
+            300
+        ));
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            corta,
+            VoteStance::Aye,
+            500
+        ));
+        assert_eq!(congelado_por_votos(&bob_account()), 500);
+
+        run_to_block(fin_de(corta));
+        assert_noop!(
+            Governance::unlock_vote_funds(bob_origin(), bob_account()),
+            Error::<Test>::VoteFundsStillLocked
+        );
+
+        run_to_block(fin_de(corta) + 1);
+        assert_ok!(Governance::unlock_vote_funds(bob_origin(), bob_account()));
+        assert_eq!(congelado_por_votos(&bob_account()), 300);
+        System::assert_last_event(RuntimeEvent::Governance(Event::VoteFundsUnlocked {
+            who: bob_account(),
+            released: 200,
+            still_frozen: 300,
+        }));
+
+        run_to_block(fin_de(larga) + 1);
+        assert_ok!(Governance::unlock_vote_funds(bob_origin(), bob_account()));
+        assert_eq!(congelado_por_votos(&bob_account()), 0);
+        assert!(crate::VoteLocks::<Test>::get(bob_account()).is_empty());
+        System::assert_last_event(RuntimeEvent::Governance(Event::VoteFundsUnlocked {
+            who: bob_account(),
+            released: 300,
+            still_frozen: 0,
+        }));
+    });
+}
+
+/// El OGC se libera cuando el voto ya no puede cambiar el resultado: en el último
+/// bloque del periodo todavía se puede votar, así que sigue congelado.
+#[test]
+fn el_ogc_se_libera_solo_cuando_el_voto_ya_no_puede_cambiar_el_resultado() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+        let saldo = Balances::free_balance(bob_account());
+        assert_noop!(
+            Governance::unlock_vote_funds(bob_origin(), bob_account()),
+            Error::<Test>::NoVoteLock
+        );
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Nay,
+            saldo
+        ));
+
+        run_to_block(fin_de(id));
+        assert_noop!(
+            Governance::unlock_vote_funds(bob_origin(), bob_account()),
+            Error::<Test>::VoteFundsStillLocked
+        );
+
+        run_to_block(fin_de(id) + 1);
+        assert_ok!(Governance::unlock_vote_funds(bob_origin(), bob_account()));
+        assert_eq!(congelado_por_votos(&bob_account()), 0);
+        // Control positivo: liberado, el OGC se mueve entero.
+        assert_ok!(Balances::transfer_allow_death(
+            bob_origin(),
+            charlie_account(),
+            saldo
+        ));
+    });
+}
+
+/// Quien votó con todo su saldo no puede pagar la comisión de su propio
+/// desbloqueo; por eso cualquiera puede desbloquear un voto vencido ajeno.
+#[test]
+fn un_tercero_libera_el_voto_vencido_de_otra_cuenta() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Aye,
+            saldo
+        ));
+
+        // Control negativo: el tercero no puede liberar un voto vivo.
+        assert_noop!(
+            Governance::unlock_vote_funds(charlie_origin(), bob_account()),
+            Error::<Test>::VoteFundsStillLocked
+        );
+
+        run_to_block(fin_de(id) + 1);
+        assert_ok!(Governance::unlock_vote_funds(
+            charlie_origin(),
+            bob_account()
+        ));
+        assert_eq!(congelado_por_votos(&bob_account()), 0);
+    });
+}
+
+/// Un proponente no puede pedir un periodo casi eterno: con el voto respaldado
+/// por OGC, eso congelaría casi para siempre el OGC de quien votara.
+#[test]
+fn una_propuesta_no_puede_pedir_un_periodo_de_voto_eterno() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{DEFAULT_VOTING_PERIOD_BLOCKS, MAX_VOTING_PERIOD_BLOCKS};
+        assert_eq!(MAX_VOTING_PERIOD_BLOCKS, 2 * DEFAULT_VOTING_PERIOD_BLOCKS);
+        for eterno in [u64::MAX, MAX_VOTING_PERIOD_BLOCKS + 1] {
+            assert_noop!(
+                Governance::submit_proposal(
+                    alice_origin(),
+                    TITLE_HASH,
+                    BODY_HASH,
+                    eterno,
+                    MIN_PROPOSAL_STAKE,
+                ),
+                Error::<Test>::VotingPeriodTooLong
+            );
+        }
+        // Control positivo: el máximo exacto se acepta.
+        assert_ok!(Governance::submit_proposal(
+            alice_origin(),
+            TITLE_HASH,
+            BODY_HASH,
+            MAX_VOTING_PERIOD_BLOCKS,
+            MIN_PROPOSAL_STAKE,
+        ));
+    });
+}
+
+/// Un voto vencido que nadie desbloqueó no revive con el siguiente voto.
+#[test]
+fn un_voto_vencido_no_revive_con_el_siguiente() {
+    new_test_ext().execute_with(|| {
+        let corta = submit_default(alice_origin());
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            corta,
+            VoteStance::Aye,
+            500
+        ));
+        run_to_block(fin_de(corta) + 1);
+        let nueva = propuesta_con_periodo(12, VOTING_PERIOD);
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            nueva,
+            VoteStance::Aye,
+            1
+        ));
+
+        assert_eq!(congelado_por_votos(&bob_account()), 1);
+        let respaldo = crate::VoteLocks::<Test>::get(bob_account());
+        assert_eq!(respaldo.len(), 1);
+        assert_eq!(respaldo[0].proposal, nueva);
+    });
+}
+
+/// El mismo OGC, ENTERO, vota en dos propuestas (se solapan, como en Polkadot);
+/// lo que no puede es pesar más que el saldo.
+#[test]
+fn el_mismo_ogc_entero_vota_en_dos_propuestas() {
+    new_test_ext().execute_with(|| {
+        let p1 = submit_default(alice_origin());
+        let p2 = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            p1,
+            VoteStance::Aye,
+            saldo
+        ));
+        assert_noop!(
+            Governance::cast_vote(bob_origin(), p2, VoteStance::Nay, saldo + 1),
+            Error::<Test>::VoteWeightExceedsBalance
+        );
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            p2,
+            VoteStance::Nay,
+            saldo
+        ));
+        assert_eq!(congelado_por_votos(&bob_account()), saldo);
+        assert_eq!(Proposals::<Test>::get(p1).expect("p1").yes_weight, saldo);
+        assert_eq!(Proposals::<Test>::get(p2).expect("p2").nay_weight, saldo);
+    });
+}
+
+/// Vota el OGC LIBRE: lo que está en reserva/hold no suma peso al votar.
+#[test]
+fn lo_que_esta_en_reserva_no_vota() {
+    new_test_ext().execute_with(|| {
+        use frame_support::traits::ReservableCurrency;
+        let id = submit_default(alice_origin());
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(<Balances as ReservableCurrency<_>>::reserve(
+            &bob_account(),
+            saldo / 2
+        ));
+        let libre = Balances::free_balance(bob_account());
+        assert_noop!(
+            Governance::cast_vote(bob_origin(), id, VoteStance::Aye, libre + 1),
+            Error::<Test>::VoteWeightExceedsBalance
+        );
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            id,
+            VoteStance::Aye,
+            libre
+        ));
+    });
+}
+
+/// Un voto de peso 0 cuenta como postura y no toca el respaldo que ya hubiera.
+#[test]
+fn un_voto_de_peso_cero_no_toca_el_freeze_previo() {
+    new_test_ext().execute_with(|| {
+        let p1 = submit_default(alice_origin());
+        let p2 = propuesta_con_periodo(11, VOTING_PERIOD);
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            p2,
+            VoteStance::Abstain,
+            0
+        ));
+        assert!(Votes::<Test>::contains_key(p2, &bob_account()));
+        assert!(crate::VoteLocks::<Test>::get(bob_account()).is_empty());
+
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            p1,
+            VoteStance::Aye,
+            500
+        ));
+        let p3 = propuesta_con_periodo(12, VOTING_PERIOD);
+        assert_ok!(Governance::cast_vote(bob_origin(), p3, VoteStance::Nay, 0));
+        assert_eq!(congelado_por_votos(&bob_account()), 500);
+        assert_eq!(crate::VoteLocks::<Test>::get(bob_account()).len(), 1);
+    });
+}
+
+/// La ventana de override dura 14 días (literal, no la propia constante) y se
+/// cuenta desde el veto que ALCANZA el umbral, no desde el inicio de la
+/// propuesta ni desde el primer veto. Y su peso también sale del saldo.
+#[test]
+fn la_ventana_de_override_dura_14_dias_desde_el_veto_que_alcanza_el_umbral() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+        let dave = sp_runtime::AccountId32::new([4u8; 32]);
+        let eve = sp_runtime::AccountId32::new([5u8; 32]);
+        for (m, rol) in [
+            (alice_account(), CouncilRole::Chair),
+            (dave.clone(), CouncilRole::Member),
+            (eve.clone(), CouncilRole::Member),
+        ] {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                m,
+                rol
+            ));
+        }
+        let id = submit_default(alice_origin()); // bloque 1
+        run_to_block(10);
+        assert_ok!(Governance::veto_proposal(alice_origin(), id)); // 1 de 2
+        assert!(crate::OverrideDeadline::<Test>::get(id).is_none());
+        run_to_block(60);
+        assert_ok!(Governance::veto_proposal(RuntimeOrigin::signed(dave), id)); // 2 de 2
+
+        let cierre = 60 + 201_600;
+        assert_eq!(crate::OverrideDeadline::<Test>::get(id), Some(cierre));
+
+        let saldo = Balances::free_balance(bob_account());
+        assert_noop!(
+            Governance::override_council_veto(bob_origin(), id, saldo + 1),
+            Error::<Test>::VoteWeightExceedsBalance
+        );
+        run_to_block(cierre + 1);
+        assert_noop!(
+            Governance::override_council_veto(bob_origin(), id, 1),
+            Error::<Test>::OverrideWindowClosed
+        );
+        // Control positivo: en el último bloque de la ventana sí, y congela hasta el cierre.
+        run_to_block(cierre);
+        assert_ok!(Governance::override_council_veto(bob_origin(), id, 1));
+        assert_eq!(congelado_por_votos(&bob_account()), 1);
+        let respaldo = crate::VoteLocks::<Test>::get(bob_account());
+        assert_eq!(respaldo[0].until, cierre);
+        assert_eq!(respaldo[0].kind, crate::BackingKind::Override);
+    });
+}
+
+/// Un veto sin ventana registrada (lo que dejaría una migración mal hecha) no
+/// admite override: falla cerrado.
+#[test]
+fn un_veto_sin_ventana_registrada_no_admite_override() {
+    new_test_ext().execute_with(|| {
+        let id = submit_default(alice_origin());
+        let mut p = Proposals::<Test>::get(id).expect("propuesta");
+        p.status = ProposalStatus::Rejected;
+        Proposals::<Test>::insert(id, p);
+        crate::VetoRejected::<Test>::insert(id, ());
+        assert_noop!(
+            Governance::override_council_veto(bob_origin(), id, 1),
+            Error::<Test>::OverrideWindowClosed
+        );
+    });
+}
+
+/// Una cuenta respalda como mucho `MaxActiveVotes` votos VIVOS (4 en el mock); los
+/// vencidos no ocupan sitio.
+#[test]
+fn el_limite_es_de_votos_vivos_y_los_vencidos_no_ocupan_sitio() {
+    new_test_ext().execute_with(|| {
+        let corta = submit_default(alice_origin());
+        let mut largas = Vec::new();
+        for semilla in 11..15u8 {
+            largas.push(propuesta_con_periodo(semilla, 3 * VOTING_PERIOD));
+        }
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            corta,
+            VoteStance::Aye,
+            10
+        ));
+        for id in &largas[..3] {
+            assert_ok!(Governance::cast_vote(
+                bob_origin(),
+                *id,
+                VoteStance::Aye,
+                10
+            ));
+        }
+        assert_noop!(
+            Governance::cast_vote(bob_origin(), largas[3], VoteStance::Aye, 10),
+            Error::<Test>::TooManyActiveVotes
+        );
+        // Control positivo: vencida la corta, su sitio queda libre.
+        run_to_block(fin_de(corta) + 1);
+        assert_ok!(Governance::cast_vote(
+            bob_origin(),
+            largas[3],
+            VoteStance::Aye,
+            10
+        ));
+        assert_eq!(crate::VoteLocks::<Test>::get(bob_account()).len(), 4);
     });
 }

@@ -28,3 +28,6 @@ contracts/*/Cargo.lock
 # Local config
 .env
 .env.local
+
+# Blob de benchmarks (runtime-benchmarks): NUNCA se despliega. Ver scripts/bench/regen-weights.sh
+/target-bench

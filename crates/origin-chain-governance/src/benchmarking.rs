@@ -15,6 +15,7 @@
 use super::*;
 use frame_benchmarking::v2::*;
 use frame_support::traits::fungible::{Inspect, Mutate};
+use frame_support::traits::Get;
 use frame_system::RawOrigin;
 use origin_chain_types::AccountId;
 
@@ -52,6 +53,34 @@ fn seed_council<T: Config>(who: &T::AccountId) {
     CouncilSize::<T>::put(1u32);
 }
 
+/// RV15: siembra `n` votos vivos respaldados por `who` (propuestas distintas del
+/// id de los benchmarks), con `until` dado. Es el peor caso de PoV: la lista de
+/// respaldo se lee y se reescribe entera.
+fn seed_backing<T: Config>(who: &T::AccountId, n: u32, until: u64) {
+    for i in 0..n {
+        Pallet::<T>::back_vote_with_funds(
+            who,
+            ProposalId([100u8.wrapping_add(i as u8); 32]),
+            BackingKind::Vote,
+            1_000u128.saturating_add(i as u128),
+            until,
+        )
+        .expect("respaldo sembrado");
+    }
+}
+
+/// Bond real de la propuesta `id`, con fondos en la cuenta-bond: la rama cara
+/// del veto y del finalize es la que lo devuelve.
+fn seed_bond<T: Config>(id: ProposalId) -> T::AccountId {
+    let proposer: T::AccountId = account("proposer", 0, 0);
+    let _ = T::Currency::mint_into(
+        &Pallet::<T>::proposal_bond_account(),
+        MIN_PROPOSAL_STAKE.saturating_mul(2),
+    );
+    ProposalBond::<T>::insert(id, (proposer.clone(), MIN_PROPOSAL_STAKE));
+    proposer
+}
+
 const EM_TITLE: [u8; 32] = [3u8; 32];
 const EM_BODY: [u8; 32] = [4u8; 32];
 
@@ -73,6 +102,14 @@ mod benchmarks {
     #[benchmark]
     fn cast_vote() {
         let caller: T::AccountId = whitelisted_caller();
+        // RV15: el peso sale del saldo. Peor caso: la cuenta ya respalda
+        // MaxActiveVotes - 1 votos vivos (lista y freeze que leer y reescribir).
+        fund::<T>(&caller);
+        seed_backing::<T>(
+            &caller,
+            T::MaxActiveVotes::get().saturating_sub(1),
+            1_000_000u64,
+        );
         let id = ProposalId([7u8; 32]);
         seed_proposal::<T>(id, ProposalStatus::Voting, 1_000_000u64);
 
@@ -87,6 +124,8 @@ mod benchmarks {
         let caller: T::AccountId = whitelisted_caller();
         let id = ProposalId([7u8; 32]);
         seed_proposal::<T>(id, ProposalStatus::Voting, 0u64);
+        // Rama cara: devuelve el bond (transfer real desde la cuenta-bond).
+        let proposer = seed_bond::<T>(id);
         // current_block debe ser > end_block(0) → avanza a 2.
         frame_system::Pallet::<T>::set_block_number(2u32.into());
 
@@ -97,6 +136,8 @@ mod benchmarks {
             Proposals::<T>::get(id).unwrap().status,
             ProposalStatus::Voting
         ));
+        assert!(!ProposalBond::<T>::contains_key(id));
+        assert_eq!(T::Currency::balance(&proposer), MIN_PROPOSAL_STAKE);
     }
 
     #[benchmark]
@@ -122,15 +163,43 @@ mod benchmarks {
 
     #[benchmark]
     fn veto_proposal() {
+        // Rama cara: council LLENO (7), 4 vetos vivos previos, y el del caller es el
+        // 5.º que alcanza el umbral 2/3 → recorre todos los vetos, flipa a Rejected,
+        // abre la ventana de override (RV15) y devuelve el bond.
         let caller: T::AccountId = whitelisted_caller();
-        seed_council::<T>(&caller);
         let id = ProposalId([7u8; 32]);
         seed_proposal::<T>(id, ProposalStatus::Voting, 1_000_000u64);
+        let proposer = seed_bond::<T>(id);
+        let mut miembros: alloc::vec::Vec<T::AccountId> = (0..MAX_COUNCIL_SIZE - 1)
+            .map(|i| account("council", i, 0))
+            .collect();
+        miembros.push(caller.clone());
+        for m in &miembros {
+            Council::<T>::insert(
+                m,
+                CouncilMember {
+                    account: AccountId::new([0u8; 32]),
+                    joined_at_block: 0,
+                    role: CouncilRole::Member,
+                },
+            );
+        }
+        CouncilSize::<T>::put(MAX_COUNCIL_SIZE);
+        let previos = council_veto_threshold(MAX_COUNCIL_SIZE) - 1;
+        for m in miembros.iter().take(previos as usize) {
+            VetoVotes::<T>::insert(id, m, ());
+        }
 
         #[extrinsic_call]
         veto_proposal(RawOrigin::Signed(caller.clone()), id);
 
         assert!(VetoVotes::<T>::contains_key(id, &caller));
+        assert!(matches!(
+            Proposals::<T>::get(id).unwrap().status,
+            ProposalStatus::Rejected
+        ));
+        assert!(OverrideDeadline::<T>::contains_key(id));
+        assert_eq!(T::Currency::balance(&proposer), MIN_PROPOSAL_STAKE);
     }
 
     #[benchmark]
@@ -160,11 +229,24 @@ mod benchmarks {
         let id = ProposalId([7u8; 32]);
         seed_proposal::<T>(id, ProposalStatus::Rejected, 0u64);
         VetoRejected::<T>::insert(id, ());
+        // RV15: ventana abierta, peso respaldado por saldo y la lista de respaldo casi
+        // llena (peor caso). Y rama cara: el override ALCANZA el umbral y aprueba.
+        OverrideDeadline::<T>::insert(id, 1_000_000u64);
+        fund::<T>(&caller);
+        seed_backing::<T>(
+            &caller,
+            T::MaxActiveVotes::get().saturating_sub(1),
+            1_000_000u64,
+        );
 
         #[extrinsic_call]
-        override_council_veto(RawOrigin::Signed(caller.clone()), id, 100u128);
+        override_council_veto(RawOrigin::Signed(caller.clone()), id, MIN_PROPOSAL_STAKE);
 
         assert!(OverrideVotes::<T>::contains_key(id, &caller));
+        assert!(matches!(
+            Proposals::<T>::get(id).unwrap().status,
+            ProposalStatus::Approved
+        ));
     }
 
     #[benchmark]
@@ -220,6 +302,34 @@ mod benchmarks {
 
         let content_id = crate::emergency_content_id(&EM_TITLE, &EM_BODY);
         assert!(EmergencyEndorsements::<T>::contains_key(content_id, &caller));
+    }
+
+    #[benchmark]
+    fn unlock_vote_funds() {
+        // Peor caso: lista de respaldo LLENA, la mitad vencida (until = 1) y la otra
+        // mitad viva → se poda, se recalcula el máximo y se reescribe la lista.
+        let caller: T::AccountId = whitelisted_caller();
+        let votante: T::AccountId = account("votante", 0, 0);
+        fund::<T>(&votante);
+        let max = T::MaxActiveVotes::get();
+        let vencidos = max / 2;
+        seed_backing::<T>(&votante, vencidos, 1u64);
+        for i in vencidos..max {
+            Pallet::<T>::back_vote_with_funds(
+                &votante,
+                ProposalId([100u8.wrapping_add(i as u8); 32]),
+                BackingKind::Vote,
+                500u128,
+                1_000_000u64,
+            )
+            .expect("respaldo vivo");
+        }
+        frame_system::Pallet::<T>::set_block_number(2u32.into());
+
+        #[extrinsic_call]
+        unlock_vote_funds(RawOrigin::Signed(caller), votante.clone());
+
+        assert_eq!(VoteLocks::<T>::get(&votante).len() as u32, max - vencidos);
     }
 
     impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(), crate::mock::Test);

@@ -31,6 +31,9 @@ impl frame_system::Config for Test {
 impl pallet_balances::Config for Test {
     type AccountStore = System;
     type Balance = u128;
+    // RV15: governance congela el OGC que respalda un voto.
+    type FreezeIdentifier = RuntimeFreezeReason;
+    type MaxFreezes = frame_support::traits::VariantCountOf<RuntimeFreezeReason>;
 }
 
 frame_support::parameter_types! {
@@ -42,6 +45,9 @@ frame_support::parameter_types! {
 impl origin_chain_governance::Config for Test {
     type RuntimeEvent = RuntimeEvent;
     type Currency = Balances;
+    type RuntimeFreezeReason = RuntimeFreezeReason;
+    // Bajo a propósito: el límite de votos vivos tiene que poder probarse.
+    type MaxActiveVotes = frame_support::traits::ConstU32<4>;
     type TreasuryPalletId = TestTreasuryPalletId;
     type WeightInfo = ();
 }

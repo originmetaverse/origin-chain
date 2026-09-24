@@ -531,6 +531,11 @@ parameter_types! {
 impl origin_chain_governance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type Currency = crate::Balances;
+    // RV15: el OGC que respalda un voto queda congelado (freeze) mientras el voto
+    // pueda cambiar un resultado. `MaxFreezes` de Balances cuenta sola la variante.
+    type RuntimeFreezeReason = RuntimeFreezeReason;
+    // RV15: votos VIVOS simultáneos por cuenta (los vencidos se descartan solos).
+    type MaxActiveVotes = frame_support::traits::ConstU32<32>;
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
     type WeightInfo = origin_chain_governance::weights::SubstrateWeight<Runtime>;
