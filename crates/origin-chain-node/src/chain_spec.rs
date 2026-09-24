@@ -181,19 +181,92 @@ pub fn load_spec(name: &str) -> Result<Value, String> {
     }
 }
 
+/// El chain spec del node: sin extensiones (sin relay chain ni fork blocks).
+type NodeChainSpec = sc_service::GenericChainSpec;
+
+/// ChainSpec REAL para `origin-chain-node run`: el WASM verdadero del runtime y el
+/// genesis de sus presets, construido con `sc_service::GenericChainSpec`.
+///
+/// Es distinto de [`load_spec`], que sigue sirviendo a `build-spec` con el JSON
+/// armado a mano y `code: "0x"`. Con ese `code` vacío ningún node puede ejecutar
+/// el bloque génesis; con éste sí.
+///
+/// Acepta `dev` / `local` o la RUTA a un chain spec JSON. `mainnet` se rechaza a
+/// propósito: sus validadores son llaves placeholder `CA FE 00…04…` que nadie posee
+/// (gate L-3 de `docs/ORIGIN_CHAIN_LISTA_PARA_LANZAR_V1.md` del monorepo) — un node
+/// arrancado con ese génesis no produciría un bloque jamás, y lo haría en silencio.
+pub fn node_chain_spec(id: &str) -> Result<Box<dyn sc_service::ChainSpec>, String> {
+    let (name, chain_id, chain_type, preset) = match id {
+        "" | "dev" | "development" => (
+            "Origin Chain Development",
+            CHAIN_ID_DEVELOPMENT,
+            sc_service::ChainType::Development,
+            genesis_config_presets::PRESET_DEVELOPMENT,
+        ),
+        "local" | "local_testnet" => (
+            "Origin Chain Local Testnet",
+            CHAIN_ID_LOCAL_TESTNET,
+            sc_service::ChainType::Local,
+            genesis_config_presets::PRESET_LOCAL_TESTNET,
+        ),
+        "mainnet" | "mainnet_genesis" => {
+            return Err(
+                "el génesis de mainnet aún tiene validadores placeholder sin llave \
+                        (gate L-3): no se arranca un node con él. Genera el chain spec \
+                        con las llaves reales y pásalo como ruta a --chain."
+                    .into(),
+            )
+        }
+        path => {
+            return NodeChainSpec::from_json_file(path.into())
+                .map(|spec| Box::new(spec) as Box<dyn sc_service::ChainSpec>)
+        }
+    };
+    let wasm = origin_chain_runtime::WASM_BINARY.ok_or_else(|| {
+        "este binario se compiló sin el WASM del runtime: \
+         cargo build -p origin-chain-node --features wasm-build"
+            .to_string()
+    })?;
+    let properties = chain_properties().as_object().cloned().unwrap_or_default();
+    Ok(Box::new(
+        NodeChainSpec::builder(wasm, None)
+            .with_name(name)
+            .with_id(chain_id)
+            .with_chain_type(chain_type)
+            .with_protocol_id(PROTOCOL_ID)
+            .with_properties(properties)
+            .with_genesis_config_preset_name(preset)
+            .build(),
+    ))
+}
+
 /// Serialize chain spec canonical a JSON string canonical (pretty o raw canonical).
 pub fn serialize_chain_spec(spec: &Value, raw: bool) -> Result<String, String> {
     if raw {
         serde_json::to_string(spec).map_err(|e| format!("JSON serialization canonical: {e}"))
     } else {
-        serde_json::to_string_pretty(spec)
-            .map_err(|e| format!("JSON serialization canonical: {e}"))
+        serde_json::to_string_pretty(spec).map_err(|e| format!("JSON serialization canonical: {e}"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `run --chain mainnet` se rechaza POR EL GÉNESIS, no por casualidad. Sin el
+    /// brazo `mainnet`, el id caería en la rama de ruta y también fallaría — como
+    /// «fichero no encontrado». Por eso el test exige la razón (gate L-3) y no sólo
+    /// el error: sin ella pasaría con y sin la salvaguarda.
+    #[test]
+    fn run_rechaza_el_genesis_de_mainnet_con_validadores_placeholder() {
+        for id in ["mainnet", "mainnet_genesis"] {
+            let err = node_chain_spec(id).err().expect("mainnet debe rechazarse");
+            assert!(
+                err.contains("gate L-3"),
+                "{id}: rechazado por otra razón: {err}"
+            );
+        }
+    }
 
     #[test]
     fn development_chain_spec_builds_canonical() {

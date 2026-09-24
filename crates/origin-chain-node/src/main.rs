@@ -35,31 +35,27 @@
 //! posibles canonical están a la vista canonical, BM V2 incluida canonical.
 
 mod chain_spec;
-// Slice 4 Paso 4c (v0.0.49): módulos sc-service `service.rs` + `rpc.rs` escritos
-// pero NO compilados aún — ver bloqueo arquitectural documentado abajo.
+mod rpc;
+mod service;
+// Slice 4 Paso 4c: `service.rs` + `rpc.rs` compilan y `run` arranca el node.
 //
-// BLOQUEO (hallazgo v0.0.49): las crates sc-*/sp- consensus PUBLICADAS en
-// crates.io (sc-consensus-aura 0.52.0 + sp-consensus-aura 0.45.0) tienen una API
-// DISTINTA al git tag polkadot-stable2509-3 bajo el MISMO número de versión.
-// El tag usa `sc_consensus_aura::standalone::slot_duration_at` +
-// `sp_consensus_aura::inherents::InherentDataProvider::from_timestamp_and_slot_duration`;
-// las publicadas tienen `slot_duration_at` en root y NO tienen un slot
-// `InherentDataProvider` (Slot no implementa el trait). polkadot-sdk reusa
-// números de versión con cambios git no publicados.
+// El «bloqueo arquitectural» que los tuvo fuera del build desde v0.0.49 era un
+// diagnóstico FALSO (Charon, medido el 2026-09-23). Decía que las crates publicadas
+// `sc-consensus-aura 0.52.0` y `sp-consensus-aura 0.45.0` no tenían
+// `standalone::slot_duration_at` ni `from_timestamp_and_slot_duration` y que había que
+// migrar todo a git. Las dos funciones están ahí, en crates.io. La causa real era que
+// el workspace mezclaba dos releases de polkadot-sdk: las `sc-*` del cliente en
+// `sp-runtime 43` y las `frame-*` del runtime en `sp-runtime 44` — 36 crates del
+// núcleo duplicadas, y errores de la forma «`Block` no satisface `Block»` (el mismo
+// tipo en dos copias). La cura fue alinear diez versiones del `Cargo.toml`; el runtime
+// no se tocó. Detalle en `docs/ORIGIN_CHAIN_LISTA_PARA_LANZAR_V1.md` del monorepo.
 //
-// Construir un node service real requiere migrar TODO el stack sc-*/sp- consensus
-// a git sources del tag stable2509-3 — la misma cirugía de duplicate-crate que
-// golpeó pallet-revive (Ship 2 v0.0.39). Es una decisión arquitectural para David.
-// Ver docs/SLICE_4_SC_SERVICE_IMPLEMENTATION_PLAN_V1.md §10 (finding) para opciones.
-//
-// `service.rs`/`rpc.rs` se conservan como archivos (no `mod`-declarados) para la
-// siguiente fase. El core2 yanked unblock (Cargo.toml + vendor/) SÍ quedó resuelto
-// — era el blocker real de resolución que difirió sc-service 3 sesiones.
+// En macOS 27 el linker necesita `SDKROOT` apuntando al SDK 26.x de Xcode: el SDK de
+// las Command Line Tools declara la arquitectura `arm64e.x1`, que ld no reconoce.
 
 use clap::{Parser, Subcommand};
-use origin_chain_runtime::{
-    genesis_config_presets, IMPL_NAME, RUNTIME_VERSION, SPEC_NAME,
-};
+use origin_chain_runtime::{genesis_config_presets, Block, IMPL_NAME, RUNTIME_VERSION, SPEC_NAME};
+use sc_cli::SubstrateCli;
 use sp_genesis_builder::PresetId;
 
 /// Canonical CLI structure para `origin-chain-node` binary canonical.
@@ -108,6 +104,44 @@ enum Command {
         #[arg(long)]
         raw: bool,
     },
+    /// Arranca el node: produce bloques (Aura), los finaliza (GRANDPA) y sirve RPC.
+    ///
+    /// `origin-chain-node run --dev` levanta una cadena de un solo validador (Alice)
+    /// con estado temporal. Requiere un binario compilado con `--features wasm-build`.
+    Run(Box<sc_cli::RunCmd>),
+}
+
+/// El node visto por `sc-cli`: nombre, versión y de dónde sale cada chain spec.
+struct NodeCli;
+
+impl SubstrateCli for NodeCli {
+    fn impl_name() -> String {
+        IMPL_NAME.into()
+    }
+
+    fn impl_version() -> String {
+        env!("CARGO_PKG_VERSION").into()
+    }
+
+    fn description() -> String {
+        "Origin Chain — Pilar 4 de Origin Metaverse".into()
+    }
+
+    fn author() -> String {
+        env!("CARGO_PKG_AUTHORS").into()
+    }
+
+    fn support_url() -> String {
+        "https://git.originmetaverse.com/davidherran/arkhe-origin-chain".into()
+    }
+
+    fn copyright_start_year() -> i32 {
+        2026
+    }
+
+    fn load_spec(&self, id: &str) -> Result<Box<dyn sc_service::ChainSpec>, String> {
+        chain_spec::node_chain_spec(id)
+    }
 }
 
 fn main() {
@@ -118,7 +152,31 @@ fn main() {
         Some(Command::PrintPreset { id }) => print_preset(&id),
         Some(Command::Info) => print_info(),
         Some(Command::BuildSpec { chain, raw }) => build_spec(&chain, raw),
+        Some(Command::Run(cmd)) => {
+            if let Err(e) = run_node(&cmd) {
+                eprintln!("❌ {e}");
+                std::process::exit(1);
+            }
+        }
     }
+}
+
+/// Arranca el node con el backend de red que pida la configuración (litep2p por
+/// defecto en esta release, libp2p con `--network-backend libp2p`).
+fn run_node(cmd: &sc_cli::RunCmd) -> sc_cli::Result<()> {
+    let runner = NodeCli.create_runner(cmd)?;
+    runner.run_node_until_exit(|config| async move {
+        match config.network.network_backend {
+            sc_network::config::NetworkBackendType::Libp2p => service::new_full::<
+                sc_network::NetworkWorker<Block, <Block as sp_runtime::traits::Block>::Hash>,
+            >(config)
+            .map_err(sc_cli::Error::Service),
+            sc_network::config::NetworkBackendType::Litep2p => {
+                service::new_full::<sc_network::Litep2pNetworkBackend>(config)
+                    .map_err(sc_cli::Error::Service)
+            }
+        }
+    })
 }
 
 fn print_version() {

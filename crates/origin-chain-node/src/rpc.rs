@@ -6,34 +6,36 @@
 use std::sync::Arc;
 
 use jsonrpsee::RpcModule;
-use origin_chain_runtime::{AccountId, Balance, Block, Nonce};
 use sc_transaction_pool_api::TransactionPool;
-use sp_api::ProvideRuntimeApi;
-use sp_block_builder::BlockBuilder;
-use sp_blockchain::{Error as BlockChainError, HeaderBackend, HeaderMetadata};
+
+use crate::service::FullClient;
+
+// El client es CONCRETO (`FullClient`), no un `C` genérico como en el template.
+//
+// El template puede ser genérico porque su node trabaja sobre `opaque::Block`, que no
+// menciona la cuenta. El nuestro trabaja sobre el `Block` completo del runtime (sobre
+// él están los `impl_runtime_apis!`), y ese tipo lleva dentro `ChainAccountId`, que es
+// una PROYECCIÓN: `<<MultiSignature as Verify>::Signer as IdentifyAccount>::AccountId`.
+// Dentro de un where-clause genérico rustc no la normaliza a `AccountId32`: el bound
+// `C: ProvideRuntimeApi<Block>` queda escrito con una forma del tipo y `System` lo
+// pide con la otra, y el compilador informa de que un bound declarado en la propia
+// firma «no se satisface» (6 errores, medido el 2026-09-23). Con el tipo concreto no
+// hay nada que normalizar en el param-env y los bounds se comprueban sobre el client
+// real — que es además el único que este node construye.
 
 /// Dependencias completas para construir los RPC del node.
-pub struct FullDeps<C, P> {
+pub struct FullDeps<P> {
     /// El client del node.
-    pub client: Arc<C>,
+    pub client: Arc<FullClient>,
     /// El transaction pool del node.
     pub pool: Arc<P>,
 }
 
 /// Instancia los RPC handlers completos (System + TransactionPayment).
-pub fn create_full<C, P>(
-    deps: FullDeps<C, P>,
+pub fn create_full<P>(
+    deps: FullDeps<P>,
 ) -> Result<RpcModule<()>, Box<dyn std::error::Error + Send + Sync>>
 where
-    C: ProvideRuntimeApi<Block>
-        + HeaderBackend<Block>
-        + HeaderMetadata<Block, Error = BlockChainError>
-        + Send
-        + Sync
-        + 'static,
-    C::Api: substrate_frame_rpc_system::AccountNonceApi<Block, AccountId, Nonce>
-        + pallet_transaction_payment_rpc::TransactionPaymentRuntimeApi<Block, Balance>
-        + BlockBuilder<Block>,
     P: TransactionPool + 'static,
 {
     use pallet_transaction_payment_rpc::{TransactionPayment, TransactionPaymentApiServer};
