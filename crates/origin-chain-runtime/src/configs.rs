@@ -87,6 +87,8 @@ parameter_types! {
     pub const SS58Prefix: u16 = SS58_PREFIX;
     /// Block hash count canonical wrapped.
     pub const BlockHashCount: BlockNumber = BLOCK_HASH_COUNT;
+    /// La versión que el runtime cree tener. Ver `type Version` abajo.
+    pub const Version: sp_version::RuntimeVersion = crate::VERSION;
 }
 
 #[derive_impl(frame_system::config_preludes::SolochainDefaultConfig)]
@@ -112,6 +114,23 @@ impl frame_system::Config for Runtime {
     /// ningún efecto en el runtime. Lo que RV13 sí arregló de verdad es el `proof_size`
     /// y el `ref_time` de ejecución, que no pasan por `DbWeight`.
     type DbWeight = frame_support::weights::constants::RocksDbWeight;
+    /// **La versión que el runtime cree tener.** Faltaba, y por eso era `spec 0`.
+    ///
+    /// Mismo agujero que `DbWeight`: `SolochainDefaultConfig` trae `type Version = ();`,
+    /// es decir `RuntimeVersion::default()` (nombre vacío, `spec 0`, `tx 0`), mientras el
+    /// RPC anunciaba `VERSION`. Rompía tres cosas, medidas el 2026-10-07 en el E2E de RV16:
+    ///
+    /// 1. **Ningún wallet podía firmar.** Un wallet firma con la versión que lee del RPC
+    ///    y `CheckSpecVersion`/`CheckTxVersion` reconstruyen el payload con esta: `0 ≠ 16`
+    ///    y el nodo respondía `bad signature` a Alice firmando como polkadot.js.
+    /// 2. **`set_code` fallaba:** `can_set_code` compara el nombre del WASM nuevo con
+    ///    este (`"origin-chain"` contra `""`) → `InvalidSpecName`.
+    /// 3. **Las migraciones no corrían nunca:** `Executive::runtime_upgraded` compara
+    ///    `LastRuntimeUpgrade` con esta versión, y `0` contra `0` nunca es una subida.
+    ///
+    /// Nadie lo vio en 16 specs porque ningún test firmaba un extrinsic por el canal de
+    /// un wallet: los del pallet llaman a las funciones directamente.
+    type Version = Version;
 }
 
 // ============================================================
