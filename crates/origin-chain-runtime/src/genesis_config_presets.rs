@@ -615,7 +615,7 @@ mod tests {
         use crate::{Balances, Governance, RuntimeFreezeReason, RuntimeOrigin, System};
         use frame_support::assert_ok;
         use frame_support::traits::fungible::{Inspect, InspectFreeze};
-        use origin_chain_governance::{FreezeReason, MIN_PROPOSAL_STAKE};
+        use origin_chain_governance::{FreezeReason, MIN_PROPOSAL_STAKE, MIN_VOTING_PERIOD_BLOCKS};
         use origin_chain_types::VoteStance;
 
         let json = get_preset(&PresetId::from(PRESET_LOCAL_TESTNET)).expect("preset");
@@ -628,7 +628,7 @@ mod tests {
             let bob = account_from_sr25519(BOB_SR25519);
             let charlie = account_from_sr25519(CHARLIE_SR25519);
 
-            let (titulo, cuerpo, periodo) = ([1u8; 32], [2u8; 32], 100u64);
+            let (titulo, cuerpo, periodo) = ([1u8; 32], [2u8; 32], MIN_VOTING_PERIOD_BLOCKS);
             assert_ok!(Governance::submit_proposal(
                 RuntimeOrigin::signed(alice.clone()),
                 titulo,
@@ -675,5 +675,23 @@ mod tests {
                 1,
             ));
         });
+    }
+
+    /// RV16: el quórum de override del runtime es el 10% del suministro que
+    /// ratifica PILAR_4 §6.6 (100M OGC). Sin este test, un typo como `{ 100_000_000 }`
+    /// sin `* OGC` (10^-10 OGC) o `ConstU128<0>` pasaba toda la suite (revisión de
+    /// RV16). `integrity_test` exige además que supere el bond de una propuesta.
+    #[test]
+    fn quorum_de_override_del_runtime() {
+        use frame_support::traits::Get;
+        let quorum: u128 =
+            <<crate::Runtime as origin_chain_governance::Config>::MinOverrideQuorum as Get<u128>>::get();
+        assert_eq!(quorum, 100_000_000 * crate::configs::OGC);
+        assert_eq!(
+            quorum,
+            crate::configs::OGC * 1_000_000_000 / 10,
+            "10% del suministro"
+        );
+        assert!(quorum > origin_chain_governance::MIN_PROPOSAL_STAKE);
     }
 }

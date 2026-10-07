@@ -48,6 +48,11 @@ impl origin_chain_governance::Config for Test {
     type RuntimeFreezeReason = RuntimeFreezeReason;
     // Bajo a propósito: el límite de votos vivos tiene que poder probarse.
     type MaxActiveVotes = frame_support::traits::ConstU32<4>;
+    // RV16: quórum mínimo de override del mock = DOS bonds (2.000 OGC). Por encima del
+    // bond a propósito, como en el runtime (100M OGC frente a 1.000): con el quórum
+    // igual al bond, el proponente revertía solo con el bond devuelto (revisión de RV16).
+    type MinOverrideQuorum =
+        frame_support::traits::ConstU128<{ 2 * crate::pallet::MIN_PROPOSAL_STAKE }>;
     type TreasuryPalletId = TestTreasuryPalletId;
     type WeightInfo = ();
 }

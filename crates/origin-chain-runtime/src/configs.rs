@@ -536,6 +536,11 @@ impl origin_chain_governance::Config for Runtime {
     type RuntimeFreezeReason = RuntimeFreezeReason;
     // RV15: votos VIVOS simultáneos por cuenta (los vencidos se descartan solos).
     type MaxActiveVotes = frame_support::traits::ConstU32<32>;
+    // RV16: participación mínima para revertir un veto del council: 100M OGC, el 10%
+    // del suministro que ratifica PILAR_4 §6.6 como quórum («10% quorum»). Es un
+    // parámetro de la constitución del DAO y lo fija David; mientras, este. Lo pinna
+    // `quorum_de_override_del_runtime` (genesis_config_presets.rs).
+    type MinOverrideQuorum = frame_support::traits::ConstU128<{ 100_000_000 * OGC }>;
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
     type WeightInfo = origin_chain_governance::weights::SubstrateWeight<Runtime>;

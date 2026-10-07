@@ -94,7 +94,13 @@ mod benchmarks {
         fund::<T>(&caller);
 
         #[extrinsic_call]
-        submit_proposal(RawOrigin::Signed(caller), [1u8; 32], [2u8; 32], 1_000u64, MIN_PROPOSAL_STAKE);
+        submit_proposal(
+            RawOrigin::Signed(caller),
+            [1u8; 32],
+            [2u8; 32],
+            MIN_VOTING_PERIOD_BLOCKS,
+            MIN_PROPOSAL_STAKE,
+        );
 
         assert_eq!(Proposals::<T>::iter().count(), 1);
     }
@@ -230,7 +236,7 @@ mod benchmarks {
         seed_proposal::<T>(id, ProposalStatus::Rejected, 0u64);
         VetoRejected::<T>::insert(id, ());
         // RV15: ventana abierta, peso respaldado por saldo y la lista de respaldo casi
-        // llena (peor caso). Y rama cara: el override ALCANZA el umbral y aprueba.
+        // llena (peor caso). RV16: el voto ya no decide nada; eso es finalize_override.
         OverrideDeadline::<T>::insert(id, 1_000_000u64);
         fund::<T>(&caller);
         seed_backing::<T>(
@@ -243,10 +249,6 @@ mod benchmarks {
         override_council_veto(RawOrigin::Signed(caller.clone()), id, MIN_PROPOSAL_STAKE);
 
         assert!(OverrideVotes::<T>::contains_key(id, &caller));
-        assert!(matches!(
-            Proposals::<T>::get(id).unwrap().status,
-            ProposalStatus::Approved
-        ));
     }
 
     #[benchmark]
@@ -330,6 +332,49 @@ mod benchmarks {
         unlock_vote_funds(RawOrigin::Signed(caller), votante.clone());
 
         assert_eq!(VoteLocks::<T>::get(&votante).len() as u32, max - vencidos);
+    }
+
+    #[benchmark]
+    fn uphold_council_veto() {
+        // Mismo peor caso que override_council_veto, por el otro lado.
+        let caller: T::AccountId = whitelisted_caller();
+        let id = ProposalId([7u8; 32]);
+        seed_proposal::<T>(id, ProposalStatus::Rejected, 0u64);
+        VetoRejected::<T>::insert(id, ());
+        OverrideDeadline::<T>::insert(id, 1_000_000u64);
+        fund::<T>(&caller);
+        seed_backing::<T>(
+            &caller,
+            T::MaxActiveVotes::get().saturating_sub(1),
+            1_000_000u64,
+        );
+
+        #[extrinsic_call]
+        uphold_council_veto(RawOrigin::Signed(caller.clone()), id, MIN_PROPOSAL_STAKE);
+
+        assert!(UpholdVotes::<T>::contains_key(id, &caller));
+    }
+
+    #[benchmark]
+    fn finalize_override() {
+        // Rama cara: el override REVIERTE el veto (escribe la propuesta y el evento).
+        let caller: T::AccountId = whitelisted_caller();
+        let id = ProposalId([7u8; 32]);
+        seed_proposal::<T>(id, ProposalStatus::Rejected, 0u64);
+        VetoRejected::<T>::insert(id, ());
+        OverrideDeadline::<T>::insert(id, 1u64);
+        OverrideQuorum::<T>::insert(id, T::MinOverrideQuorum::get());
+        OverrideStakeTotal::<T>::insert(id, T::MinOverrideQuorum::get().max(1));
+        frame_system::Pallet::<T>::set_block_number(2u32.into());
+
+        #[extrinsic_call]
+        finalize_override(RawOrigin::Signed(caller), id);
+
+        assert!(matches!(
+            Proposals::<T>::get(id).unwrap().status,
+            ProposalStatus::Approved
+        ));
+        assert!(!OverrideDeadline::<T>::contains_key(id));
     }
 
     impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(), crate::mock::Test);

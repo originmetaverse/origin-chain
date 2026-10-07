@@ -27,7 +27,13 @@ use origin_chain_types::{AccountId, VoteStance};
 
 const TITLE_HASH: [u8; 32] = [10u8; 32];
 const BODY_HASH: [u8; 32] = [20u8; 32];
-const VOTING_PERIOD: u64 = 100;
+/// RV16: el periodo de los tests es el mínimo legal (48 h). Antes era 100 bloques,
+/// que hoy rechaza `submit_proposal`.
+const VOTING_PERIOD: u64 = crate::pallet::MIN_VOTING_PERIOD_BLOCKS;
+/// Un bloque claramente posterior al fin del periodo de `submit_default` (inicio
+/// en el bloque 1). Sustituye a los `run_to_block(200)` que suponían un periodo
+/// de 100 bloques.
+const TRAS_EL_PERIODO: u64 = 1 + VOTING_PERIOD + 100;
 
 fn submit_default(origin: frame_system::pallet_prelude::OriginFor<Test>) -> ProposalId {
     let alice_bytes = alice_account_bytes();
@@ -187,7 +193,7 @@ fn scenario_7_finalize_approved_yes_majority_canonical() {
         assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 500));
 
         // Advance past voting period
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
 
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
@@ -214,7 +220,7 @@ fn scenario_8_finalize_rejected_nay_majority_canonical() {
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 300));
         assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 700));
 
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
 
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
@@ -239,7 +245,7 @@ fn scenario_8b_finalize_tie_rejected_canonical() {
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 500));
         assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 500));
 
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
 
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
@@ -262,7 +268,7 @@ fn scenario_9_vote_closed_period_rejected_canonical() {
         let id = submit_default(alice_origin());
 
         // Advance past voting period
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
 
         // Vote after end_block → VotingPeriodClosed
         assert_noop!(
@@ -650,21 +656,29 @@ fn override_scenario_2_successful_override_canonical() {
         let proposal = Proposals::<Test>::get(id).unwrap();
         assert!(matches!(proposal.status, ProposalStatus::Rejected));
 
-        // Community supermajority override canonical
-        // baseline = stake + yes + nay + abstain = MIN_PROPOSAL_STAKE (no votes cast)
-        // required = ceil(baseline × 4 / 5)
-        let baseline = MIN_PROPOSAL_STAKE;
-        let required = (baseline * 4 + 4) / 5;
-
-        // Bob casts override con stake = required (enough)
+        // RV16: Bob vota revertir con el quórum mínimo (sin votos previos, el quórum
+        // es MinOverrideQuorum = 2 × MIN_PROPOSAL_STAKE en el mock) y nadie sostiene.
         assert_ok!(Governance::override_council_veto(
             bob_origin(),
             id,
-            required,
+            2 * MIN_PROPOSAL_STAKE,
         ));
+        // El voto no voltea nada: el resultado se decide al cerrar la ventana.
+        assert!(matches!(
+            Proposals::<Test>::get(id).unwrap().status,
+            ProposalStatus::Rejected
+        ));
+        let cierre = crate::OverrideDeadline::<Test>::get(id).expect("ventana");
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(charlie_origin(), id));
 
         let proposal_after = Proposals::<Test>::get(id).unwrap();
         assert!(matches!(proposal_after.status, ProposalStatus::Approved));
+        System::assert_last_event(RuntimeEvent::Governance(Event::CouncilVetoOverridden {
+            id,
+            override_stake: 2 * MIN_PROPOSAL_STAKE,
+            total_community_stake: 2 * MIN_PROPOSAL_STAKE,
+        }));
     });
 }
 
@@ -881,7 +895,7 @@ fn treasury_scenario_3_insufficient_balance_rejected_canonical() {
         // Setup approved proposal
         let id = submit_default(alice_origin());
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
         // Try disburse 200 (exceeds 100 balance)
@@ -908,7 +922,7 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
         // Setup approved proposal
         let id = submit_default(alice_origin());
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
         // Disburse 300_000 canonical
@@ -951,7 +965,7 @@ fn override_no_puede_revertir_un_rechazo_por_voto_popular() {
         // La comunidad la rechaza en las urnas (Nay > Aye).
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 100));
         assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, 900));
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
         let p = Proposals::<Test>::get(id).unwrap();
         assert!(matches!(p.status, ProposalStatus::Rejected), "rechazada por voto");
@@ -977,7 +991,7 @@ fn treasury_disbursement_es_single_use_anti_replay() {
         assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
         let id = submit_default(alice_origin());
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
         // Primer desembolso: OK.
@@ -1054,7 +1068,7 @@ fn bond_se_retiene_al_someter_y_se_devuelve_al_finalizar() {
         assert_eq!(bal(&alice_account()), before - MIN_PROPOSAL_STAKE, "bond retenido");
         assert_eq!(bal(&bond_acct), MIN_PROPOSAL_STAKE, "og/props tiene el bond");
         // Finaliza (sin votos → Rejected) → bond devuelto íntegro.
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
         assert_eq!(bal(&alice_account()), before, "bond devuelto al finalizar");
         assert_eq!(bal(&bond_acct), 0, "cuenta-bond vacía");
@@ -1090,7 +1104,13 @@ fn submit_rechazado_si_no_alcanza_para_el_bond() {
         )
         .into();
         assert_noop!(
-            Governance::submit_proposal(pobre, [7u8; 32], [8u8; 32], 100, MIN_PROPOSAL_STAKE),
+            Governance::submit_proposal(
+                pobre,
+                [7u8; 32],
+                [8u8; 32],
+                VOTING_PERIOD,
+                MIN_PROPOSAL_STAKE
+            ),
             Error::<Test>::StakeInsufficientBalance
         );
     });
@@ -1133,7 +1153,7 @@ fn scenario_10_lifecycle_walkthrough_canonical() {
         assert_eq!(proposal.nay_weight, 1000);
 
         // Step 3: advance + finalize canonical
-        run_to_block(200);
+        run_to_block(TRAS_EL_PERIODO);
         assert_ok!(Governance::finalize_proposal(alice_origin(), id));
 
         // Verify final status canonical
@@ -1252,7 +1272,7 @@ fn el_ogc_que_respalda_un_voto_no_sale_de_la_cuenta_mientras_el_voto_vive() {
 fn el_freeze_real_es_el_mayor_de_los_votos_vivos_no_el_ultimo() {
     new_test_ext().execute_with(|| {
         let corta = submit_default(alice_origin());
-        let larga = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        let larga = propuesta_con_periodo(11, 2 * VOTING_PERIOD);
         let saldo = Balances::free_balance(bob_account());
         assert_ok!(Governance::cast_vote(
             bob_origin(),
@@ -1292,7 +1312,7 @@ fn el_freeze_real_es_el_mayor_de_los_votos_vivos_no_el_ultimo() {
 fn al_vencer_el_voto_grande_solo_queda_congelado_el_pequeno_que_sigue_vivo() {
     new_test_ext().execute_with(|| {
         let corta = submit_default(alice_origin());
-        let larga = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        let larga = propuesta_con_periodo(11, 2 * VOTING_PERIOD);
         assert_ok!(Governance::cast_vote(
             bob_origin(),
             larga,
@@ -1462,7 +1482,7 @@ fn un_voto_vencido_no_revive_con_el_siguiente() {
 fn el_mismo_ogc_entero_vota_en_dos_propuestas() {
     new_test_ext().execute_with(|| {
         let p1 = submit_default(alice_origin());
-        let p2 = propuesta_con_periodo(11, 3 * VOTING_PERIOD);
+        let p2 = propuesta_con_periodo(11, 2 * VOTING_PERIOD);
         let saldo = Balances::free_balance(bob_account());
         assert_ok!(Governance::cast_vote(
             bob_origin(),
@@ -1615,7 +1635,7 @@ fn el_limite_es_de_votos_vivos_y_los_vencidos_no_ocupan_sitio() {
         let corta = submit_default(alice_origin());
         let mut largas = Vec::new();
         for semilla in 11..15u8 {
-            largas.push(propuesta_con_periodo(semilla, 3 * VOTING_PERIOD));
+            largas.push(propuesta_con_periodo(semilla, 2 * VOTING_PERIOD));
         }
         assert_ok!(Governance::cast_vote(
             bob_origin(),
@@ -1644,5 +1664,531 @@ fn el_limite_es_de_votos_vivos_y_los_vencidos_no_ocupan_sitio() {
             10
         ));
         assert_eq!(crate::VoteLocks::<Test>::get(bob_account()).len(), 4);
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RV16 — el override de un veto del council es un 4/5 REAL de la comunidad.
+// Doctrina: council veta con 2/3, la comunidad revierte con 4/5. Hallazgo C3
+// de SUPER_AUDIT_V1, demostrado otra vez por la revisión adversaria de RV15.
+// ═══════════════════════════════════════════════════════════════
+
+/// 1 OGC en unidades base (MIN_PROPOSAL_STAKE son 1.000 OGC). Los importes de los
+/// tests de RV16 van en OGC reales: el quórum del mock es 1.000 OGC, y con unidades
+/// base sueltas ningún override lo alcanzaría (me pasó al escribirlos).
+const OGC: u128 = MIN_PROPOSAL_STAKE / 1_000;
+
+/// Council de 1 (Alice) y propuesta de Alice vetada en el acto (bloque 1).
+fn propuesta_vetada() -> (ProposalId, u64) {
+    use crate::pallet::CouncilRole;
+    use frame_support::dispatch::RawOrigin;
+    assert_ok!(Governance::add_council_member(
+        RawOrigin::Root.into(),
+        alice_account(),
+        CouncilRole::Chair,
+    ));
+    let id = submit_default(alice_origin());
+    assert_ok!(Governance::veto_proposal(alice_origin(), id));
+    let cierre = crate::OverrideDeadline::<Test>::get(id).expect("el veto abre la ventana");
+    (id, cierre)
+}
+
+fn estado(id: ProposalId) -> ProposalStatus {
+    Proposals::<Test>::get(id).expect("propuesta").status
+}
+
+/// C3: el bond que el veto devuelve no basta para revertirlo. El quórum (aquí 2.000
+/// OGC; 100M en el runtime) está por encima del bond (1.000) a propósito, y lo exige
+/// `integrity_test`. La primera versión de este test usaba 800 OGC y pasaba porque
+/// 800 no llegaba a un quórum IGUAL al bond: con el bond entero, revertía (revisión
+/// de RV16). Ahora el bond entero no basta, y el doble sí, si nadie sostiene.
+#[test]
+fn el_bond_devuelto_no_basta_para_revertir_el_veto() {
+    for (revertir, revierte) in [(MIN_PROPOSAL_STAKE, false), (2 * MIN_PROPOSAL_STAKE, true)] {
+        new_test_ext().execute_with(|| {
+            let (id, cierre) = propuesta_vetada();
+            assert_ok!(Governance::override_council_veto(
+                alice_origin(),
+                id,
+                revertir
+            ));
+            run_to_block(cierre + 1);
+            assert_ok!(Governance::finalize_override(bob_origin(), id));
+            let aprobada = matches!(estado(id), ProposalStatus::Approved);
+            assert_eq!(aprobada, revierte, "el proponente revierte con {revertir}");
+        });
+    }
+}
+
+/// La regla es MONÓTONA: sostener el veto nunca ayuda a revertirlo. La primera
+/// versión de RV16 contaba sostener para el quórum y la revisión demostró que, con
+/// Aye 9.000 / Nay 1.000, Charlie revertía el veto votando SOSTENER con 1.000, y lo
+/// defendía no votando. Ahora: revertir 9.000 contra quórum 10.000 pasa sin nadie
+/// enfrente, y cada OGC que sostiene solo sube el listón (2.250 aún no, 2.251 sí).
+#[test]
+fn sostener_el_veto_nunca_ayuda_a_revertirlo() {
+    let casos = [
+        (0u128, true),
+        (1_000, true),
+        (2_000, true),
+        (2_250, true),
+        (2_251, false),
+    ];
+    let mut anterior = true;
+    for (sostener, esperado) in casos {
+        let aprobada = new_test_ext().execute_with(|| {
+            use crate::pallet::CouncilRole;
+            use frame_support::dispatch::RawOrigin;
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                alice_account(),
+                CouncilRole::Chair,
+            ));
+            let id = submit_default(alice_origin());
+            assert_ok!(Governance::cast_vote(
+                bob_origin(),
+                id,
+                VoteStance::Aye,
+                9_000 * OGC
+            ));
+            assert_ok!(Governance::cast_vote(
+                charlie_origin(),
+                id,
+                VoteStance::Nay,
+                1_000 * OGC
+            ));
+            assert_ok!(Governance::veto_proposal(alice_origin(), id));
+            let cierre = crate::OverrideDeadline::<Test>::get(id).expect("ventana");
+            assert_ok!(Governance::override_council_veto(
+                bob_origin(),
+                id,
+                9_000 * OGC
+            ));
+            if sostener > 0 {
+                assert_ok!(Governance::uphold_council_veto(
+                    charlie_origin(),
+                    id,
+                    sostener * OGC
+                ));
+            }
+            run_to_block(cierre + 1);
+            assert_ok!(Governance::finalize_override(alice_origin(), id));
+            matches!(estado(id), ProposalStatus::Approved)
+        });
+        assert_eq!(aprobada, esperado, "sostener {sostener} OGC");
+        assert!(
+            anterior || !aprobada,
+            "sostener {sostener} OGC ayudó a revertir"
+        );
+        anterior = aprobada;
+    }
+}
+
+/// Quien quiere el veto puede DEFENDERLO, y el 4/5 se mide sobre la participación:
+/// 4/5 exacto revierte; un poco menos lo sostiene.
+#[test]
+fn quien_voto_nay_puede_sostener_el_veto_y_el_umbral_es_4_de_5_exacto() {
+    for (sostener, revierte) in [(2_000 * OGC, true), (2_000 * OGC + 1, false)] {
+        new_test_ext().execute_with(|| {
+            let (id, cierre) = propuesta_vetada();
+            // 8.000 OGC revertir (Bob) contra `sostener` (Charlie): 8.000/10.000 = 4/5 exacto.
+            assert_ok!(Governance::override_council_veto(
+                bob_origin(),
+                id,
+                8_000 * OGC
+            ));
+            assert_ok!(Governance::uphold_council_veto(
+                charlie_origin(),
+                id,
+                sostener
+            ));
+            run_to_block(cierre + 1);
+            assert_ok!(Governance::finalize_override(alice_origin(), id));
+            let aprobada = matches!(estado(id), ProposalStatus::Approved);
+            assert_eq!(
+                aprobada, revierte,
+                "revertir 8.000 contra sostener {sostener}"
+            );
+        });
+    }
+}
+
+/// Un voto no voltea nada a mitad de ventana: el resultado se decide al cerrarla.
+/// Antes, cruzar el umbral aprobaba en el acto, antes de que nadie pudiera sostener.
+#[test]
+fn el_override_se_decide_al_cerrar_la_ventana_no_al_cruzar_un_umbral() {
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(Governance::override_council_veto(bob_origin(), id, saldo));
+        assert!(
+            matches!(estado(id), ProposalStatus::Rejected),
+            "100% y sigue vetada"
+        );
+
+        run_to_block(cierre);
+        assert_noop!(
+            Governance::finalize_override(alice_origin(), id),
+            Error::<Test>::OverrideWindowOpen
+        );
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(alice_origin(), id));
+        assert!(matches!(estado(id), ProposalStatus::Approved));
+    });
+}
+
+/// El quórum, fijado en el veto, es el MAYOR entre MinOverrideQuorum y la
+/// participación del voto original contando Aye + Nay (la abstención NO cuenta: el
+/// mismo OGC abstenido en muchas propuestas inflaría el quórum de todas sin aparecer
+/// en ninguna ventana). Con Aye 1.000 + Nay 2.000 + Abstain 2.000, el quórum es
+/// 3.000, y revertir solo, sin nadie que sostenga, necesita 4/5 de él: 2.400.
+#[test]
+fn el_quorum_es_aye_mas_nay_del_voto_original_y_se_fija_en_el_veto() {
+    for (revertir, revierte) in [(2_400 * OGC - 1, false), (2_400 * OGC, true)] {
+        new_test_ext().execute_with(|| {
+            use crate::pallet::CouncilRole;
+            use frame_support::dispatch::RawOrigin;
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                alice_account(),
+                CouncilRole::Chair,
+            ));
+            let id = submit_default(alice_origin());
+            assert_ok!(Governance::cast_vote(
+                alice_origin(),
+                id,
+                VoteStance::Aye,
+                1_000 * OGC
+            ));
+            assert_ok!(Governance::cast_vote(
+                bob_origin(),
+                id,
+                VoteStance::Nay,
+                2_000 * OGC
+            ));
+            assert_ok!(Governance::cast_vote(
+                charlie_origin(),
+                id,
+                VoteStance::Abstain,
+                2_000 * OGC
+            ));
+            assert_ok!(Governance::veto_proposal(alice_origin(), id));
+            assert_eq!(crate::OverrideQuorum::<Test>::get(id), Some(3_000 * OGC));
+            let cierre = crate::OverrideDeadline::<Test>::get(id).expect("ventana");
+            assert_ok!(Governance::override_council_veto(
+                bob_origin(),
+                id,
+                revertir
+            ));
+            run_to_block(cierre + 1);
+            assert_ok!(Governance::finalize_override(alice_origin(), id));
+            let aprobada = matches!(estado(id), ProposalStatus::Approved);
+            assert_eq!(
+                aprobada, revierte,
+                "revertir {revertir} con quórum 3.000 OGC"
+            );
+            if !revierte {
+                System::assert_last_event(RuntimeEvent::Governance(Event::CouncilVetoUpheld {
+                    id,
+                    override_stake: revertir,
+                    uphold_stake: 0,
+                    quorum: 3_000 * OGC,
+                }));
+            }
+        });
+    }
+}
+
+/// El quórum que decide es el GUARDADO en el veto, no uno recalculado al final: un
+/// upgrade que cambie el parámetro no mueve la meta de una ventana abierta.
+#[test]
+fn finalize_override_usa_el_quorum_fijado_en_el_veto() {
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        assert_eq!(
+            crate::OverrideQuorum::<Test>::get(id),
+            Some(2 * MIN_PROPOSAL_STAKE)
+        );
+        assert_ok!(Governance::override_council_veto(
+            bob_origin(),
+            id,
+            MIN_PROPOSAL_STAKE
+        ));
+        // Simula un quórum guardado más bajo: si finalize recalculara, no lo vería.
+        crate::OverrideQuorum::<Test>::insert(id, MIN_PROPOSAL_STAKE);
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(alice_origin(), id));
+        assert!(matches!(estado(id), ProposalStatus::Approved));
+        assert!(crate::OverrideQuorum::<Test>::get(id).is_none());
+    });
+}
+
+/// Los votos del mismo lado se SUMAN, en los dos lados.
+#[test]
+fn los_votos_del_mismo_lado_se_suman() {
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        assert_ok!(Governance::override_council_veto(
+            bob_origin(),
+            id,
+            4_000 * OGC
+        ));
+        assert_ok!(Governance::override_council_veto(
+            alice_origin(),
+            id,
+            4_000 * OGC
+        ));
+        assert_ok!(Governance::uphold_council_veto(
+            charlie_origin(),
+            id,
+            2_000 * OGC
+        ));
+        assert_eq!(crate::OverrideStakeTotal::<Test>::get(id), 8_000 * OGC);
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(alice_origin(), id));
+        assert!(
+            matches!(estado(id), ProposalStatus::Approved),
+            "8.000 de 10.000"
+        );
+    });
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        assert_ok!(Governance::override_council_veto(
+            bob_origin(),
+            id,
+            8_000 * OGC
+        ));
+        assert_ok!(Governance::uphold_council_veto(
+            charlie_origin(),
+            id,
+            1_000 * OGC
+        ));
+        assert_ok!(Governance::uphold_council_veto(
+            alice_origin(),
+            id,
+            1_000 * OGC + 1
+        ));
+        assert_eq!(crate::UpholdStakeTotal::<Test>::get(id), 2_000 * OGC + 1);
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(alice_origin(), id));
+        assert!(
+            matches!(estado(id), ProposalStatus::Rejected),
+            "8.000 de 10.000+1"
+        );
+    });
+}
+
+/// Quien vota revertir no vuelve a votar en la ventana, ni en el mismo lado ni en el
+/// otro: sin esto, el mismo OGC revertiría hasta MaxActiveVotes veces.
+#[test]
+fn quien_revierte_no_vuelve_a_votar_en_la_ventana() {
+    new_test_ext().execute_with(|| {
+        let (id, _) = propuesta_vetada();
+        let saldo = Balances::free_balance(bob_account());
+        assert_ok!(Governance::override_council_veto(bob_origin(), id, saldo));
+        System::assert_last_event(RuntimeEvent::Governance(Event::OverrideVoteCast {
+            id,
+            voter: bob_account(),
+            uphold: false,
+            weight: saldo,
+        }));
+        assert_noop!(
+            Governance::override_council_veto(bob_origin(), id, saldo),
+            Error::<Test>::AlreadyOverrideVoted
+        );
+        assert_noop!(
+            Governance::uphold_council_veto(bob_origin(), id, 1),
+            Error::<Test>::AlreadyOverrideVoted
+        );
+        assert_eq!(crate::OverrideStakeTotal::<Test>::get(id), saldo);
+        assert_eq!(crate::VoteLocks::<Test>::get(bob_account()).len(), 1);
+    });
+}
+
+/// SOSTENER pasa por las mismas puertas que revertir: advisor, voto popular,
+/// propuesta aún en votación, sin ventana, ventana cerrada y peso 0.
+#[test]
+fn sostener_pasa_por_las_mismas_puertas_que_revertir() {
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+        let (id, cierre) = propuesta_vetada();
+        assert_noop!(
+            Governance::uphold_council_veto(charlie_origin(), id, 0),
+            Error::<Test>::ZeroWeightWindowVote
+        );
+        assert_noop!(
+            Governance::override_council_veto(charlie_origin(), id, 0),
+            Error::<Test>::ZeroWeightWindowVote
+        );
+        assert_ok!(Governance::mark_as_advisor(
+            RawOrigin::Root.into(),
+            charlie_account()
+        ));
+        assert_noop!(
+            Governance::uphold_council_veto(charlie_origin(), id, 1),
+            Error::<Test>::AdvisorMayNotVote
+        );
+        // Propuesta todavía en votación.
+        let viva = propuesta_con_periodo(12, VOTING_PERIOD);
+        assert_noop!(
+            Governance::uphold_council_veto(bob_origin(), viva, 1),
+            Error::<Test>::ProposalNotRejected
+        );
+        // Rechazada por voto popular: no es un veto.
+        run_to_block(fin_de(viva) + 1);
+        assert_ok!(Governance::finalize_proposal(bob_origin(), viva));
+        assert_noop!(
+            Governance::uphold_council_veto(bob_origin(), viva, 1),
+            Error::<Test>::ProposalNotVetoRejected
+        );
+        // Ventana cerrada.
+        run_to_block(cierre + 1);
+        assert_noop!(
+            Governance::uphold_council_veto(bob_origin(), id, 1),
+            Error::<Test>::OverrideWindowClosed
+        );
+    });
+    new_test_ext().execute_with(|| {
+        // Veto sin ventana registrada: falla cerrado también al sostener.
+        let id = submit_default(alice_origin());
+        let mut p = Proposals::<Test>::get(id).expect("propuesta");
+        p.status = ProposalStatus::Rejected;
+        Proposals::<Test>::insert(id, p);
+        crate::VetoRejected::<Test>::insert(id, ());
+        assert_noop!(
+            Governance::uphold_council_veto(bob_origin(), id, 1),
+            Error::<Test>::OverrideWindowClosed
+        );
+    });
+}
+
+/// Una cuenta vota una vez en la ventana, en un solo lado; el peso de sostener
+/// también sale del saldo y queda congelado hasta el cierre.
+#[test]
+fn una_cuenta_vota_una_vez_en_la_ventana_y_sostener_tambien_congela() {
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        let saldo = Balances::free_balance(charlie_account());
+        assert_noop!(
+            Governance::uphold_council_veto(charlie_origin(), id, saldo + 1),
+            Error::<Test>::VoteWeightExceedsBalance
+        );
+        assert_ok!(Governance::uphold_council_veto(charlie_origin(), id, 500));
+        assert_eq!(congelado_por_votos(&charlie_account()), 500);
+        assert_eq!(
+            crate::VoteLocks::<Test>::get(charlie_account())[0].until,
+            cierre
+        );
+        System::assert_last_event(RuntimeEvent::Governance(Event::OverrideVoteCast {
+            id,
+            voter: charlie_account(),
+            uphold: true,
+            weight: 500,
+        }));
+        assert_noop!(
+            Governance::override_council_veto(charlie_origin(), id, 1),
+            Error::<Test>::AlreadyOverrideVoted
+        );
+        assert_noop!(
+            Governance::uphold_council_veto(charlie_origin(), id, 1),
+            Error::<Test>::AlreadyOverrideVoted
+        );
+        // Control positivo: otra cuenta sí vota.
+        assert_ok!(Governance::override_council_veto(bob_origin(), id, 1));
+    });
+}
+
+/// El override se decide una sola vez, y solo sobre un veto.
+#[test]
+fn el_override_se_decide_una_sola_vez_y_solo_sobre_un_veto() {
+    new_test_ext().execute_with(|| {
+        let (id, cierre) = propuesta_vetada();
+        run_to_block(cierre + 1);
+        assert_ok!(Governance::finalize_override(bob_origin(), id));
+        // Decidido: no queda ventana ni quórum guardados (estado limpio, no basura).
+        assert!(crate::OverrideDeadline::<Test>::get(id).is_none());
+        assert!(crate::OverrideQuorum::<Test>::get(id).is_none());
+        assert_noop!(
+            Governance::finalize_override(bob_origin(), id),
+            Error::<Test>::OverrideNotPending
+        );
+        // Una propuesta rechazada por VOTO POPULAR no tiene override que decidir.
+        let otra = propuesta_con_periodo(12, VOTING_PERIOD);
+        assert_ok!(Governance::cast_vote(
+            charlie_origin(),
+            otra,
+            VoteStance::Nay,
+            10
+        ));
+        run_to_block(fin_de(otra) + 1);
+        assert_ok!(Governance::finalize_proposal(bob_origin(), otra));
+        assert_noop!(
+            Governance::finalize_override(bob_origin(), otra),
+            Error::<Test>::ProposalNotVetoRejected
+        );
+    });
+}
+
+/// El veto solo cabe DURANTE el periodo de voto: antes podía llegar entre el fin
+/// del periodo y el finalize, y ganaba quien llamara primero.
+#[test]
+fn el_veto_solo_cabe_durante_el_periodo_de_voto() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::CouncilRole;
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Chair,
+        ));
+        let tarde = submit_default(alice_origin());
+        let a_tiempo = propuesta_con_periodo(12, VOTING_PERIOD);
+        run_to_block(fin_de(tarde) + 1);
+        assert_noop!(
+            Governance::veto_proposal(alice_origin(), tarde),
+            Error::<Test>::VotingPeriodClosed
+        );
+        // Control positivo: en el último bloque de su periodo, sí.
+        run_to_block(fin_de(a_tiempo));
+        assert_ok!(Governance::veto_proposal(alice_origin(), a_tiempo));
+        assert!(matches!(estado(a_tiempo), ProposalStatus::Rejected));
+    });
+}
+
+/// Una propuesta ORDINARIA dura al menos 14 días (PILAR_4 §6.6). La primera versión
+/// de RV16 ponía 48 h, que es la vía de emergencia sin sus 5/7 endosos: cualquiera la
+/// obtenía y elegía cuánto tiempo tenía el council para vetar (revisión de RV16).
+#[test]
+fn una_propuesta_ordinaria_dura_al_menos_14_dias() {
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{
+            DEFAULT_VOTING_PERIOD_BLOCKS, EMERGENCY_VOTING_PERIOD_BLOCKS, MIN_VOTING_PERIOD_BLOCKS,
+        };
+        assert_eq!(MIN_VOTING_PERIOD_BLOCKS, DEFAULT_VOTING_PERIOD_BLOCKS);
+        assert_eq!(MIN_VOTING_PERIOD_BLOCKS, 14 * 24 * 600);
+        for corto in [
+            0u64,
+            EMERGENCY_VOTING_PERIOD_BLOCKS,
+            MIN_VOTING_PERIOD_BLOCKS - 1,
+        ] {
+            assert_noop!(
+                Governance::submit_proposal(
+                    alice_origin(),
+                    TITLE_HASH,
+                    BODY_HASH,
+                    corto,
+                    MIN_PROPOSAL_STAKE,
+                ),
+                Error::<Test>::VotingPeriodTooShort
+            );
+        }
+        // Control positivo: el mínimo exacto se acepta.
+        assert_ok!(Governance::submit_proposal(
+            alice_origin(),
+            TITLE_HASH,
+            BODY_HASH,
+            MIN_VOTING_PERIOD_BLOCKS,
+            MIN_PROPOSAL_STAKE,
+        ));
     });
 }
