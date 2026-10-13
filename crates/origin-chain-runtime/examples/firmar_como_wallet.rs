@@ -10,8 +10,12 @@
 //! cargo build -p origin-chain-runtime --example firmar_como_wallet   # con SKIP_WASM_BUILD=1
 //! F=target/debug/examples/firmar_como_wallet
 //!
-//! firmar <llamada> <nonce> <genesis_hex>   extrinsic firmado por //Alice, en hex
+//! firmar <llamada> <nonce> <genesis_hex> [spec tx]   extrinsic firmado por //Alice, en hex
 //!     llamadas: remark · finalize_override (propuesta 0x09…09) · uphold0 (peso 0)
+//!               set_code:<ruta.wasm> (sudo de //Alice, ensayo de upgrade sin fork)
+//!     spec y tx: los que da `state_getRuntimeVersion`. Por defecto, los de `VERSION`
+//!     compilado. Tras un `set_code` hay que pasarlos: el wallet firma con la versión
+//!     nueva que anuncia el nodo, no con la que se compiló aquí.
 //! eventos <hex de System::Events>          decodifica los eventos de un bloque
 //! verificar <hex_extrinsic> <genesis_hex>  pasa la firma por el check del runtime nativo
 //!                                          sobre el preset development (sin nodo)
@@ -53,11 +57,21 @@ fn llamada(nombre: &str) -> RuntimeCall {
             proposal_id: id,
             stake_weight: 0,
         }),
-        otra => panic!("llamada desconocida: {otra} (remark · finalize_override · uphold0)"),
+        otra => match otra.strip_prefix("set_code:") {
+            Some(ruta) => {
+                let code = std::fs::read(ruta).unwrap_or_else(|e| panic!("{ruta}: {e}"));
+                RuntimeCall::Sudo(pallet_sudo::Call::sudo {
+                    call: Box::new(RuntimeCall::System(frame_system::Call::set_code { code })),
+                })
+            }
+            None => panic!(
+                "llamada desconocida: {otra} (remark · finalize_override · uphold0 · set_code:<ruta>)"
+            ),
+        },
     }
 }
 
-fn firmar(call: RuntimeCall, nonce: u32, genesis: H256) -> UncheckedExtrinsic {
+fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
     let alice = sr25519::Pair::from_string("//Alice", None).expect("//Alice");
     let tx_ext: TxExtension = (
         frame_system::CheckNonZeroSender::<Runtime>::new(),
@@ -71,19 +85,8 @@ fn firmar(call: RuntimeCall, nonce: u32, genesis: H256) -> UncheckedExtrinsic {
         frame_metadata_hash_extension::CheckMetadataHash::<Runtime>::new(false),
         frame_system::WeightReclaim::<Runtime>::new(),
     );
-    // Lo que pone el wallet: la versión del RPC (= VERSION), no la que crea el storage.
-    let implicito = (
-        (),
-        VERSION.spec_version,
-        VERSION.transaction_version,
-        genesis,
-        genesis,
-        (),
-        (),
-        (),
-        None,
-        (),
-    );
+    // Lo que pone el wallet: la versión que anuncia el RPC, no la que crea el storage.
+    let implicito = ((), spec, tx, genesis, genesis, (), (), (), None, ());
     let payload = SignedPayload::<RuntimeCall, TxExtension>::from_raw(call, tx_ext, implicito);
     let firma = payload.using_encoded(|p| alice.sign(p));
     let (call, tx_ext, _) = payload.deconstruct();
@@ -102,8 +105,16 @@ fn main() {
         "firmar" => {
             let nonce: u32 = args[3].parse().expect("nonce");
             let genesis = H256::from_slice(&hex(&args[4]));
-            let xt = firmar(llamada(&args[2]), nonce, genesis);
-            println!("0x{}", sp_core::hexdisplay::HexDisplay::from(&xt.encode()));
+            let spec = args
+                .get(5)
+                .map_or(VERSION.spec_version, |v| v.parse().expect("spec"));
+            let tx = args
+                .get(6)
+                .map_or(VERSION.transaction_version, |v| v.parse().expect("tx"));
+            let xt = firmar(llamada(&args[2]), nonce, genesis, spec, tx);
+            // Hex completo: `HexDisplay` recorta con «...» pasados 1024 bytes, y un
+            // `set_code` lleva el runtime entero (MB).
+            println!("{}", sp_core::bytes::to_hex(&xt.encode(), false));
         }
         "eventos" => {
             let bytes = hex(&args[2]);
