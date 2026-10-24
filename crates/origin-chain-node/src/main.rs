@@ -243,6 +243,29 @@ fn print_preset(id: &str) {
 /// JSON canonical via [`chain_spec::serialize_chain_spec`]. Exit code canonical 1
 /// si chain id canonical unknown o JSON serialization canonical fails.
 fn build_spec(chain: &str, raw: bool) {
+    // Con el WASM real, el chain spec que se emite es el MISMO con el que arranca `run`
+    // (`node_chain_spec`), y `--raw` lleva el génesis entero, `:code` incluido. Es lo que se
+    // reparte para que otro nodo se una a la red: el WASM no es reproducible entre máquinas
+    // (Mac y Linux dan génesis distintos con el mismo commit, medido el 2026-10-24), así que
+    // el génesis lo fija el chain spec, no quien compila.
+    if origin_chain_runtime::WASM_BINARY.is_some()
+        && !matches!(chain, "mainnet" | "mainnet_genesis")
+    {
+        match chain_spec::node_chain_spec(chain).and_then(|spec| spec.as_json(raw)) {
+            Ok(json) => println!("{json}"),
+            Err(e) => {
+                eprintln!("❌ Chain spec no resuelto: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if origin_chain_runtime::WASM_BINARY.is_none() {
+        eprintln!(
+            "⚠ binario sin el WASM del runtime: este chain spec lleva un WASM SIMULADO (\"0x\") \
+             y no sirve para arrancar ni para unirse a una red (--features wasm-build)."
+        );
+    }
     match chain_spec::load_spec(chain) {
         Ok(spec) => match chain_spec::serialize_chain_spec(&spec, raw) {
             Ok(json) => println!("{}", json),

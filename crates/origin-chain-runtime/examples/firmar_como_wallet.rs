@@ -17,6 +17,8 @@
 //!     compilado. Tras un `set_code` hay que pasarlos: el wallet firma con la versión
 //!     nueva que anuncia el nodo, no con la que se compiló aquí.
 //! eventos <hex de System::Events>          decodifica los eventos de un bloque
+//! cuenta "<frase BIP39>" [//derivación]  llave sr25519 y dirección SS58 (42) que verá un wallet
+//!     Substrate (substrate-bip39 → mini-secret → sr25519): vectores para la wallet Origin!
 //! verificar <hex_extrinsic> <genesis_hex>  pasa la firma por el check del runtime nativo
 //!                                          sobre el preset development (sin nodo)
 //! ```
@@ -124,6 +126,14 @@ fn main() {
                 println!("{:?}", e.event);
             }
         }
+        "cuenta" => {
+            use sp_core::crypto::Ss58Codec;
+            let uri = format!("{}{}", args[2], args.get(3).map(String::as_str).unwrap_or(""));
+            let par = sr25519::Pair::from_string(&uri, None).expect("frase o derivación inválida");
+            let publica = par.public();
+            println!("sr25519 publica 0x{}", sp_core::hexdisplay::HexDisplay::from(&publica.0));
+            println!("ss58 (42)       {}", publica.to_ss58check());
+        }
         "verificar" => {
             use sp_runtime::traits::Checkable;
             let bytes = hex(&args[2]);
@@ -145,6 +155,6 @@ fn main() {
                 println!("check del runtime: {:?}", r.map(|_| "firma aceptada"));
             });
         }
-        _ => panic!("modo: firmar · eventos · verificar (ver la cabecera del fichero)"),
+        _ => panic!("modo: firmar · eventos · verificar · cuenta (ver la cabecera del fichero)"),
     }
 }

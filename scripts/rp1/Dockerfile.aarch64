@@ -1,0 +1,7 @@
+# Compila origin-chain-node para la Raspberry Pi 5 (linux/aarch64) en un Mac Apple Silicon.
+# Bookworm (glibc 2.36): el binario corre en cualquier Debian con glibc >= 2.36 (la rp1 tiene 2.41).
+FROM rust:1.88-bookworm
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang libclang-dev llvm protobuf-compiler cmake \
+ && rm -rf /var/lib/apt/lists/*
+RUN rustup target add wasm32v1-none wasm32-unknown-unknown && rustup component add rust-src
