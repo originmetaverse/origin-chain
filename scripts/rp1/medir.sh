@@ -26,3 +26,11 @@ load1=$(cut -d' ' -f1 /proc/loadavg)
 temp=$(awk '{printf "%.1f", $1/1000}' /sys/class/thermal/thermal_zone0/temp)
 ci=$(systemctl is-active gitea-runner 2>/dev/null || echo NA)
 echo "$(date -Is),$best,$fin,$pares,$rss,$cpu,$datos,$load1,$temp,$ci" >>"$CSV"
+
+# Rotación del log del nodo: al pasar de 32 MB se guarda comprimido y se trunca. El nodo
+# escribe en modo append, así que sigue al final del fichero truncado, sin huecos.
+ACTUAL=$(readlink -f "$BASE/logs/actual.log" 2>/dev/null || true)
+if [ -n "$ACTUAL" ] && [ -f "$ACTUAL" ] && [ "$(stat -c %s "$ACTUAL")" -gt $((32 * 1024 * 1024)) ]; then
+  gzip -c "$ACTUAL" >"$ACTUAL.$(date +%Y%m%d-%H%M).gz" && : >"$ACTUAL"
+  ls -1t "$ACTUAL".*.gz 2>/dev/null | tail -n +5 | xargs -r rm -f   # se quedan los 4 más nuevos
+fi

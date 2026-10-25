@@ -367,6 +367,12 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 ///   privada, en rotación Y en registro. Ahora `is_strong_ed25519_key` las rechaza.
 /// - **El registro no consultaba `KeyToDid`**: una llave rotada fundaba otro DID.
 /// - **Replay entre cadenas**: el mensaje de rotación no llevaba génesis. Ahora sí.
+///
+/// **v17 (2026-10-25): los pesos se cobran como en la Pi 5.** Son los 23 weights certificados
+/// por Laurha en el banco de referencia (el máximo de 5 procesos por pallet; ver la cabecera
+/// de cada `weights.rs`). Sustituyen a los interinos medidos en el Mac. No cambia ninguna
+/// lógica ni ningún storage, sólo lo que cuesta cada extrinsic. Es el primer upgrade que se
+/// aplica en vivo a la testnet de la casa (rp1), por `set_code`.
 pub const RUNTIME_VERSION: u32 = VERSION.spec_version;
 
 /// Canonical authoring version per Substrate semver canonical.
@@ -1019,7 +1025,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 16,
+    spec_version: 17,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1180,7 +1186,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 16);
+        assert_eq!(RUNTIME_VERSION, 17);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
