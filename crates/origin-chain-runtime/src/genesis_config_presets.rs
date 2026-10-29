@@ -677,21 +677,59 @@ mod tests {
         });
     }
 
-    /// RV16: el quórum de override del runtime es el 10% del suministro que
-    /// ratifica PILAR_4 §6.6 (100M OGC). Sin este test, un typo como `{ 100_000_000 }`
-    /// sin `* OGC` (10^-10 OGC) o `ConstU128<0>` pasaba toda la suite (revisión de
-    /// RV16). `integrity_test` exige además que supere el bond de una propuesta.
+    /// RV16 y RV17: los dos quórums del runtime son el 10 % de la emisión VIGENTE, redondeado
+    /// hacia arriba y nunca por debajo del bond. Se miden sobre el estado que construye cada
+    /// preset, no sobre una constante. Sin este test pasaba toda la suite cualquiera de estos
+    /// errores: un typo como `{ 100_000_000 }` sin `* OGC`, `ConstU128<0>` (revisión de
+    /// RV16), dividir entre 100 u olvidar el piso.
     #[test]
-    fn quorum_de_override_del_runtime() {
-        use frame_support::traits::Get;
-        let quorum: u128 =
-            <<crate::Runtime as origin_chain_governance::Config>::MinOverrideQuorum as Get<u128>>::get();
-        assert_eq!(quorum, 100_000_000 * crate::configs::OGC);
-        assert_eq!(
-            quorum,
-            crate::configs::OGC * 1_000_000_000 / 10,
-            "10% del suministro"
-        );
-        assert!(quorum > origin_chain_governance::MIN_PROPOSAL_STAKE);
+    fn quorums_del_runtime() {
+        use frame_support::traits::{fungible::Inspect, Get};
+        type Gob = crate::Runtime;
+        let voto = || <<Gob as origin_chain_governance::Config>::VoteQuorum as Get<u128>>::get();
+        let veto =
+            || <<Gob as origin_chain_governance::Config>::MinOverrideQuorum as Get<u128>>::get();
+        let ogc = crate::configs::OGC;
+        // pallet-revive acuña un depósito existencial en su cuenta al construir el génesis
+        // (`mint_into(account_id, minimum_balance())`): la emisión es la suma de las
+        // asignaciones MÁS ese ED.
+        let ed = crate::configs::EXISTENTIAL_DEPOSIT;
+
+        // Sin estado (así corre `integrity_test`): el piso, que supera el bond.
+        sp_io::TestExternalities::new_empty().execute_with(|| {
+            assert_eq!(voto(), origin_chain_governance::MIN_PROPOSAL_STAKE + 1);
+            assert_eq!(veto(), voto());
+            // «El 10 %» se redondea hacia ARRIBA: con 10·k + 1 de emisión, k no llega al
+            // 10 %. Las emisiones de los presets son múltiplos de 10 y no lo verían.
+            let k = 10_000_000 * ogc;
+            pallet_balances::TotalIssuance::<crate::Runtime>::put(10 * k + 1);
+            assert_eq!(voto(), k + 1);
+            assert_eq!(veto(), k + 1);
+        });
+        for (preset, emision, quorum) in [
+            (
+                PRESET_MAINNET_GENESIS,
+                Some(1_000_000_000 * ogc + ed),
+                Some(100_000_000 * ogc + ed / 10),
+            ),
+            (PRESET_DEVELOPMENT, Some(100_000_000 * ogc + ed), Some(10_000_000 * ogc + ed / 10)),
+            (PRESET_LOCAL_TESTNET, None, None),
+        ] {
+            let json = get_preset(&PresetId::from(preset)).expect("preset");
+            sp_io::TestExternalities::new_empty().execute_with(|| {
+                frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                    .expect("el preset construye estado");
+                let total = <crate::Balances as Inspect<ChainAccountId>>::total_issuance();
+                if let Some(e) = emision {
+                    assert_eq!(total, e, "{preset}: emisión");
+                }
+                assert_eq!(voto(), total.div_ceil(10), "{preset}: 10 % de la emisión");
+                if let Some(q) = quorum {
+                    assert_eq!(voto(), q, "{preset}");
+                }
+                assert_eq!(veto(), voto(), "{preset}: los dos quórums son el mismo 10 %");
+                assert!(voto() > origin_chain_governance::MIN_PROPOSAL_STAKE);
+            });
+        }
     }
 }

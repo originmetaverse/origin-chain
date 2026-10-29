@@ -373,6 +373,19 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 /// de cada `weights.rs`). Sustituyen a los interinos medidos en el Mac. No cambia ninguna
 /// lógica ni ningún storage, sólo lo que cuesta cada extrinsic. Es el primer upgrade que se
 /// aplica en vivo a la testnet de la casa (rp1), por `set_code`.
+///
+/// **v18 (2026-10-28), RV17:**
+/// - el voto ordinario exige un quórum de Aye. Es el 10 % de PILAR_4 §6.6 sobre la emisión
+///   vigente, se fija al crear la propuesta (`VoteQuorumOf`) y lo tiene que alcanzar también
+///   un override del veto;
+/// - el quórum mínimo del override pasa a ser el mismo 10 % (antes, 100M fijos);
+/// - el tesoro sólo paga la acción que la propuesta fijó al crearse (`submit_treasury_proposal`,
+///   storage `TreasuryActions`).
+///
+/// No cambia la codificación de ninguna llamada existente (transaction_version igual) ni migra
+/// storage: lo nuevo es aditivo, y una propuesta anterior sin quórum guardado se decide como
+/// se abrió. La llamada nueva exige un node con `opaque::Block` (ver `opaque.rs`): un node
+/// que decodifica con tipos nativos la rechaza en el pool.
 pub const RUNTIME_VERSION: u32 = VERSION.spec_version;
 
 /// Canonical authoring version per Substrate semver canonical.
@@ -1025,7 +1038,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 17,
+    spec_version: 18,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1186,7 +1199,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 17);
+        assert_eq!(RUNTIME_VERSION, 18);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

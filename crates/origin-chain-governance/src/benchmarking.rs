@@ -106,6 +106,26 @@ mod benchmarks {
     }
 
     #[benchmark]
+    fn submit_treasury_proposal() {
+        let caller: T::AccountId = whitelisted_caller();
+        fund::<T>(&caller);
+        let recipient: T::AccountId = account("recipient", 0, 0);
+
+        #[extrinsic_call]
+        submit_treasury_proposal(
+            RawOrigin::Signed(caller),
+            [1u8; 32],
+            [2u8; 32],
+            MIN_VOTING_PERIOD_BLOCKS,
+            MIN_PROPOSAL_STAKE,
+            recipient,
+            MIN_PROPOSAL_STAKE,
+        );
+
+        assert_eq!(TreasuryActions::<T>::iter().count(), 1);
+    }
+
+    #[benchmark]
     fn cast_vote() {
         let caller: T::AccountId = whitelisted_caller();
         // RV15: el peso sale del saldo. Peor caso: la cuenta ya respalda
@@ -129,19 +149,38 @@ mod benchmarks {
     fn finalize_proposal() {
         let caller: T::AccountId = whitelisted_caller();
         let id = ProposalId([7u8; 32]);
-        seed_proposal::<T>(id, ProposalStatus::Voting, 0u64);
+        // RV17: propuesta ORDINARIA (con su quórum guardado) con mayoría pero sin
+        // quórum: es la rama más cara, porque consume el quórum, rechaza, devuelve el
+        // bond y emite DOS eventos (ProposalFinalized + ProposalRejectedForQuorum).
+        seed_proposal::<T>(id, ProposalStatus::Voting, MIN_VOTING_PERIOD_BLOCKS);
+        Proposals::<T>::mutate(id, |p| {
+            if let Some(p) = p {
+                p.yes_weight = 1;
+            }
+        });
+        VoteQuorumOf::<T>::insert(id, 2u128);
         // Rama cara: devuelve el bond (transfer real desde la cuenta-bond).
         let proposer = seed_bond::<T>(id);
-        // current_block debe ser > end_block(0) → avanza a 2.
-        frame_system::Pallet::<T>::set_block_number(2u32.into());
+        // current_block debe ser > end_block → avanza más allá del periodo.
+        frame_system::Pallet::<T>::set_block_number(
+            ((MIN_VOTING_PERIOD_BLOCKS + 2) as u32).into(),
+        );
 
         #[extrinsic_call]
         finalize_proposal(RawOrigin::Signed(caller), id);
 
-        assert!(!matches!(
-            Proposals::<T>::get(id).unwrap().status,
-            ProposalStatus::Voting
-        ));
+        // Que de verdad midió la rama del quórum (la revisión de RV17 vio que con
+        // `!Voting` el benchmark seguía verde sin ella).
+        assert!(matches!(Proposals::<T>::get(id).unwrap().status, ProposalStatus::Rejected));
+        frame_system::Pallet::<T>::assert_last_event(
+            <T as Config>::RuntimeEvent::from(Event::<T>::ProposalRejectedForQuorum {
+                id,
+                yes_weight: 1,
+                quorum: 2,
+            })
+            .into(),
+        );
+        assert!(!VoteQuorumOf::<T>::contains_key(id));
         assert!(!ProposalBond::<T>::contains_key(id));
         assert_eq!(T::Currency::balance(&proposer), MIN_PROPOSAL_STAKE);
     }
@@ -277,6 +316,9 @@ mod benchmarks {
             MIN_PROPOSAL_STAKE.saturating_mul(10),
         );
 
+        // RV17: la acción fijada al crear la propuesta, que el desembolso tiene que igualar.
+        TreasuryActions::<T>::insert(id, (recipient.clone(), MIN_PROPOSAL_STAKE));
+
         #[extrinsic_call]
         treasury_disbursement(RawOrigin::Root, id, recipient, MIN_PROPOSAL_STAKE);
 
@@ -364,7 +406,12 @@ mod benchmarks {
         VetoRejected::<T>::insert(id, ());
         OverrideDeadline::<T>::insert(id, 1u64);
         OverrideQuorum::<T>::insert(id, T::MinOverrideQuorum::get());
-        OverrideStakeTotal::<T>::insert(id, T::MinOverrideQuorum::get().max(1));
+        // RV17: el override también lee (y consume) el quórum ordinario guardado.
+        VoteQuorumOf::<T>::insert(id, T::VoteQuorum::get());
+        OverrideStakeTotal::<T>::insert(
+            id,
+            T::MinOverrideQuorum::get().max(T::VoteQuorum::get()).max(1),
+        );
         frame_system::Pallet::<T>::set_block_number(2u32.into());
 
         #[extrinsic_call]
@@ -375,6 +422,7 @@ mod benchmarks {
             ProposalStatus::Approved
         ));
         assert!(!OverrideDeadline::<T>::contains_key(id));
+        assert!(!VoteQuorumOf::<T>::contains_key(id));
     }
 
     impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(), crate::mock::Test);

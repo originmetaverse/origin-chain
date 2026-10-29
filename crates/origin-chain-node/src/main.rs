@@ -54,7 +54,9 @@ mod service;
 // las Command Line Tools declara la arquitectura `arm64e.x1`, que ld no reconoce.
 
 use clap::{Parser, Subcommand};
-use origin_chain_runtime::{genesis_config_presets, Block, IMPL_NAME, RUNTIME_VERSION, SPEC_NAME};
+use origin_chain_runtime::{
+    genesis_config_presets, opaque::Block, IMPL_NAME, RUNTIME_VERSION, SPEC_NAME,
+};
 use sc_cli::SubstrateCli;
 use sp_genesis_builder::PresetId;
 

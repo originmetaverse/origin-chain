@@ -547,6 +547,29 @@ parameter_types! {
         frame_support::PalletId(*b"og/gvtry");
 }
 
+/// RV17: el «10% quorum» de PILAR_4 §6.6, sobre la emisión VIGENTE, redondeado hacia arriba.
+/// Nunca baja del bond de una propuesta: con menos, el proponente aprobaría solo su propuesta
+/// (o revertiría solo un veto) con un voto del tamaño de su fianza.
+///
+/// Hasta RV17 eran 100M OGC fijos, el 10 % de 1B. Dos razones para medirlo sobre la emisión:
+/// - las comisiones se queman al 100 % (`OU = ()`) y la emisión sólo transfiere desde el pool,
+///   así que el suministro BAJA, y 100M acabaría siendo más que el 10 %;
+/// - en una cadena con otro génesis el número fijo no significa nada. En la testnet de la casa
+///   (génesis dev: 100M emitidos, todos de Alice) ninguna propuesta ordinaria podía llegar
+///   nunca a 100M de Aye (revisión adversarial de RV17).
+///
+/// Mainnet (1B) da lo mismo que antes, 100M.
+pub struct DiezPorCientoDeLaEmision;
+impl frame_support::traits::Get<u128> for DiezPorCientoDeLaEmision {
+    fn get() -> u128 {
+        use frame_support::traits::fungible::Inspect;
+        let emision: u128 = <crate::Balances as Inspect<ChainAccountId>>::total_issuance();
+        emision
+            .div_ceil(10)
+            .max(origin_chain_governance::MIN_PROPOSAL_STAKE + 1)
+    }
+}
+
 impl origin_chain_governance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type Currency = crate::Balances;
@@ -555,11 +578,13 @@ impl origin_chain_governance::Config for Runtime {
     type RuntimeFreezeReason = RuntimeFreezeReason;
     // RV15: votos VIVOS simultáneos por cuenta (los vencidos se descartan solos).
     type MaxActiveVotes = frame_support::traits::ConstU32<32>;
-    // RV16: participación mínima para revertir un veto del council: 100M OGC, el 10%
-    // del suministro que ratifica PILAR_4 §6.6 como quórum («10% quorum»). Es un
-    // parámetro de la constitución del DAO y lo fija David; mientras, este. Lo pinna
-    // `quorum_de_override_del_runtime` (genesis_config_presets.rs).
-    type MinOverrideQuorum = frame_support::traits::ConstU128<{ 100_000_000 * OGC }>;
+    // RV16 y RV17: los dos quórums son el «10% quorum» de PILAR_4 §6.6, sobre la
+    // emisión VIGENTE (ver `DiezPorCientoDeLaEmision`). El pallet los lee en el veto y al
+    // crear la propuesta, y los guarda. Son parámetro de la constitución del DAO y los
+    // fija David; mientras, éstos. Los pinna `quorums_del_runtime`
+    // (genesis_config_presets.rs).
+    type MinOverrideQuorum = DiezPorCientoDeLaEmision;
+    type VoteQuorum = DiezPorCientoDeLaEmision;
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
     type WeightInfo = origin_chain_governance::weights::SubstrateWeight<Runtime>;

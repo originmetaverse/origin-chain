@@ -12,11 +12,12 @@ use sc_consensus_grandpa::SharedVoterState;
 use sc_service::{error::Error as ServiceError, Configuration, TaskManager, WarpSyncConfig};
 use sc_telemetry::{Telemetry, TelemetryWorker};
 use sc_transaction_pool_api::OffchainTransactionPoolFactory;
-// El runtime implementa `impl_runtime_apis!` sobre el `Block` root (con
-// UncheckedExtrinsic), no sobre un opaque block separado → el node usa ese mismo
-// tipo para que `RuntimeApi` matchee. (El template solochain usa `opaque::Block`
-// porque su runtime expone las APIs así; el nuestro las expone sobre root Block.)
-use origin_chain_runtime::{Block, RuntimeApi};
+// El node trabaja sobre `opaque::Block`: los extrinsics son bytes y sólo el WASM los
+// decodifica. Con el `Block` completo del runtime (hasta el 2026-10-28) el node decodificaba
+// con sus tipos nativos y rechazaba toda llamada que un `set_code` hubiera añadido (ver
+// `origin_chain_runtime::opaque`). Las runtime APIs que genera `impl_runtime_apis!` son
+// genéricas en el bloque y cruzan la frontera en SCALE, así que valen igual sobre éste.
+use origin_chain_runtime::{opaque::Block, RuntimeApi};
 use sp_consensus_aura::sr25519::AuthorityPair as AuraPair;
 use std::{sync::Arc, time::Duration};
 

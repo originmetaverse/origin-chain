@@ -40,6 +40,11 @@ frame_support::parameter_types! {
     /// FIX-6: PalletId de la cuenta-tesorería del mock.
     pub const TestTreasuryPalletId: frame_support::PalletId =
         frame_support::PalletId(*b"og/gvtry");
+    /// RV17: quórum del voto ordinario del mock. Por defecto, un bond más una unidad:
+    /// el mínimo que acepta `integrity_test`, para que las pruebas que no van de
+    /// quórum aprueben con un voto pequeño. Las que sí van de quórum lo suben con
+    /// `VoteQuorum::set`.
+    pub static VoteQuorum: u128 = crate::pallet::MIN_PROPOSAL_STAKE + 1;
 }
 
 impl origin_chain_governance::Config for Test {
@@ -53,6 +58,7 @@ impl origin_chain_governance::Config for Test {
     // igual al bond, el proponente revertía solo con el bond devuelto (revisión de RV16).
     type MinOverrideQuorum =
         frame_support::traits::ConstU128<{ 2 * crate::pallet::MIN_PROPOSAL_STAKE }>;
+    type VoteQuorum = VoteQuorum;
     type TreasuryPalletId = TestTreasuryPalletId;
     type WeightInfo = ();
 }

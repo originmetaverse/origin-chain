@@ -49,6 +49,32 @@ fn submit_default(origin: frame_system::pallet_prelude::OriginFor<Test>) -> Prop
     id
 }
 
+/// RV17: propuesta de TESORO de Alice, con su acción fijada (quién cobra y cuánto).
+fn submit_tesoro(recipient: <Test as frame_system::Config>::AccountId, amount: u128) -> ProposalId {
+    let proposer = AccountId::new(alice_account_bytes());
+    let id = derive_proposal_id(&proposer, &TITLE_HASH, &BODY_HASH);
+    assert_ok!(Governance::submit_treasury_proposal(
+        alice_origin(),
+        TITLE_HASH,
+        BODY_HASH,
+        VOTING_PERIOD,
+        MIN_PROPOSAL_STAKE,
+        recipient,
+        amount,
+    ));
+    id
+}
+
+/// RV17: Bob vota Aye con el peso EXACTO del quórum, se cierra el periodo y se
+/// finaliza. Deja la propuesta Approved con lo mínimo que la regla admite.
+fn aprobar(id: ProposalId) {
+    let quorum = crate::mock::VoteQuorum::get();
+    assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, quorum));
+    run_to_block(TRAS_EL_PERIODO);
+    assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+    assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Approved));
+}
+
 fn alice_account_bytes() -> [u8; 32] {
     use parity_scale_codec::Encode;
     let encoded = alice_account().encode();
@@ -186,6 +212,10 @@ fn scenario_6_finalize_voting_open_rejected_canonical() {
 #[test]
 fn scenario_7_finalize_approved_yes_majority_canonical() {
     new_test_ext().execute_with(|| {
+        // RV17: prueba de MAYORÍA. El quórum se fija igual al Aye, la frontera exacta
+        // (`yes >= quórum`), para que lo que se mire aquí sea yes > nay. Va antes de
+        // crear la propuesta: el quórum se guarda al crearla.
+        crate::mock::VoteQuorum::set(1000);
         let id = submit_default(alice_origin());
 
         // Vote Aye 1000 + Nay 500 → Aye majority
@@ -892,11 +922,9 @@ fn treasury_scenario_3_insufficient_balance_rejected_canonical() {
         // Treasury 100 OGC only
         assert_ok!(Governance::treasury_deposit(alice_origin(),100));
 
-        // Setup approved proposal
-        let id = submit_default(alice_origin());
-        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(TRAS_EL_PERIODO);
-        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        // RV17: propuesta de tesoro que fija 200 para Bob, aprobada.
+        let id = submit_tesoro(bob_account(), 200);
+        aprobar(id);
 
         // Try disburse 200 (exceeds 100 balance)
         assert_noop!(
@@ -919,11 +947,9 @@ fn treasury_scenario_4_successful_disbursement_canonical() {
         // Treasury 1M OGC
         assert_ok!(Governance::treasury_deposit(alice_origin(),1_000_000));
 
-        // Setup approved proposal
-        let id = submit_default(alice_origin());
-        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(TRAS_EL_PERIODO);
-        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        // RV17: propuesta de tesoro que fija 300_000 para Bob, aprobada.
+        let id = submit_tesoro(bob_account(), 300_000);
+        aprobar(id);
 
         // Disburse 300_000 canonical
         assert_ok!(Governance::treasury_disbursement(
@@ -989,10 +1015,8 @@ fn treasury_disbursement_es_single_use_anti_replay() {
     new_test_ext().execute_with(|| {
         use frame_support::dispatch::RawOrigin;
         assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
-        let id = submit_default(alice_origin());
-        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1000));
-        run_to_block(TRAS_EL_PERIODO);
-        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        let id = submit_tesoro(bob_account(), 300_000);
+        aprobar(id);
 
         // Primer desembolso: OK.
         assert_ok!(Governance::treasury_disbursement(
@@ -1138,10 +1162,12 @@ fn council_scenario_7_veto_threshold_2_of_3_canonical() {
 #[test]
 fn scenario_10_lifecycle_walkthrough_canonical() {
     new_test_ext().execute_with(|| {
+        // RV17: el quórum se fija igual al Aye total (1500 + 2000), la frontera exacta,
+        // antes de crear la propuesta (se guarda al crearla).
+        crate::mock::VoteQuorum::set(3500);
         // Step 1: submit canonical
         let id = submit_default(alice_origin());
         assert!(Proposals::<Test>::get(id).is_some());
-
         // Step 2: vote canonical (3 voters: bob Aye, charlie Aye, alice Nay = 2 Aye vs 1 Nay)
         assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 1500));
         assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Aye, 2000));
@@ -1915,11 +1941,15 @@ fn finalize_override_usa_el_quorum_fijado_en_el_veto() {
             MIN_PROPOSAL_STAKE
         ));
         // Simula un quórum guardado más bajo: si finalize recalculara, no lo vería.
+        // RV17: el quórum ordinario de la propuesta también está guardado, y el override
+        // tiene que alcanzarlo; se baja igual.
         crate::OverrideQuorum::<Test>::insert(id, MIN_PROPOSAL_STAKE);
+        crate::VoteQuorumOf::<Test>::insert(id, MIN_PROPOSAL_STAKE);
         run_to_block(cierre + 1);
         assert_ok!(Governance::finalize_override(alice_origin(), id));
         assert!(matches!(estado(id), ProposalStatus::Approved));
         assert!(crate::OverrideQuorum::<Test>::get(id).is_none());
+        assert!(crate::VoteQuorumOf::<Test>::get(id).is_none());
     });
 }
 
@@ -2190,5 +2220,376 @@ fn una_propuesta_ordinaria_dura_al_menos_14_dias() {
             MIN_VOTING_PERIOD_BLOCKS,
             MIN_PROPOSAL_STAKE,
         ));
+    });
+}
+// ─── RV17: quórum del voto ordinario y tesoro atado a la propuesta ─────────────
+
+/// Abre una propuesta ordinaria con el quórum del mock fijado a `quorum`, vota
+/// (Bob Aye, Charlie Nay, Alice Abstain) y la finaliza. Devuelve su estado.
+fn votar_y_finalizar(quorum: u128, aye: u128, nay: u128, abstain: u128) -> ProposalStatus {
+    crate::mock::VoteQuorum::set(quorum);
+    let id = submit_default(alice_origin());
+    if aye > 0 {
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, aye));
+    }
+    if nay > 0 {
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, nay));
+    }
+    if abstain > 0 {
+        assert_ok!(Governance::cast_vote(alice_origin(), id, VoteStance::Abstain, abstain));
+    }
+    run_to_block(TRAS_EL_PERIODO);
+    assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+    Proposals::<Test>::get(id).unwrap().status
+}
+
+#[test]
+fn una_mayoria_sin_quorum_se_rechaza_y_dice_por_que() {
+    // Frontera exacta: con quórum Q, Q-1 de Aye no basta y Q sí.
+    let q = 10_000u128;
+    new_test_ext().execute_with(|| {
+        assert!(matches!(votar_y_finalizar(q, q - 1, 0, 0), ProposalStatus::Rejected));
+        let id =
+            derive_proposal_id(&AccountId::new(alice_account_bytes()), &TITLE_HASH, &BODY_HASH);
+        System::assert_has_event(RuntimeEvent::Governance(Event::ProposalRejectedForQuorum {
+            id,
+            yes_weight: q - 1,
+            quorum: q,
+        }));
+    });
+    new_test_ext().execute_with(|| {
+        assert!(matches!(votar_y_finalizar(q, q, 0, 0), ProposalStatus::Approved));
+        assert!(!System::events().iter().any(|r| matches!(
+            r.event,
+            RuntimeEvent::Governance(Event::ProposalRejectedForQuorum { .. })
+        )));
+    });
+}
+
+#[test]
+fn un_nay_nunca_ayuda_a_aprobar_y_la_abstencion_no_cuenta() {
+    // La paradoja del quórum de participación: 60 Aye no llegan a 100; si el Nay
+    // contara, 40 Nay más cruzarían el quórum con 60 > 40 y el voto EN CONTRA
+    // aprobaría. Con quórum de Aye, ni el Nay ni la abstención mueven el quórum.
+    let q = 100_000u128;
+    for (aye, nay, abstain) in
+        [(60_000, 0, 0), (60_000, 40_000, 0), (60_000, 0, 40_000), (60_000, 39_999, 40_001)]
+    {
+        new_test_ext().execute_with(|| {
+            assert!(
+                matches!(votar_y_finalizar(q, aye, nay, abstain), ProposalStatus::Rejected),
+                "Aye {aye} < quórum {q}: ni Nay {nay} ni Abstain {abstain} pueden aprobarla"
+            );
+        });
+    }
+    // Monotonía en una rejilla: añadir Nay nunca convierte Rejected en Approved, y
+    // añadir Aye nunca convierte Approved en Rejected.
+    let pasos = [0u128, 50_000, 100_000, 150_000];
+    for &aye in &pasos {
+        for &nay in &pasos {
+            let base = new_test_ext().execute_with(|| votar_y_finalizar(q, aye, nay, 0));
+            let mas_nay =
+                new_test_ext().execute_with(|| votar_y_finalizar(q, aye, nay + 50_000, 0));
+            let mas_aye =
+                new_test_ext().execute_with(|| votar_y_finalizar(q, aye + 50_000, nay, 0));
+            if matches!(base, ProposalStatus::Rejected) {
+                assert!(
+                    matches!(mas_nay, ProposalStatus::Rejected),
+                    "Nay de más aprobó (aye {aye}, nay {nay})"
+                );
+            }
+            if matches!(base, ProposalStatus::Approved) {
+                assert!(
+                    matches!(mas_aye, ProposalStatus::Approved),
+                    "Aye de más rechazó (aye {aye}, nay {nay})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn la_emergencia_no_exige_quorum_y_nunca_paga() {
+    // La doctrina fija el quórum para el voto de 14 días; la emergencia (48 h) va
+    // por el 5/7 del council. Con un Aye minúsculo y el quórum altísimo, se aprueba.
+    // Y no puede pagar: no lleva acción de tesoro. Con un council de un solo miembro,
+    // el 5/7 es una persona; esta invariante es la que hace inocua la emergencia.
+    new_test_ext().execute_with(|| {
+        use crate::pallet::{CouncilRole, EMERGENCY_VOTING_PERIOD_BLOCKS};
+        use frame_support::dispatch::RawOrigin;
+        crate::mock::VoteQuorum::set(MIN_PROPOSAL_STAKE * 9);
+        assert_ok!(Governance::add_council_member(
+            RawOrigin::Root.into(),
+            alice_account(),
+            CouncilRole::Member
+        ));
+        for i in 1..7u8 {
+            assert_ok!(Governance::add_council_member(
+                RawOrigin::Root.into(),
+                sp_runtime::AccountId32::new([i + 50; 32]),
+                CouncilRole::Member,
+            ));
+        }
+        let miembro = |i: u8| RawOrigin::Signed(sp_runtime::AccountId32::new([i + 50; 32])).into();
+        assert_ok!(Governance::endorse_emergency_proposal(alice_origin(), [10u8; 32], [20u8; 32]));
+        for i in 1..5u8 {
+            assert_ok!(Governance::endorse_emergency_proposal(miembro(i), [10u8; 32], [20u8; 32]));
+        }
+        assert_ok!(Governance::submit_emergency_proposal(
+            alice_origin(),
+            [10u8; 32],
+            [20u8; 32],
+            MIN_PROPOSAL_STAKE
+        ));
+        let id =
+            derive_proposal_id(&AccountId::new(alice_account_bytes()), &[10u8; 32], &[20u8; 32]);
+        assert!(crate::VoteQuorumOf::<Test>::get(id).is_none(), "la emergencia no guarda quórum");
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 10));
+        run_to_block(1 + EMERGENCY_VOTING_PERIOD_BLOCKS + 10);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Approved));
+
+        assert!(crate::TreasuryActions::<Test>::get(id).is_none());
+        assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+        assert_noop!(
+            Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 1),
+            Error::<Test>::TreasuryActionMismatch
+        );
+    });
+}
+
+#[test]
+#[should_panic(expected = "VoteQuorum debe superar MIN_PROPOSAL_STAKE")]
+fn un_quorum_del_tamano_del_bond_no_pasa_la_integridad() {
+    use frame_support::traits::Hooks;
+    crate::mock::VoteQuorum::set(MIN_PROPOSAL_STAKE);
+    <Governance as Hooks<u64>>::integrity_test();
+}
+
+#[test]
+fn el_tesoro_solo_paga_lo_que_fijo_la_propuesta() {
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+        let id = submit_tesoro(bob_account(), 300_000);
+        System::assert_has_event(RuntimeEvent::Governance(Event::TreasuryProposalSubmitted {
+            id,
+            recipient: bob_account(),
+            amount: 300_000,
+        }));
+        assert_eq!(crate::TreasuryActions::<Test>::get(id), Some((bob_account(), 300_000)));
+        aprobar(id);
+        for (quien, cuanto) in
+            [(charlie_account(), 300_000), (bob_account(), 300_001), (bob_account(), 299_999)]
+        {
+            assert_noop!(
+                Governance::treasury_disbursement(RawOrigin::Root.into(), id, quien, cuanto),
+                Error::<Test>::TreasuryActionMismatch
+            );
+        }
+        assert_ok!(Governance::treasury_disbursement(
+            RawOrigin::Root.into(),
+            id,
+            bob_account(),
+            300_000
+        ));
+        assert_eq!(Governance::treasury_balance(), 700_000);
+    });
+}
+
+#[test]
+fn una_propuesta_sin_accion_de_tesoro_no_paga_nada() {
+    // Antes de RV17, cualquier propuesta Approved se podía desembolsar con el monto y
+    // el destinatario que pusiera quien llamaba.
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+        let id = submit_default(alice_origin());
+        aprobar(id);
+        assert_noop!(
+            Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 1),
+            Error::<Test>::TreasuryActionMismatch
+        );
+    });
+}
+
+#[test]
+fn una_propuesta_de_tesoro_no_paga_menos_del_minimo_ni_a_si_misma_y_exige_quorum() {
+    new_test_ext().execute_with(|| {
+        assert_noop!(
+            Governance::submit_treasury_proposal(
+                alice_origin(),
+                TITLE_HASH,
+                BODY_HASH,
+                VOTING_PERIOD,
+                MIN_PROPOSAL_STAKE,
+                bob_account(),
+                0,
+            ),
+            Error::<Test>::TreasuryAmountBelowMinimum
+        );
+        // Ni la propia tesorería ni la cuenta-bond pueden ser el destinatario.
+        for destino in [Governance::treasury_account(), Governance::proposal_bond_account()] {
+            assert_noop!(
+                Governance::submit_treasury_proposal(
+                    alice_origin(),
+                    TITLE_HASH,
+                    BODY_HASH,
+                    VOTING_PERIOD,
+                    MIN_PROPOSAL_STAKE,
+                    destino,
+                    500,
+                ),
+                Error::<Test>::TreasuryRecipientInvalid
+            );
+        }
+        // Una propuesta de tesoro es una ordinaria: sin quórum se rechaza y no paga.
+        crate::mock::VoteQuorum::set(MIN_PROPOSAL_STAKE * 2);
+        let id = submit_tesoro(bob_account(), 500);
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, MIN_PROPOSAL_STAKE));
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Rejected));
+    });
+}
+
+#[test]
+fn el_quorum_se_fija_al_crear_la_propuesta() {
+    // Revisión adversarial de RV17: leído al decidir, un `set_code` que cambiara el
+    // parámetro movía la meta de los votos ya abiertos. Ahora se guarda al crear, en
+    // las dos direcciones.
+    new_test_ext().execute_with(|| {
+        let q = 2 * MIN_PROPOSAL_STAKE;
+        crate::mock::VoteQuorum::set(q);
+        let id = submit_default(alice_origin());
+        assert_eq!(crate::VoteQuorumOf::<Test>::get(id), Some(q));
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, q));
+        crate::mock::VoteQuorum::set(10 * q); // «el upgrade lo sube»
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Approved));
+        assert!(crate::VoteQuorumOf::<Test>::get(id).is_none(), "se consume al decidir");
+    });
+    new_test_ext().execute_with(|| {
+        let q = 2 * MIN_PROPOSAL_STAKE;
+        crate::mock::VoteQuorum::set(q);
+        let id = submit_default(alice_origin());
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, q - 1));
+        crate::mock::VoteQuorum::set(1); // «el upgrade lo baja»
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Rejected));
+    });
+}
+
+#[test]
+fn una_propuesta_anterior_a_rv17_no_exige_quorum() {
+    // Se abrió y se votó sin quórum: decidirla con uno sería cambiarle la regla a mitad.
+    new_test_ext().execute_with(|| {
+        crate::mock::VoteQuorum::set(5 * MIN_PROPOSAL_STAKE);
+        let id = submit_default(alice_origin());
+        crate::VoteQuorumOf::<Test>::remove(id); // como la dejó spec 17
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 10));
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Approved));
+    });
+}
+
+/// Abre una propuesta de tesoro con el quórum ordinario `q`, la veta el council
+/// (Alice, Chair) y Charlie la revierte con `apoyo`. Devuelve el estado final y si se
+/// pudo pagar.
+fn vetar_y_revertir(q: u128, apoyo: u128) -> (ProposalStatus, bool) {
+    use crate::pallet::CouncilRole;
+    use frame_support::dispatch::RawOrigin;
+    crate::mock::VoteQuorum::set(q);
+    assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+    assert_ok!(Governance::add_council_member(
+        RawOrigin::Root.into(),
+        alice_account(),
+        CouncilRole::Chair
+    ));
+    let id = submit_tesoro(bob_account(), 300_000);
+    assert_ok!(Governance::veto_proposal(alice_origin(), id));
+    let cierre = crate::OverrideDeadline::<Test>::get(id).unwrap();
+    assert_ok!(Governance::override_council_veto(charlie_origin(), id, apoyo));
+    run_to_block(cierre + 1);
+    assert_ok!(Governance::finalize_override(bob_origin(), id));
+    let estado = Proposals::<Test>::get(id).unwrap().status;
+    let pagado =
+        Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 300_000)
+            .is_ok();
+    (estado, pagado)
+}
+
+#[test]
+fn vetar_nunca_abarata_la_aprobacion() {
+    // Revisión adversarial de RV17 (bloqueante 1): con el quórum de override igual al
+    // ordinario, como en el runtime, revertir pedía 4/5 de él. Una propuesta que con
+    // ese apoyo se rechazaba sin quórum quedaba APROBADA si el council la vetaba, y el
+    // tesoro pagaba. El override tiene que alcanzar también el quórum ordinario.
+    let q = 2 * MIN_PROPOSAL_STAKE; // = MinOverrideQuorum del mock
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_y_revertir(q, q / 5 * 4);
+        assert!(matches!(estado, ProposalStatus::Rejected), "4/5 del quórum no basta");
+        assert!(!pagado);
+    });
+    // Control positivo: con el quórum ordinario completo, el override revierte y paga.
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_y_revertir(q, q);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(pagado);
+    });
+}
+
+/// Propuesta de tesoro con oposición: Bob vota Aye `MIN` y Charlie Nay `4·MIN`. El council
+/// (Alice, Chair) la veta y Alice la revierte con `apoyo`.
+fn vetar_con_oposicion(apoyo: u128) -> (ProposalStatus, bool) {
+    use crate::pallet::CouncilRole;
+    use frame_support::dispatch::RawOrigin;
+    crate::mock::VoteQuorum::set(2 * MIN_PROPOSAL_STAKE);
+    assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+    assert_ok!(Governance::add_council_member(
+        RawOrigin::Root.into(),
+        alice_account(),
+        CouncilRole::Chair
+    ));
+    let id = submit_tesoro(bob_account(), 300_000);
+    assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, MIN_PROPOSAL_STAKE));
+    assert_ok!(Governance::cast_vote(
+        charlie_origin(),
+        id,
+        VoteStance::Nay,
+        4 * MIN_PROPOSAL_STAKE
+    ));
+    assert_ok!(Governance::veto_proposal(alice_origin(), id));
+    let cierre = crate::OverrideDeadline::<Test>::get(id).unwrap();
+    assert_ok!(Governance::override_council_veto(alice_origin(), id, apoyo));
+    run_to_block(cierre + 1);
+    assert_ok!(Governance::finalize_override(bob_origin(), id));
+    let estado = Proposals::<Test>::get(id).unwrap().status;
+    let pagado =
+        Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 300_000)
+            .is_ok();
+    (estado, pagado)
+}
+
+#[test]
+fn vetar_no_abarata_la_aprobacion_frente_a_la_oposicion() {
+    // Segunda revisión adversarial de RV17. Con Aye MIN y Nay 4·MIN, el voto ordinario
+    // pide más de 4·MIN de Aye. Revertir pedía 4/5 de la participación original (5·MIN),
+    // o sea 4·MIN justos, si Charlie no volvía a votar para sostener. Un veto convertía
+    // una propuesta perdida en un pago más barato que ganarla. Ahora el override tiene
+    // que SUPERAR el Nay original, como el voto ordinario.
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion(4 * MIN_PROPOSAL_STAKE);
+        assert!(matches!(estado, ProposalStatus::Rejected), "igualar al Nay no basta");
+        assert!(!pagado);
+    });
+    // Control positivo: superarlo por una unidad basta (y cumple los 4/5 y el quórum).
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion(4 * MIN_PROPOSAL_STAKE + 1);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(pagado);
     });
 }

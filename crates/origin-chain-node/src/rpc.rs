@@ -12,16 +12,18 @@ use crate::service::FullClient;
 
 // El client es CONCRETO (`FullClient`), no un `C` genérico como en el template.
 //
-// El template puede ser genérico porque su node trabaja sobre `opaque::Block`, que no
-// menciona la cuenta. El nuestro trabaja sobre el `Block` completo del runtime (sobre
-// él están los `impl_runtime_apis!`), y ese tipo lleva dentro `ChainAccountId`, que es
-// una PROYECCIÓN: `<<MultiSignature as Verify>::Signer as IdentifyAccount>::AccountId`.
-// Dentro de un where-clause genérico rustc no la normaliza a `AccountId32`: el bound
-// `C: ProvideRuntimeApi<Block>` queda escrito con una forma del tipo y `System` lo
-// pide con la otra, y el compilador informa de que un bound declarado en la propia
-// firma «no se satisface» (6 errores, medido el 2026-09-23). Con el tipo concreto no
-// hay nada que normalizar en el param-env y los bounds se comprueban sobre el client
-// real — que es además el único que este node construye.
+// Hasta el 2026-10-28 el node trabajaba sobre el `Block` completo del runtime, y ese tipo
+// lleva dentro `ChainAccountId`, que es una PROYECCIÓN:
+// `<<MultiSignature as Verify>::Signer as IdentifyAccount>::AccountId`. Dentro de un
+// where-clause genérico rustc no la normalizaba a `AccountId32`: el bound
+// `C: ProvideRuntimeApi<Block>` quedaba escrito con una forma del tipo y `System` lo pedía
+// con la otra, y el compilador informaba de que un bound declarado en la propia firma «no
+// se satisface» (6 errores, medido el 2026-09-23). Con el tipo concreto los bounds se
+// comprueban sobre el client real, que es además el único que este node construye.
+//
+// Desde el 2026-10-28 el node trabaja sobre `opaque::Block` (ver
+// `origin_chain_runtime::opaque`: el node decodificaba las llamadas con tipos nativos y
+// rechazaba las que añadía un `set_code`). El client sigue concreto.
 
 /// Dependencias completas para construir los RPC del node.
 pub struct FullDeps<P> {
