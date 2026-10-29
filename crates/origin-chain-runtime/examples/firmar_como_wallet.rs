@@ -13,8 +13,9 @@
 //! firmar <llamada> <nonce> <genesis_hex> [spec tx]   extrinsic firmado por //Alice, en hex
 //!     llamadas: remark · finalize_override (propuesta 0x09…09) · uphold0 (peso 0)
 //!               set_code:<ruta.wasm> (sudo de //Alice, ensayo de upgrade sin fork)
-//!               tesoro:<monto> (RV17: propuesta de tesoro de //Alice que paga <monto> plancks
-//!               a //Bob; 14 días y el bond mínimo) · pagar:<id_hex>:<monto> (sudo de
+//!               tesoro:<monto>[:<etiqueta>] (RV17: propuesta de tesoro de //Alice que paga
+//!               <monto> plancks a //Bob; 14 días y el bond mínimo; la etiqueta cambia el título
+//!               y con él el id) · pagar:<id_hex>:<monto> (sudo de
 //!               treasury_disbursement a //Bob) · votar:<id_hex>:<peso> (Aye de //Alice)
 //!               · depositar:<monto> (treasury_deposit de //Alice al vault)
 //!               · finalizar:<id_hex> (finalize_proposal)
@@ -69,9 +70,14 @@ fn llamada(nombre: &str) -> RuntimeCall {
             stake_weight: 0,
         }),
         otra if otra.starts_with("tesoro:") => {
-            let amount: u128 = otra["tesoro:".len()..].parse().expect("tesoro:<monto en plancks>");
+            let (monto, etiqueta) = match otra["tesoro:".len()..].split_once(':') {
+                Some((m, e)) => (m, format!("/{e}")),
+                None => (&otra["tesoro:".len()..], String::new()),
+            };
+            let amount: u128 = monto.parse().expect("tesoro:<monto en plancks>[:<etiqueta>]");
+            let titulo = [b"e2e-rv17/titulo".as_slice(), etiqueta.as_bytes()].concat();
             RuntimeCall::Governance(origin_chain_governance::Call::submit_treasury_proposal {
-                title_hash: sp_core::blake2_256(b"e2e-rv17/titulo"),
+                title_hash: sp_core::blake2_256(&titulo),
                 body_hash: sp_core::blake2_256(b"e2e-rv17/cuerpo"),
                 voting_period_blocks: origin_chain_governance::MIN_VOTING_PERIOD_BLOCKS,
                 stake: origin_chain_governance::MIN_PROPOSAL_STAKE,

@@ -677,14 +677,23 @@ mod tests {
         });
     }
 
-    /// RV16 y RV17: los dos quórums del runtime son el 10 % de la emisión VIGENTE, redondeado
-    /// hacia arriba y nunca por debajo del bond. Se miden sobre el estado que construye cada
-    /// preset, no sobre una constante. Sin este test pasaba toda la suite cualquiera de estos
-    /// errores: un typo como `{ 100_000_000 }` sin `* OGC`, `ConstU128<0>` (revisión de
-    /// RV16), dividir entre 100 u olvidar el piso.
+    /// Una cuenta de pallet, por su `PalletId`, NOMBRADA aquí y no sacada de las listas del
+    /// runtime: así un error en las listas no se esconde detrás de sí mismo.
+    fn de_pallet(id: &[u8; 8]) -> ChainAccountId {
+        frame_support::PalletId(*id).into_account_truncating()
+    }
+
+    /// RV16 y RV17: los dos quórums del runtime son el 10 % de lo que PUEDE VOTAR, redondeado
+    /// hacia arriba y nunca por debajo del bond. Lo que puede votar es la emisión menos los pools y
+    /// el vault: lo que nadie puede firmar ni recuperar. Se mide sobre el estado que construye cada
+    /// preset, no sobre una constante. Sin este test pasaba la suite cualquiera de estos errores:
+    /// - un typo como `{ 100_000_000 }` sin `* OGC`, o `ConstU128<0>` (revisión de RV16);
+    /// - dividir entre 100, u olvidar el piso;
+    /// - volver a medir sobre la emisión total;
+    /// - restar los bonds o los depósitos de revive.
     #[test]
     fn quorums_del_runtime() {
-        use frame_support::traits::{fungible::Inspect, Get};
+        use frame_support::traits::{fungible::Inspect, fungible::Mutate, Get};
         type Gob = crate::Runtime;
         let voto = || <<Gob as origin_chain_governance::Config>::VoteQuorum as Get<u128>>::get();
         let veto =
@@ -692,43 +701,156 @@ mod tests {
         let ogc = crate::configs::OGC;
         // pallet-revive acuña un depósito existencial en su cuenta al construir el génesis
         // (`mint_into(account_id, minimum_balance())`): la emisión es la suma de las
-        // asignaciones MÁS ese ED.
+        // asignaciones MÁS ese ED, y ese ED cuenta como votable (ver `cuentas_sin_llave`).
         let ed = crate::configs::EXISTENTIAL_DEPOSIT;
 
         // Sin estado (así corre `integrity_test`): el piso, que supera el bond.
         sp_io::TestExternalities::new_empty().execute_with(|| {
             assert_eq!(voto(), origin_chain_governance::MIN_PROPOSAL_STAKE + 1);
             assert_eq!(veto(), voto());
-            // «El 10 %» se redondea hacia ARRIBA: con 10·k + 1 de emisión, k no llega al
-            // 10 %. Las emisiones de los presets son múltiplos de 10 y no lo verían.
+            // «El 10 %» se redondea hacia ARRIBA: con 10·k + 1 de emisión, k no llega al 10 %.
             let k = 10_000_000 * ogc;
             pallet_balances::TotalIssuance::<crate::Runtime>::put(10 * k + 1);
             assert_eq!(voto(), k + 1);
             assert_eq!(veto(), k + 1);
         });
-        for (preset, emision, quorum) in [
-            (
-                PRESET_MAINNET_GENESIS,
-                Some(1_000_000_000 * ogc + ed),
-                Some(100_000_000 * ogc + ed / 10),
-            ),
-            (PRESET_DEVELOPMENT, Some(100_000_000 * ogc + ed), Some(10_000_000 * ogc + ed / 10)),
-            (PRESET_LOCAL_TESTNET, None, None),
+        // Cada cuenta de pallet, por su nombre: las que no vuelven a nadie se restan, y las que
+        // vuelven a una cuenta con llave (bonds y depósitos de revive) cuentan como votables.
+        sp_io::TestExternalities::new_empty().execute_with(|| {
+            let k = 10_000_000 * ogc;
+            let mint = |cuenta: &ChainAccountId| {
+                <crate::Balances as Mutate<ChainAccountId>>::mint_into(cuenta, 7 * k).expect("mint")
+            };
+            <crate::Balances as Mutate<ChainAccountId>>::mint_into(
+                &account_from_sr25519(ALICE_SR25519),
+                10 * k,
+            )
+            .expect("mint");
+            for no_vota in [b"og/ecosy", b"og/subsy", b"og/gvtry"] {
+                mint(&de_pallet(no_vota));
+            }
+            for vuelve in [de_pallet(b"og/props"), de_pallet(b"py/reviv")] {
+                mint(&vuelve);
+            }
+            assert_eq!(<crate::Balances as Inspect<ChainAccountId>>::total_issuance(), 45 * k);
+            assert_eq!(voto(), 24 * k / 10, "10 + 7 + 7 votan; los 21 de pools y vault, no");
+            assert_eq!(veto(), voto());
+        });
+
+        for (preset, votable, quorum) in [
+            // 1B + ED emitidos; no votan el pool (400M) ni el vault (249M).
+            (PRESET_MAINNET_GENESIS, 351_000_000 * ogc + ed, 35_100_000 * ogc + ed / 10),
+            // 100M de Alice + el ED de revive.
+            (PRESET_DEVELOPMENT, 100_000_000 * ogc + ed, 10_000_000 * ogc + ed / 10),
         ] {
             let json = get_preset(&PresetId::from(preset)).expect("preset");
             sp_io::TestExternalities::new_empty().execute_with(|| {
                 frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
                     .expect("el preset construye estado");
                 let total = <crate::Balances as Inspect<ChainAccountId>>::total_issuance();
-                if let Some(e) = emision {
-                    assert_eq!(total, e, "{preset}: emisión");
-                }
-                assert_eq!(voto(), total.div_ceil(10), "{preset}: 10 % de la emisión");
-                if let Some(q) = quorum {
-                    assert_eq!(voto(), q, "{preset}");
-                }
+                let no_votan: u128 = [b"og/ecosy", b"og/subsy", b"og/gvtry"]
+                    .iter()
+                    .map(|id| {
+                        <crate::Balances as Inspect<ChainAccountId>>::total_balance(&de_pallet(id))
+                    })
+                    .sum();
+                assert_eq!(total - no_votan, votable, "{preset}: lo que puede votar");
+                assert_eq!(voto(), quorum, "{preset}");
                 assert_eq!(veto(), voto(), "{preset}: los dos quórums son el mismo 10 %");
                 assert!(voto() > origin_chain_governance::MIN_PROPOSAL_STAKE);
+            });
+        }
+    }
+
+    /// Revisión adversaria de spec 19: si los bonds se restaran, una cuenta grande aparcaba OGC en
+    /// una propuesta de relleno y el quórum de las que se crearan mientras tanto BAJABA, y luego
+    /// recuperaba su bond entero. Se mide con la configuración real sobre el génesis de mainnet.
+    /// Aparcar un bond no mueve el quórum de nadie; lo que entra en el vault, que no vuelve, sí.
+    #[test]
+    fn aparcar_un_bond_no_baja_el_quorum() {
+        use crate::{Governance, RuntimeOrigin, System};
+        use frame_support::assert_ok;
+        use origin_chain_governance::{derive_proposal_id, VoteQuorumOf, MIN_VOTING_PERIOD_BLOCKS};
+        let ogc = crate::configs::OGC;
+        let placeholder = |tag: &[u8]| {
+            let mut b = [0u8; 32];
+            b[..tag.len()].copy_from_slice(tag);
+            b
+        };
+        let (liqd, sale) = (placeholder(b"LIQD"), placeholder(b"SALE"));
+        // Crea, desde `quien`, una propuesta con `stake` de bond y devuelve su quórum guardado.
+        let proponer = |quien: [u8; 32], titulo: u8, stake: u128| {
+            assert_ok!(Governance::submit_proposal(
+                RuntimeOrigin::signed(account_from_sr25519(quien)),
+                [titulo; 32],
+                [0u8; 32],
+                MIN_VOTING_PERIOD_BLOCKS,
+                stake,
+            ));
+            let id = derive_proposal_id(
+                &origin_chain_types::AccountId::new(quien),
+                &[titulo; 32],
+                &[0u8; 32],
+            );
+            VoteQuorumOf::<crate::Runtime>::get(id).expect("quórum guardado")
+        };
+        let medir = |antes: &dyn Fn()| {
+            let json = get_preset(&PresetId::from(PRESET_MAINNET_GENESIS)).expect("preset");
+            let mut ext = sp_io::TestExternalities::new_empty();
+            ext.execute_with(|| {
+                frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                    .expect("el preset construye estado");
+                System::set_block_number(1);
+                antes();
+                proponer(sale, 2, origin_chain_governance::MIN_PROPOSAL_STAKE)
+            })
+        };
+        let control = medir(&|| {});
+        let con_bond_aparcado = medir(&|| {
+            proponer(liqd, 1, 49_900_000 * ogc);
+        });
+        assert_eq!(con_bond_aparcado, control, "un bond aparcado bajó el quórum");
+        // Control positivo: lo que entra en el vault no vuelve, y sí baja el quórum (X/10).
+        let con_deposito = medir(&|| {
+            assert_ok!(Governance::treasury_deposit(
+                RuntimeOrigin::signed(account_from_sr25519(liqd)),
+                10_000_000 * ogc,
+            ));
+        });
+        assert_eq!(control - con_deposito, 1_000_000 * ogc);
+    }
+
+    /// Toda cuenta derivada de un `PalletId` («modl» + id) con saldo tiene que estar clasificada:
+    /// o no vota (`cuentas_sin_llave`) o su OGC vuelve a una cuenta con llave
+    /// (`cuentas_de_pallet_que_si_cuentan`). Mira el génesis de los tres presets. Una pallet que
+    /// acumule OGC sólo en ejecución no la vería: para eso está la nota de `cuentas_sin_llave`.
+    #[test]
+    fn toda_cuenta_de_pallet_con_saldo_esta_clasificada() {
+        use frame_support::traits::fungible::Inspect;
+        let sin_llave = crate::configs::cuentas_sin_llave();
+        let cuentan = crate::configs::cuentas_de_pallet_que_si_cuentan();
+        let todas: alloc::collections::BTreeSet<_> =
+            sin_llave.iter().chain(cuentan.iter()).collect();
+        assert_eq!(todas.len(), sin_llave.len() + cuentan.len(), "una cuenta en dos listas");
+        for preset in preset_names() {
+            let json = get_preset(&preset).expect("preset");
+            sp_io::TestExternalities::new_empty().execute_with(|| {
+                frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                    .expect("el preset construye estado");
+                let mut vistas = 0;
+                for (cuenta, _) in frame_system::Account::<crate::Runtime>::iter() {
+                    let con_saldo =
+                        <crate::Balances as Inspect<ChainAccountId>>::total_balance(&cuenta) > 0;
+                    let es_de_pallet = AsRef::<[u8]>::as_ref(&cuenta).starts_with(b"modl");
+                    if con_saldo && es_de_pallet {
+                        vistas += 1;
+                        assert!(
+                            todas.contains(&cuenta),
+                            "{preset:?}: {cuenta} es de pallet y no está clasificada"
+                        );
+                    }
+                }
+                assert!(vistas >= 1, "{preset:?}: al menos la cuenta de revive tiene saldo");
             });
         }
     }

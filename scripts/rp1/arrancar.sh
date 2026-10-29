@@ -22,9 +22,29 @@ BIN="$BASE/bin/origin-chain-node"
 PIDF="$BASE/nodo.pid"
 mkdir -p "$BASE/data" "$BASE/logs"
 
-if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; then
+# Una sola instancia a la vez. Desde que se espera a la red (más abajo, hasta 90 s), un tick del
+# vigilante (*/5) puede caer en medio de un @reboot. Sin el cerrojo arrancaban dos nodos: el segundo
+# muere por el lock de RocksDB, pero podía quedarse con nodo.pid, y entonces medir.sh medía un pid
+# muerto y «matar el pid» para volver atrás no paraba el nodo real (revisión de spec 19).
+exec 9>"$BASE/arrancar.lock"
+flock -n 9 || exit 0
+
+# ¿Vive YA un nodo? Se mira la línea de comandos del pid, no sólo que exista: tras un reinicio,
+# nodo.pid es viejo y su número puede tenerlo otro proceso, y entonces `kill -0` acierta y el nodo
+# no arrancaría nunca.
+if [ -f "$PIDF" ] && tr '\0' ' ' <"/proc/$(cat "$PIDF")/cmdline" 2>/dev/null | grep -q "origin-chain-node run"; then
   exit 0
 fi
+
+# Al encender la Pi, @reboot llega ANTES que la red: litep2p no levanta su transporte («transport
+# service closed» miles de veces) y el nodo se cierra solo en un segundo. Pasó en CADA reinicio
+# desde el 26-oct (medido en arranques.log y en los logs del nodo) y lo rescataba el vigilante
+# hasta 5 min después. Se espera a tener ruta por defecto, como mucho 90 s. Se lee
+# /proc/net/route y no `ip`, que con el PATH de cron puede no estar.
+espera=0
+while [ $espera -lt 90 ] && ! awk 'NR > 1 && $2 == "00000000" { hay = 1 } END { exit !hay }' /proc/net/route; do
+  sleep 1; espera=$((espera + 1))
+done
 
 LOG="$BASE/logs/nodo-$(date +%Y%m%d-%H%M%S).log"
 # Un validador fuera de --dev exige una llave de red estable, y este CLI no trae `key`. Se
@@ -49,7 +69,7 @@ nohup taskset -c 0-2 nice -n 10 ionice -c2 -n7 "$BIN" run \
   --no-telemetry --no-prometheus "${EXTRA[@]}" \
   --db-cache 128 \
   --log info,txpool=warn,basic-authorship=warn,sc_basic_authorship=warn,aura=warn \
-  >>"$LOG" 2>&1 &
+  >>"$LOG" 2>&1 9>&- &
 echo $! >"$PIDF"
 ln -sfn "$LOG" "$BASE/logs/actual.log"
-echo "$(date -Is) arrancado pid $(cat "$PIDF") log $LOG" >>"$BASE/logs/arranques.log"
+echo "$(date -Is) arrancado pid $(cat "$PIDF") log $LOG (red esperada ${espera}s)" >>"$BASE/logs/arranques.log"

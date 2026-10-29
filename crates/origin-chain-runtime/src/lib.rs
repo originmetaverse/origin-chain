@@ -374,6 +374,11 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 /// lógica ni ningún storage, sólo lo que cuesta cada extrinsic. Es el primer upgrade que se
 /// aplica en vivo a la testnet de la casa (rp1), por `set_code`.
 ///
+/// **v19 (2026-10-29), RV17 decidido por David:** el quórum es el 10 % de lo que PUEDE VOTAR (la
+/// emisión menos las cuentas sin llave: pools, vault, bonds y revive). «Sí, del 10 % de lo que
+/// puede votar» (David, 29-oct). En mainnet pasa de ~100M a ~35,1M OGC; en la testnet de la casa
+/// apenas cambia (todo es de Alice). Las propuestas abiertas conservan el quórum que guardaron.
+///
 /// **v18 (2026-10-28), RV17:**
 /// - el voto ordinario exige un quórum de Aye. Es el 10 % de PILAR_4 §6.6 sobre la emisión
 ///   vigente, se fija al crear la propuesta (`VoteQuorumOf`) y lo tiene que alcanzar también
@@ -1038,7 +1043,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 18,
+    spec_version: 19,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1199,7 +1204,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 18);
+        assert_eq!(RUNTIME_VERSION, 19);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

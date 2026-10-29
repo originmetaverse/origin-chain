@@ -547,24 +547,72 @@ parameter_types! {
         frame_support::PalletId(*b"og/gvtry");
 }
 
-/// RV17: el «10% quorum» de PILAR_4 §6.6, sobre la emisión VIGENTE, redondeado hacia arriba.
-/// Nunca baja del bond de una propuesta: con menos, el proponente aprobaría solo su propuesta
-/// (o revertiría solo un veto) con un voto del tamaño de su fianza.
+/// El OGC que NO puede votar: el de cuentas que se derivan de un `PalletId`, que nadie puede
+/// firmar, y del que nadie recupera nada por su cuenta. Son el pool de emisión, el de subsidios y
+/// el vault de gobierno. Lo que entra ahí no vuelve a quien lo puso: sale por la emisión o por una
+/// propuesta de tesoro aprobada, que a su vez tiene que pasar el quórum.
 ///
-/// Hasta RV17 eran 100M OGC fijos, el 10 % de 1B. Dos razones para medirlo sobre la emisión:
-/// - las comisiones se queman al 100 % (`OU = ()`) y la emisión sólo transfiere desde el pool,
-///   así que el suministro BAJA, y 100M acabaría siendo más que el 10 %;
-/// - en una cadena con otro génesis el número fijo no significa nada. En la testnet de la casa
-///   (génesis dev: 100M emitidos, todos de Alice) ninguna propuesta ordinaria podía llegar
-///   nunca a 100M de Aye (revisión adversarial de RV17).
+/// NO entran dos cuentas de pallet que también tienen saldo:
+/// - `og/props`, el escrow de los bonds. Ese OGC es del proponente y le vuelve entero al decidirse
+///   la propuesta. Restarlo dejaba BAJAR el quórum aparcando un bond enorme en una propuesta de
+///   relleno: la revisión adversaria de spec 19 lo bajó un 14 % en el génesis de mainnet sin coste.
+/// - la cuenta de `pallet-revive`, que guarda los depósitos de subida de código. Se devuelven a
+///   quien subió el código, así que pasa lo mismo, aunque en pequeño. Su ED de génesis cuenta como
+///   votable: endurece el quórum en 0,0001 OGC.
 ///
-/// Mainnet (1B) da lo mismo que antes, 100M.
-pub struct DiezPorCientoDeLaEmision;
-impl frame_support::traits::Get<u128> for DiezPorCientoDeLaEmision {
+/// Si una pallet nueva guarda OGC en una cuenta propia, se decide aquí, o en
+/// [`cuentas_de_pallet_que_si_cuentan`], y se dice por qué. Lo vigila
+/// `toda_cuenta_de_pallet_con_saldo_esta_clasificada` (genesis_config_presets.rs).
+pub fn cuentas_sin_llave() -> [ChainAccountId; 3] {
+    use sp_runtime::traits::AccountIdConversion;
+    [
+        EmissionEcosystemPalletId::get().into_account_truncating(),
+        EmissionSubsidyPalletId::get().into_account_truncating(),
+        GovernanceTreasuryPalletId::get().into_account_truncating(),
+    ]
+}
+
+/// Cuentas de pallet cuyo OGC SÍ cuenta como votable, porque vuelve a una cuenta con llave (ver
+/// [`cuentas_sin_llave`]).
+pub fn cuentas_de_pallet_que_si_cuentan() -> [ChainAccountId; 2] {
+    use sp_runtime::traits::AccountIdConversion;
+    [
+        origin_chain_governance::PROPOSAL_BOND_PALLET_ID.into_account_truncating(),
+        pallet_revive::Pallet::<Runtime>::account_id(),
+    ]
+}
+
+/// RV17 (spec 19): el «10% quorum» de PILAR_4 §6.6 sobre lo que PUEDE VOTAR. Es la emisión vigente
+/// menos el saldo que nadie puede votar ni recuperar ([`cuentas_sin_llave`]), con el 10 %
+/// redondeado hacia arriba. Nunca baja del bond de una propuesta: con menos, el proponente
+/// aprobaría solo su propuesta (o revertiría solo un veto) con un voto del tamaño de su fianza.
+///
+/// David, 2026-10-29: «Sí, del 10 % de lo que puede votar». En el génesis de mainnet el pool de
+/// emisión (400M) y el vault (249M) no votan, así que el quórum es el 10 % de unos 351M, ~35,1M
+/// OGC. Medido sobre la emisión total habría sido 100M, ~28 % de lo votable.
+///
+/// Historia:
+/// - Hasta spec 18 eran 100M OGC fijos (RV16) y luego el 10 % de la emisión total (spec 18).
+/// - El número fijo no significaba nada en otro génesis: en la testnet de la casa (100M, todos de
+///   Alice) nada podía aprobarse.
+/// - Las comisiones se queman, así que la emisión baja.
+///
+/// Lo que NO resta: el OGC retenido (`hold`) en cuentas con llave, los bonds, los depósitos de
+/// revive y las cuentas de contratos. Una parte de ese OGC no puede votar en este momento, pero
+/// vuelve a quien sí puede: restarlo abriría una palanca reversible sobre el quórum. El quórum
+/// resulta algo más exigente que el 10 % exacto, nunca menos.
+pub struct DiezPorCientoDeLoQuePuedeVotar;
+impl frame_support::traits::Get<u128> for DiezPorCientoDeLoQuePuedeVotar {
     fn get() -> u128 {
         use frame_support::traits::fungible::Inspect;
-        let emision: u128 = <crate::Balances as Inspect<ChainAccountId>>::total_issuance();
+        type B = crate::Balances;
+        let emision: u128 = <B as Inspect<ChainAccountId>>::total_issuance();
+        let sin_llave: u128 = cuentas_sin_llave()
+            .iter()
+            .map(|cuenta| <B as Inspect<ChainAccountId>>::total_balance(cuenta))
+            .fold(0, u128::saturating_add);
         emision
+            .saturating_sub(sin_llave)
             .div_ceil(10)
             .max(origin_chain_governance::MIN_PROPOSAL_STAKE + 1)
     }
@@ -578,13 +626,12 @@ impl origin_chain_governance::Config for Runtime {
     type RuntimeFreezeReason = RuntimeFreezeReason;
     // RV15: votos VIVOS simultáneos por cuenta (los vencidos se descartan solos).
     type MaxActiveVotes = frame_support::traits::ConstU32<32>;
-    // RV16 y RV17: los dos quórums son el «10% quorum» de PILAR_4 §6.6, sobre la
-    // emisión VIGENTE (ver `DiezPorCientoDeLaEmision`). El pallet los lee en el veto y al
-    // crear la propuesta, y los guarda. Son parámetro de la constitución del DAO y los
-    // fija David; mientras, éstos. Los pinna `quorums_del_runtime`
-    // (genesis_config_presets.rs).
-    type MinOverrideQuorum = DiezPorCientoDeLaEmision;
-    type VoteQuorum = DiezPorCientoDeLaEmision;
+    // RV16 y RV17: los dos quórums son el «10% quorum» de PILAR_4 §6.6 sobre lo que PUEDE
+    // VOTAR (ver `DiezPorCientoDeLoQuePuedeVotar`; David, 29-oct). El pallet los lee en el veto
+    // y al crear la propuesta, y los guarda. Son parámetro de la constitución del DAO y los fija
+    // David. Los pinna `quorums_del_runtime` (genesis_config_presets.rs).
+    type MinOverrideQuorum = DiezPorCientoDeLoQuePuedeVotar;
+    type VoteQuorum = DiezPorCientoDeLoQuePuedeVotar;
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
     type WeightInfo = origin_chain_governance::weights::SubstrateWeight<Runtime>;
