@@ -459,8 +459,8 @@ impl pallet_session::Config for Runtime {
 
 impl origin_chain_provenance::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
-    // Weights INTERIM hand-derived DB-aware (cierra el DoS de proof_size=0 de los
-    // placeholders). Regenerable vía `benchmark pallet` cuando aterrice HW/omni-bencher.
+    // Pesos medidos en el banco de referencia (la Pi 5, certificados de Laurha): ver la
+    // cabecera de su weights.rs.
     type WeightInfo = origin_chain_provenance::weights::SubstrateWeight<Runtime>;
 }
 
@@ -484,7 +484,8 @@ impl origin_chain_fees::Config for Runtime {
     /// — pool-alimentación y pool-consumo apuntan a la misma cuenta og/subsy
     /// (jamás re-declarar el literal: un typo divergiría las cuentas).
     type SubsidyPalletId = EmissionSubsidyPalletId;
-    // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
+    // Pesos medidos en el banco de referencia (la Pi 5, certificados de Laurha): ver la
+    // cabecera de su weights.rs.
     type WeightInfo = origin_chain_fees::weights::SubstrateWeight<Runtime>;
 }
 
@@ -503,7 +504,8 @@ impl origin_chain_fees::Config for Runtime {
 
 impl origin_chain_agent_identity::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
-    // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
+    // Pesos medidos en el banco de referencia (la Pi 5, certificados de Laurha): ver la
+    // cabecera de su weights.rs.
     type WeightInfo = origin_chain_agent_identity::weights::SubstrateWeight<Runtime>;
 }
 
@@ -633,7 +635,8 @@ impl origin_chain_governance::Config for Runtime {
     type MinOverrideQuorum = DiezPorCientoDeLoQuePuedeVotar;
     type VoteQuorum = DiezPorCientoDeLoQuePuedeVotar;
     type TreasuryPalletId = GovernanceTreasuryPalletId;
-    // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
+    // Pesos medidos en el banco de referencia (la Pi 5) y ensamblados desde los certificados de
+    // Laurha: ver la cabecera de origin_chain_governance::weights.
     type WeightInfo = origin_chain_governance::weights::SubstrateWeight<Runtime>;
 }
 
@@ -684,7 +687,8 @@ impl origin_chain_emission::Config for Runtime {
     // Reusa el MISMO vault de governance (og/gvtry) para el treasury.
     type TreasuryPalletId = GovernanceTreasuryPalletId;
     type SubsidyPalletId = EmissionSubsidyPalletId;
-    // Weights INTERIM hand-derived DB-aware (ver weights.rs). Regenerable en HW.
+    // Pesos medidos en el banco de referencia (la Pi 5, certificados de Laurha): ver la
+    // cabecera de su weights.rs.
     type WeightInfo = origin_chain_emission::weights::SubstrateWeight<Runtime>;
 }
 
