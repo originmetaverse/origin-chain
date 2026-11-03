@@ -374,6 +374,14 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 /// lógica ni ningún storage, sólo lo que cuesta cada extrinsic. Es el primer upgrade que se
 /// aplica en vivo a la testnet de la casa (rp1), por `set_code`.
 ///
+/// **v21 (2026-11-02), GSUN-3 decidido por David:** una propuesta de TESORO se aprueba sólo con
+/// dos tercios del voto emitido (Aye + Nay; la abstención no cuenta), además del quórum y de la
+/// mayoría simple. «Sí a la súper-mayoría, dos tercios» (David, 2-nov). Se fija al crear la
+/// propuesta (storage `TreasurySupermajorityOf`) y lo tiene que alcanzar también un override del
+/// veto frente al Nay original. Las propuestas de tesoro abiertas antes conservan la mayoría
+/// simple con la que se abrieron. Aditivo: un storage y un evento nuevos, sin migración y sin
+/// cambiar la codificación de ninguna llamada.
+///
 /// **v20 (2026-11-02), sólo pesos:** los 17 extrinsics del gobierno cobran lo que certificó Laurha
 /// en el banco de referencia de la rp1 (ver la cabecera de `origin_chain_governance::weights`). Ya
 /// no queda ningún smoke. No cambia el código, ni el storage, ni la codificación.
@@ -1047,7 +1055,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 20,
+    spec_version: 21,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1208,7 +1216,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 20);
+        assert_eq!(RUNTIME_VERSION, 21);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

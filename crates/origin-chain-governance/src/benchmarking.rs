@@ -123,6 +123,7 @@ mod benchmarks {
         );
 
         assert_eq!(TreasuryActions::<T>::iter().count(), 1);
+        assert_eq!(TreasurySupermajorityOf::<T>::iter().count(), 1);
     }
 
     #[benchmark]
@@ -149,16 +150,20 @@ mod benchmarks {
     fn finalize_proposal() {
         let caller: T::AccountId = whitelisted_caller();
         let id = ProposalId([7u8; 32]);
-        // RV17: propuesta ORDINARIA (con su quórum guardado) con mayoría pero sin
-        // quórum: es la rama más cara, porque consume el quórum, rechaza, devuelve el
-        // bond y emite DOS eventos (ProposalFinalized + ProposalRejectedForQuorum).
+        // RV17 + GSUN-3: propuesta de TESORO con mayoría simple, pero sin quórum y
+        // sin los dos tercios (3 Aye, 2 Nay, quórum 4). Es la rama más cara: consume el
+        // quórum y la mayoría cualificada, rechaza, devuelve el bond y emite TRES
+        // eventos (ProposalFinalized, ProposalRejectedForQuorum y
+        // ProposalRejectedForSupermajority).
         seed_proposal::<T>(id, ProposalStatus::Voting, MIN_VOTING_PERIOD_BLOCKS);
         Proposals::<T>::mutate(id, |p| {
             if let Some(p) = p {
-                p.yes_weight = 1;
+                p.yes_weight = 3;
+                p.nay_weight = 2;
             }
         });
-        VoteQuorumOf::<T>::insert(id, 2u128);
+        VoteQuorumOf::<T>::insert(id, 4u128);
+        TreasurySupermajorityOf::<T>::insert(id, TREASURY_SUPERMAJORITY);
         // Rama cara: devuelve el bond (transfer real desde la cuenta-bond).
         let proposer = seed_bond::<T>(id);
         // current_block debe ser > end_block → avanza más allá del periodo.
@@ -172,15 +177,25 @@ mod benchmarks {
         // Que de verdad midió la rama del quórum (la revisión de RV17 vio que con
         // `!Voting` el benchmark seguía verde sin ella).
         assert!(matches!(Proposals::<T>::get(id).unwrap().status, ProposalStatus::Rejected));
-        frame_system::Pallet::<T>::assert_last_event(
+        frame_system::Pallet::<T>::assert_has_event(
             <T as Config>::RuntimeEvent::from(Event::<T>::ProposalRejectedForQuorum {
                 id,
-                yes_weight: 1,
-                quorum: 2,
+                yes_weight: 3,
+                quorum: 4,
+            })
+            .into(),
+        );
+        frame_system::Pallet::<T>::assert_last_event(
+            <T as Config>::RuntimeEvent::from(Event::<T>::ProposalRejectedForSupermajority {
+                id,
+                yes_weight: 3,
+                nay_weight: 2,
+                required: TREASURY_SUPERMAJORITY,
             })
             .into(),
         );
         assert!(!VoteQuorumOf::<T>::contains_key(id));
+        assert!(!TreasurySupermajorityOf::<T>::contains_key(id));
         assert!(!ProposalBond::<T>::contains_key(id));
         assert_eq!(T::Currency::balance(&proposer), MIN_PROPOSAL_STAKE);
     }
@@ -408,6 +423,8 @@ mod benchmarks {
         OverrideQuorum::<T>::insert(id, T::MinOverrideQuorum::get());
         // RV17: el override también lee (y consume) el quórum ordinario guardado.
         VoteQuorumOf::<T>::insert(id, T::VoteQuorum::get());
+        // GSUN-3: y, si es de tesoro, su mayoría cualificada (sin Nay, se alcanza).
+        TreasurySupermajorityOf::<T>::insert(id, TREASURY_SUPERMAJORITY);
         OverrideStakeTotal::<T>::insert(
             id,
             T::MinOverrideQuorum::get().max(T::VoteQuorum::get()).max(1),
@@ -423,6 +440,7 @@ mod benchmarks {
         ));
         assert!(!OverrideDeadline::<T>::contains_key(id));
         assert!(!VoteQuorumOf::<T>::contains_key(id));
+        assert!(!TreasurySupermajorityOf::<T>::contains_key(id));
     }
 
     impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(), crate::mock::Test);

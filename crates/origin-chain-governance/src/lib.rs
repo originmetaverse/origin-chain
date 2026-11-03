@@ -147,7 +147,8 @@ pub mod pallet {
         /// Voting period open canonical (block.number ∈ [start_block, end_block]).
         Voting,
         /// Aprobada: `yes_weight > nay_weight` y, si es ordinaria, `yes_weight` alcanza su
-        /// quórum (RV17); o un override revirtió el veto del council (RV16).
+        /// quórum (RV17); si es de tesoro, además dos tercios del voto emitido (GSUN-3).
+        /// O un override revirtió el veto del council (RV16).
         Approved,
         /// Finalized canonical: nay_weight >= yes_weight (rejected canonical).
         Rejected,
@@ -237,6 +238,36 @@ pub mod pallet {
     /// `required_override_stake = (total_stake × 4 + 4) / 5` (ceiling division 4/5).
     pub const fn override_supermajority_threshold(total_stake: u128) -> u128 {
         (total_stake.saturating_mul(4).saturating_add(4)) / 5
+    }
+
+    /// GSUN-3 (David, 2-nov-2026: «Sí a la súper-mayoría, dos tercios»): una propuesta
+    /// de TESORO se aprueba sólo si su Aye es al menos dos tercios del voto emitido
+    /// (Aye + Nay; la abstención no cuenta, como en el quórum). Se fija al crearla en
+    /// [`TreasurySupermajorityOf`], como `(num, den)`.
+    pub const TREASURY_SUPERMAJORITY: (u32, u32) = (2, 3);
+
+    // Una mayoría cualificada es una fracción de verdad y más exigente que la simple:
+    // 0 < num <= den y num/den > 1/2. Lo comprueba el compilador.
+    const _: () = assert!(
+        TREASURY_SUPERMAJORITY.0 > 0
+            && TREASURY_SUPERMAJORITY.0 <= TREASURY_SUPERMAJORITY.1
+            && 2 * TREASURY_SUPERMAJORITY.0 > TREASURY_SUPERMAJORITY.1
+    );
+
+    /// GSUN-3: `aye` alcanza la fracción `num/den` del voto emitido, sin redondeo:
+    /// `aye · den >= num · (aye + nay)`. Con dos tercios equivale a `aye >= 2 · nay`.
+    /// Sin ningún Aye no se alcanza nunca. Si una suma o un producto desborda, falla cerrado.
+    pub const fn reaches_supermajority(aye: u128, nay: u128, ratio: (u32, u32)) -> bool {
+        if aye == 0 {
+            return false;
+        }
+        let Some(emitido) = aye.checked_add(nay) else {
+            return false;
+        };
+        match (aye.checked_mul(ratio.1 as u128), emitido.checked_mul(ratio.0 as u128)) {
+            (Some(a), Some(b)) => a >= b,
+            _ => false,
+        }
     }
 
     /// RV15: qué respalda un tramo de OGC congelado.
@@ -477,6 +508,18 @@ pub mod pallet {
     #[pallet::storage]
     pub type TreasuryActions<T: Config> =
         StorageMap<_, Blake2_128Concat, ProposalId, (T::AccountId, u128), OptionQuery>;
+
+    /// GSUN-3: la mayoría cualificada de cada propuesta de TESORO, fijada al crearla
+    /// (`submit_treasury_proposal`) como fracción `(num, den)` del voto emitido. Se
+    /// consume al decidirla, en `finalize_proposal` o en `finalize_override`.
+    ///
+    /// Sin entrada basta la mayoría simple. Es lo correcto en los dos casos:
+    /// - la propuesta ordinaria, que no paga;
+    /// - la de tesoro creada antes de spec 21, que se abrió y se votó con mayoría simple:
+    ///   exigirle dos tercios sería cambiarle la regla a mitad, como con `VoteQuorumOf`.
+    #[pallet::storage]
+    pub type TreasurySupermajorityOf<T: Config> =
+        StorageMap<_, Blake2_128Concat, ProposalId, (u32, u32), OptionQuery>;
 
     /// CHN-4 canonical: `Proposals<StorageMap<ProposalId, Proposal>>` canonical.
     #[pallet::storage]
@@ -820,6 +863,19 @@ pub mod pallet {
             /// Cuánto, en unidades base.
             amount: u128,
         },
+        /// GSUN-3: la propuesta de tesoro tuvo más Aye que Nay, pero no llegó a la
+        /// mayoría cualificada que se fijó al crearla. Va además del `ProposalFinalized`
+        /// con `Rejected`, para que se lea POR QUÉ.
+        ProposalRejectedForSupermajority {
+            /// Propuesta rechazada.
+            id: ProposalId,
+            /// OGC que votó Aye.
+            yes_weight: u128,
+            /// OGC que votó Nay.
+            nay_weight: u128,
+            /// La fracción del voto emitido (Aye + Nay) que se exigía, `(num, den)`.
+            required: (u32, u32),
+        },
     }
 
     /// Pallet errors canonical.
@@ -952,6 +1008,9 @@ pub mod pallet {
         /// mismo periodo y mismo quórum) que además fija qué paga si se aprueba:
         /// `recipient` y `amount`. Quedan en `TreasuryActions` y nadie los cambia
         /// después. `treasury_disbursement` sólo puede pagar exactamente esto.
+        ///
+        /// GSUN-3: para aprobarse exige además dos tercios del voto emitido, fijados
+        /// ahora en `TreasurySupermajorityOf`.
         #[pallet::call_index(16)]
         #[pallet::weight(T::WeightInfo::submit_treasury_proposal())]
         pub fn submit_treasury_proposal(
@@ -975,6 +1034,7 @@ pub mod pallet {
             let id =
                 Self::do_submit_proposal(who, title_hash, body_hash, voting_period_blocks, stake)?;
             TreasuryActions::<T>::insert(id, (recipient.clone(), amount));
+            TreasurySupermajorityOf::<T>::insert(id, TREASURY_SUPERMAJORITY);
             Self::deposit_event(Event::TreasuryProposalSubmitted { id, recipient, amount });
             Ok(())
         }
@@ -1081,9 +1141,18 @@ pub mod pallet {
             // fijó al crearlo (ver `VoteQuorumOf`). Sin entrada (emergencia, o creada
             // antes de RV17), no hay quórum.
             let quorum = VoteQuorumOf::<T>::take(proposal_id).unwrap_or(0);
+            // GSUN-3: la de tesoro exige además la mayoría cualificada que se fijó al
+            // crearla (ver `TreasurySupermajorityOf`). Sin entrada, basta la simple.
+            let cualificada = TreasurySupermajorityOf::<T>::take(proposal_id);
             let mayoria = proposal.yes_weight > proposal.nay_weight;
             let sin_quorum = mayoria && proposal.yes_weight < quorum;
-            let final_status = if mayoria && !sin_quorum {
+            let sin_cualificada = match cualificada {
+                Some(r) => {
+                    mayoria && !reaches_supermajority(proposal.yes_weight, proposal.nay_weight, r)
+                }
+                None => false,
+            };
+            let final_status = if mayoria && !sin_quorum && !sin_cualificada {
                 ProposalStatus::Approved
             } else {
                 ProposalStatus::Rejected
@@ -1110,6 +1179,14 @@ pub mod pallet {
                     id: proposal_id,
                     yes_weight,
                     quorum,
+                });
+            }
+            if let (true, Some(required)) = (sin_cualificada, cualificada) {
+                Self::deposit_event(Event::ProposalRejectedForSupermajority {
+                    id: proposal_id,
+                    yes_weight,
+                    nay_weight,
+                    required,
                 });
             }
 
@@ -1634,6 +1711,13 @@ pub mod pallet {
         ///    aprobación. Sin el Nay, con Aye Q y Nay 9Q, revertir con 8Q bastaba si la
         ///    oposición no volvía a votar, cuando el voto ordinario pedía más de 9Q
         ///    (segunda revisión adversarial de RV17).
+        /// 3. GSUN-3: si es de tesoro, revertir alcanza además la mayoría cualificada que
+        ///    se fijó al crearla (dos tercios) frente a TODA la oposición: el Nay del voto
+        ///    original MÁS lo que sostuvo el veto en la ventana. Contra cada parte por
+        ///    separado no basta: con Nay 4Q y 2Q sosteniendo, 8Q revertían (cumplían 2·Nay y
+        ///    los 4/5 de la ventana) cuando el voto ordinario pedía 12Q (revisión adversarial
+        ///    de GSUN-3). Quien votó Nay y además sostiene cuenta dos veces: sólo sube el
+        ///    listón de revertir al council, que ya es difícil a propósito.
         ///
         /// En cualquier otro caso el veto se sostiene. Se decide una sola vez.
         #[pallet::call_index(15)]
@@ -1668,6 +1752,7 @@ pub mod pallet {
             OverrideDeadline::<T>::remove(proposal_id);
             OverrideQuorum::<T>::remove(proposal_id);
             VoteQuorumOf::<T>::remove(proposal_id);
+            let cualificada = TreasurySupermajorityOf::<T>::take(proposal_id);
 
             // Regla MONÓTONA: revertir necesita 4/5 del MAYOR entre el quórum y la
             // participación. La primera versión exigía `participation >= quorum` y
@@ -1679,7 +1764,15 @@ pub mod pallet {
             let overridden = override_stake > 0
                 && override_stake >= override_supermajority_threshold(quorum.max(participation))
                 && override_stake >= quorum_ordinario
-                && override_stake > proposal.nay_weight;
+                && override_stake > proposal.nay_weight
+                && match cualificada {
+                    Some(r) => reaches_supermajority(
+                        override_stake,
+                        proposal.nay_weight.saturating_add(uphold_stake),
+                        r,
+                    ),
+                    None => true,
+                };
             if overridden {
                 proposal.status = ProposalStatus::Approved;
                 Proposals::<T>::insert(proposal_id, proposal);

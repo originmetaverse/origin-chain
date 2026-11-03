@@ -2542,9 +2542,10 @@ fn vetar_nunca_abarata_la_aprobacion() {
     });
 }
 
-/// Propuesta de tesoro con oposición: Bob vota Aye `MIN` y Charlie Nay `4·MIN`. El council
-/// (Alice, Chair) la veta y Alice la revierte con `apoyo`.
-fn vetar_con_oposicion(apoyo: u128) -> (ProposalStatus, bool) {
+/// Propuesta con oposición: Bob vota Aye `MIN` y Charlie Nay `4·MIN`. El council (Alice,
+/// Chair) la veta y Alice la revierte con `apoyo`. Si `tesoro`, es de tesoro (paga 300 000 a
+/// Bob); si no, ordinaria, y no puede pagar nada.
+fn vetar_con_oposicion(tesoro: bool, apoyo: u128) -> (ProposalStatus, bool) {
     use crate::pallet::CouncilRole;
     use frame_support::dispatch::RawOrigin;
     crate::mock::VoteQuorum::set(2 * MIN_PROPOSAL_STAKE);
@@ -2554,7 +2555,8 @@ fn vetar_con_oposicion(apoyo: u128) -> (ProposalStatus, bool) {
         alice_account(),
         CouncilRole::Chair
     ));
-    let id = submit_tesoro(bob_account(), 300_000);
+    let id =
+        if tesoro { submit_tesoro(bob_account(), 300_000) } else { submit_default(alice_origin()) };
     assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, MIN_PROPOSAL_STAKE));
     assert_ok!(Governance::cast_vote(
         charlie_origin(),
@@ -2581,15 +2583,287 @@ fn vetar_no_abarata_la_aprobacion_frente_a_la_oposicion() {
     // o sea 4·MIN justos, si Charlie no volvía a votar para sostener. Un veto convertía
     // una propuesta perdida en un pago más barato que ganarla. Ahora el override tiene
     // que SUPERAR el Nay original, como el voto ordinario.
+    //
+    // Se mide en una ordinaria: en una de tesoro manda ya la mayoría cualificada de GSUN-3,
+    // que pide el doble del Nay (lo mide el test siguiente).
     new_test_ext().execute_with(|| {
-        let (estado, pagado) = vetar_con_oposicion(4 * MIN_PROPOSAL_STAKE);
+        let (estado, pagado) = vetar_con_oposicion(false, 4 * MIN_PROPOSAL_STAKE);
         assert!(matches!(estado, ProposalStatus::Rejected), "igualar al Nay no basta");
         assert!(!pagado);
     });
     // Control positivo: superarlo por una unidad basta (y cumple los 4/5 y el quórum).
     new_test_ext().execute_with(|| {
-        let (estado, pagado) = vetar_con_oposicion(4 * MIN_PROPOSAL_STAKE + 1);
+        let (estado, pagado) = vetar_con_oposicion(false, 4 * MIN_PROPOSAL_STAKE + 1);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(!pagado, "una ordinaria no paga aunque se apruebe");
+    });
+}
+
+#[test]
+fn revertir_el_veto_de_una_propuesta_de_tesoro_exige_dos_tercios_frente_al_nay() {
+    // GSUN-3. El voto ordinario de tesoro pide Aye >= 2·Nay. Si revertir el veto sólo
+    // pidiera superar el Nay, un veto abarataría el pago: con Nay 4·MIN, 4·MIN + 1 de
+    // apoyo bastaría donde el voto ordinario pide 8·MIN. Frontera exacta en 8·MIN.
+    for apoyo in [4 * MIN_PROPOSAL_STAKE + 1, 8 * MIN_PROPOSAL_STAKE - 1] {
+        new_test_ext().execute_with(|| {
+            let (estado, pagado) = vetar_con_oposicion(true, apoyo);
+            assert!(matches!(estado, ProposalStatus::Rejected), "apoyo {apoyo} < 2·Nay");
+            assert!(!pagado);
+            let id = derive_proposal_id(
+                &AccountId::new(alice_account_bytes()),
+                &TITLE_HASH,
+                &BODY_HASH,
+            );
+            assert!(
+                crate::TreasurySupermajorityOf::<Test>::get(id).is_none(),
+                "se consume también cuando el veto se sostiene"
+            );
+        });
+    }
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion(true, 8 * MIN_PROPOSAL_STAKE);
         assert!(matches!(estado, ProposalStatus::Approved));
         assert!(pagado);
+        let id =
+            derive_proposal_id(&AccountId::new(alice_account_bytes()), &TITLE_HASH, &BODY_HASH);
+        assert!(crate::TreasurySupermajorityOf::<Test>::get(id).is_none(), "se consume");
+    });
+}
+
+// ─── GSUN-3: dos tercios para el tesoro ────────────────────────────────────────
+
+/// Abre una propuesta de TESORO (paga 300 000 a Bob) con el quórum del mock por
+/// defecto (MIN + 1), vota (Bob Aye, Charlie Nay, Alice Abstain), la finaliza e intenta
+/// pagarla. Devuelve el estado y si pagó.
+fn votar_tesoro(aye: u128, nay: u128, abstain: u128) -> (ProposalStatus, bool) {
+    use frame_support::dispatch::RawOrigin;
+    assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+    let id = submit_tesoro(bob_account(), 300_000);
+    if aye > 0 {
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, aye));
+    }
+    if nay > 0 {
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, nay));
+    }
+    if abstain > 0 {
+        assert_ok!(Governance::cast_vote(alice_origin(), id, VoteStance::Abstain, abstain));
+    }
+    run_to_block(TRAS_EL_PERIODO);
+    assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+    let estado = Proposals::<Test>::get(id).unwrap().status;
+    let pagado =
+        Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 300_000)
+            .is_ok();
+    (estado, pagado)
+}
+
+#[test]
+fn una_propuesta_de_tesoro_exige_dos_tercios_y_dice_por_que() {
+    // Frontera exacta: con Nay N, 2N de Aye son justo dos tercios y se aprueba; 2N - 1
+    // tiene mayoría simple y quórum, pero no los dos tercios.
+    let n = MIN_PROPOSAL_STAKE;
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = votar_tesoro(2 * n - 1, n, 0);
+        assert!(matches!(estado, ProposalStatus::Rejected));
+        assert!(!pagado);
+        let id =
+            derive_proposal_id(&AccountId::new(alice_account_bytes()), &TITLE_HASH, &BODY_HASH);
+        System::assert_has_event(RuntimeEvent::Governance(
+            Event::ProposalRejectedForSupermajority {
+                id,
+                yes_weight: 2 * n - 1,
+                nay_weight: n,
+                required: (2, 3),
+            },
+        ));
+        // Tenía quórum: el rechazo es sólo por los dos tercios.
+        assert!(!System::events().iter().any(|r| matches!(
+            r.event,
+            RuntimeEvent::Governance(Event::ProposalRejectedForQuorum { .. })
+        )));
+    });
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = votar_tesoro(2 * n, n, 0);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(pagado);
+        assert!(!System::events().iter().any(|r| matches!(
+            r.event,
+            RuntimeEvent::Governance(Event::ProposalRejectedForSupermajority { .. })
+        )));
+    });
+}
+
+#[test]
+fn la_abstencion_no_cuenta_para_los_dos_tercios() {
+    // Si la abstención contara en el voto emitido, abstenerse sería votar en contra
+    // (subiría el listón) o, contada como Aye, aprobaría sin tomar partido.
+    let n = MIN_PROPOSAL_STAKE;
+    new_test_ext().execute_with(|| {
+        let (estado, _) = votar_tesoro(2 * n, n, 5 * n);
+        assert!(matches!(estado, ProposalStatus::Approved), "abstenerse no sube el listón");
+    });
+    new_test_ext().execute_with(|| {
+        let (estado, _) = votar_tesoro(2 * n - 1, n, 5 * n);
+        assert!(matches!(estado, ProposalStatus::Rejected), "abstenerse no aprueba");
+    });
+}
+
+#[test]
+fn una_propuesta_ordinaria_sigue_con_mayoria_simple() {
+    // Los dos tercios son sólo del tesoro: el mismo voto que rechaza un pago aprueba una
+    // ordinaria.
+    let n = MIN_PROPOSAL_STAKE;
+    new_test_ext().execute_with(|| {
+        let q = crate::mock::VoteQuorum::get();
+        assert!(matches!(votar_y_finalizar(q, 2 * n - 1, n, 0), ProposalStatus::Approved));
+        let id =
+            derive_proposal_id(&AccountId::new(alice_account_bytes()), &TITLE_HASH, &BODY_HASH);
+        assert!(crate::TreasurySupermajorityOf::<Test>::get(id).is_none());
+    });
+}
+
+#[test]
+fn los_dos_tercios_se_fijan_al_crear_y_no_alcanzan_a_una_propuesta_anterior() {
+    let n = MIN_PROPOSAL_STAKE;
+    // Se fijan al crear y se consumen al decidir.
+    new_test_ext().execute_with(|| {
+        let id = submit_tesoro(bob_account(), 300_000);
+        assert_eq!(crate::TreasurySupermajorityOf::<Test>::get(id), Some((2, 3)));
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(crate::TreasurySupermajorityOf::<Test>::get(id).is_none(), "se consume");
+    });
+    // Una de tesoro creada antes de spec 21 se abrió y se votó con mayoría simple:
+    // decidirla con dos tercios sería cambiarle la regla a mitad. Es el pago sembrado
+    // en la testnet (fe92182e…, spec 18).
+    new_test_ext().execute_with(|| {
+        use frame_support::dispatch::RawOrigin;
+        assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+        let id = submit_tesoro(bob_account(), 300_000);
+        crate::TreasurySupermajorityOf::<Test>::remove(id); // como la dejó spec 20
+        assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, 2 * n - 1));
+        assert_ok!(Governance::cast_vote(charlie_origin(), id, VoteStance::Nay, n));
+        run_to_block(TRAS_EL_PERIODO);
+        assert_ok!(Governance::finalize_proposal(alice_origin(), id));
+        assert!(matches!(Proposals::<Test>::get(id).unwrap().status, ProposalStatus::Approved));
+        assert_ok!(Governance::treasury_disbursement(
+            RawOrigin::Root.into(),
+            id,
+            bob_account(),
+            300_000
+        ));
+    });
+}
+
+#[test]
+fn reaches_supermajority_es_exacta_monotona_y_falla_cerrada() {
+    use crate::pallet::{reaches_supermajority, TREASURY_SUPERMAJORITY as R};
+    // Exacta: dos tercios es Aye >= 2·Nay, sin redondeo.
+    for nay in [1u128, 2, 3, 7, MIN_PROPOSAL_STAKE, 10u128.pow(27)] {
+        assert!(reaches_supermajority(2 * nay, nay, R), "2·{nay} frente a {nay}");
+        assert!(!reaches_supermajority(2 * nay - 1, nay, R), "2·{nay} - 1 frente a {nay}");
+    }
+    assert!(reaches_supermajority(1, 0, R));
+    assert!(!reaches_supermajority(0, 0, R), "sin ningún Aye no se alcanza");
+    // Monótona: más Aye nunca la pierde; más Nay nunca la gana.
+    for aye in 0u128..40 {
+        for nay in 0u128..40 {
+            let base = reaches_supermajority(aye, nay, R);
+            if base {
+                assert!(reaches_supermajority(aye + 1, nay, R), "Aye de más la perdió");
+            } else {
+                assert!(!reaches_supermajority(aye, nay + 1, R), "Nay de más la ganó");
+            }
+        }
+    }
+    // Falla cerrada si desborda: nunca aprueba por saturación.
+    assert!(!reaches_supermajority(u128::MAX, 1, R));
+    assert!(!reaches_supermajority(u128::MAX / 2, 0, R));
+}
+
+/// GSUN-3 · revisión adversarial. Propuesta de tesoro con Aye `MIN` (Bob) y Nay `4·MIN`
+/// (Charlie). El council (Alice, Chair) la veta. En la ventana, Dave (que no había votado)
+/// sostiene el veto con `sostener` y Eve lo revierte con `apoyo`. Si `sin_marca`, la
+/// propuesta es como la dejó spec 20: sin `TreasurySupermajorityOf`.
+fn vetar_con_oposicion_repartida(sostener: u128, apoyo: u128, sin_marca: bool) -> (ProposalStatus, bool) {
+    use crate::pallet::CouncilRole;
+    use frame_support::dispatch::RawOrigin;
+    use frame_support::traits::fungible::Mutate;
+    crate::mock::VoteQuorum::set(2 * MIN_PROPOSAL_STAKE);
+    assert_ok!(Governance::treasury_deposit(alice_origin(), 1_000_000));
+    assert_ok!(Governance::add_council_member(
+        RawOrigin::Root.into(),
+        alice_account(),
+        CouncilRole::Chair
+    ));
+    let id = submit_tesoro(bob_account(), 300_000);
+    if sin_marca {
+        crate::TreasurySupermajorityOf::<Test>::remove(id);
+    }
+    assert_ok!(Governance::cast_vote(bob_origin(), id, VoteStance::Aye, MIN_PROPOSAL_STAKE));
+    assert_ok!(Governance::cast_vote(
+        charlie_origin(),
+        id,
+        VoteStance::Nay,
+        4 * MIN_PROPOSAL_STAKE
+    ));
+    assert_ok!(Governance::veto_proposal(alice_origin(), id));
+    let cierre = crate::OverrideDeadline::<Test>::get(id).unwrap();
+    if sostener > 0 {
+        let dave = sp_runtime::AccountId32::new([71u8; 32]);
+        assert_ok!(Balances::mint_into(&dave, sostener + INITIAL_BALANCE));
+        assert_ok!(Governance::uphold_council_veto(RuntimeOrigin::signed(dave), id, sostener));
+    }
+    let eve = sp_runtime::AccountId32::new([72u8; 32]);
+    assert_ok!(Balances::mint_into(&eve, apoyo + INITIAL_BALANCE));
+    assert_ok!(Governance::override_council_veto(RuntimeOrigin::signed(eve), id, apoyo));
+    run_to_block(cierre + 1);
+    assert_ok!(Governance::finalize_override(bob_origin(), id));
+    let estado = Proposals::<Test>::get(id).unwrap().status;
+    let pagado =
+        Governance::treasury_disbursement(RawOrigin::Root.into(), id, bob_account(), 300_000)
+            .is_ok();
+    (estado, pagado)
+}
+
+#[test]
+fn revertir_el_veto_de_tesoro_mide_los_dos_tercios_frente_a_toda_la_oposicion() {
+    // Revisión adversarial de GSUN-3 (bloqueante). Con Nay 4·MIN y 2·MIN sosteniendo en la
+    // ventana, 8·MIN cumplían el doble del Nay y los 4/5 de la ventana, y el tesoro PAGABA. Sin
+    // veto, esos mismos votantes (9·MIN de Aye frente a 6·MIN de Nay) se rechazan: hacen falta
+    // 12·MIN. Revertir mide los dos tercios contra el Nay original MÁS lo que sostiene.
+    let m = MIN_PROPOSAL_STAKE;
+    for apoyo in [8 * m, 12 * m - 1] {
+        new_test_ext().execute_with(|| {
+            let (estado, pagado) = vetar_con_oposicion_repartida(2 * m, apoyo, false);
+            assert!(matches!(estado, ProposalStatus::Rejected), "apoyo {apoyo} < 2·(4M + 2M)");
+            assert!(!pagado);
+        });
+    }
+    // Control positivo: la frontera exacta, 2·(Nay + sostener).
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion_repartida(2 * m, 12 * m, false);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(pagado);
+    });
+}
+
+#[test]
+fn revertir_el_veto_de_una_propuesta_de_tesoro_anterior_no_exige_dos_tercios() {
+    // Es el camino que tomaría el pago sembrado en spec 18 si lo vetaran después de spec 21:
+    // se abrió con mayoría simple, y revertir su veto sigue la regla de entonces (superar el
+    // Nay original, con los 4/5 y el quórum). Sin este test, exigirle dos tercios por el
+    // override pasaba en verde (revisión adversarial, mutación M5).
+    let m = MIN_PROPOSAL_STAKE;
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion_repartida(0, 4 * m + 1, true);
+        assert!(matches!(estado, ProposalStatus::Approved));
+        assert!(pagado);
+    });
+    // Y con la marca, el mismo apoyo no basta.
+    new_test_ext().execute_with(|| {
+        let (estado, pagado) = vetar_con_oposicion_repartida(0, 4 * m + 1, false);
+        assert!(matches!(estado, ProposalStatus::Rejected));
+        assert!(!pagado);
     });
 }
