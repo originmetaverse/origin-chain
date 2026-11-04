@@ -6283,6 +6283,7 @@ dependencies = [
  "origin-chain-governance",
  "origin-chain-provenance",
  "origin-chain-types",
+ "origin-chain-validators",
  "pallet-aura",
  "pallet-balances",
  "pallet-grandpa",
@@ -6326,6 +6327,23 @@ dependencies = [
  "sp-core",
  "sp-runtime",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "origin-chain-validators"
+version = "0.0.1"
+dependencies = [
+ "frame-benchmarking",
+ "frame-support",
+ "frame-system",
+ "log",
+ "pallet-balances",
+ "pallet-session",
+ "parity-scale-codec",
+ "scale-info",
+ "sp-core",
+ "sp-io",
+ "sp-runtime",
 ]
 
 [[package]]

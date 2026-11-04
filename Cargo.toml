@@ -10,6 +10,7 @@ members = [
     "crates/origin-chain-bridges",
     "crates/origin-chain-governance",
     "crates/origin-chain-emission",
+    "crates/origin-chain-validators",
     "crates/origin-chain-runtime",
     "crates/origin-chain-node",
 ]
@@ -219,6 +220,7 @@ origin-chain-agent-identity = { path = "crates/origin-chain-agent-identity", ver
 origin-chain-bridges = { path = "crates/origin-chain-bridges", version = "0.0.1", default-features = false }
 origin-chain-governance = { path = "crates/origin-chain-governance", version = "0.0.1", default-features = false }
 origin-chain-emission = { path = "crates/origin-chain-emission", version = "0.0.1", default-features = false }
+origin-chain-validators = { path = "crates/origin-chain-validators", version = "0.0.1", default-features = false }
 origin-chain-runtime = { path = "crates/origin-chain-runtime", version = "0.0.1", default-features = false }
 origin-chain-node = { path = "crates/origin-chain-node", version = "0.0.1" }
 

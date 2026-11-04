@@ -374,6 +374,13 @@ pub const IMPL_NAME: &str = borrowed_str(&VERSION.impl_name);
 /// lógica ni ningún storage, sólo lo que cuesta cada extrinsic. Es el primer upgrade que se
 /// aplica en vivo a la testnet de la casa (rp1), por `set_code`.
 ///
+/// **v22 (2026-11-04), el conjunto de validadores deja de ser fijo:** «sigue con el 22» (David,
+/// 3-nov). Un pallet nuevo (`origin_chain_validators`, Index 15) es el `SessionManager`: Root
+/// (la DAO al retirar sudo) añade y quita validadores, que deben tener sus llaves de sesión, y se
+/// activan en dos rotaciones de 4 h; `forzar_rotacion` las adelanta. Nunca entrega un conjunto
+/// vacío. Una migración copia el conjunto ACTIVO al llegar este spec (la cadena viva no tiene
+/// el storage). Así se pueden sumar validadores en casas de la organización sin un génesis nuevo.
+///
 /// **v21 (2026-11-02), GSUN-3 decidido por David:** una propuesta de TESORO se aprueba sólo con
 /// dos tercios del voto emitido (Aye + Nay; la abstención no cuenta), además del quórum y de la
 /// mayoría simple. «Sí a la súper-mayoría, dos tercios» (David, 2-nov). Se fija al crear la
@@ -574,6 +581,11 @@ mod runtime {
     /// elección-por-stake = governance flag (ForceNew) post-gates.
     #[runtime::pallet_index(14)]
     pub type Staking = pallet_staking::Pallet<Runtime>;
+
+    /// Spec 22: el conjunto de validadores, administrado por Root (la DAO al retirar sudo). Es el
+    /// `SessionManager` de Session (Index 6).
+    #[runtime::pallet_index(15)]
+    pub type Validators = origin_chain_validators::Pallet<Runtime>;
 
     // Substrate pallet-identity DEFERRED canonical (decision empírica
     // 2026-05-21 documentada en configs.rs). pallet-identity 41.0.0 ReservableCurrency
@@ -1023,6 +1035,7 @@ mod benches {
         [origin_chain_agent_identity, AgentIdentity]
         [origin_chain_emission, Emission]
         [origin_chain_governance, Governance]
+        [origin_chain_validators, Validators]
     );
 }
 
@@ -1055,7 +1068,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 21,
+    spec_version: 22,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1216,7 +1229,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 21);
+        assert_eq!(RUNTIME_VERSION, 22);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

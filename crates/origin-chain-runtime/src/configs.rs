@@ -101,6 +101,12 @@ impl frame_system::Config for Runtime {
     type AccountData = pallet_balances::AccountData<Balance>;
     type SS58Prefix = SS58Prefix;
     type MaxConsumers = ConstU32<16>;
+    /// Spec 22: hasta aquí se heredaba sin declarar (`Everything`). Ahora filtra
+    /// `session.purge_keys`: un validador que borra sus llaves sale de la sesión sin que Aura ni
+    /// GRANDPA se enteren si es el último de la lista, o deja la sesión vacía si es el único
+    /// (revisión adversarial del spec 22). Para salir se usa `validators.remove_validator`. Root
+    /// por sudo no pasa por este filtro.
+    type BaseCallFilter = SinPurgarLlavesDeSesion;
     /// **El coste de leer y escribir storage.** Faltaba, y por eso valía CERO.
     ///
     /// `SolochainDefaultConfig` trae `type DbWeight = ();`, y este `impl` lo heredaba sin
@@ -392,15 +398,19 @@ impl pallet_session::Config for Runtime {
     type ValidatorIdOf = AccountIdIsValidatorId;
     /// ShouldEndSession canonical: PeriodicSessions every 2400 blocks (4h epoch
     /// per CHN-1 canonical). Cada 2400 bloques emite SessionEvent::NewSession.
-    type ShouldEndSession = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
+    /// Spec 22: además del periodo de 4 h, rota cuando el gobierno lo adelanta con
+    /// `validators.forzar_rotacion` (para aplicar un cambio del conjunto sin esperar 4-8 h).
+    type ShouldEndSession = origin_chain_validators::PeriodicaOForzada<
+        Runtime,
+        pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>,
+    >;
     /// NextSessionRotation canonical: same PeriodicSessions — predecible
     /// canonical para validators saber cuándo será el next rotation slot.
     type NextSessionRotation = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
-    /// SessionManager canonical = `()`: Phase 1 PoA preserves genesis validators
-    /// canonical across all sessions (no rotation of validator SET, only
-    /// SessionId increment canonical). Phase 2 NPoS introduces pallet_staking
-    /// como SessionManager canonical para real rotation per nominator stake.
-    type SessionManager = ();
+    /// Spec 22: el conjunto de validadores lo administra `origin_chain_validators` (Root hoy, la
+    /// DAO al retirar sudo). Antes era `()`: los validadores del génesis, para siempre, y sumar
+    /// uno exigía un génesis nuevo. NPoS (pallet_staking) sigue dormido.
+    type SessionManager = crate::Validators;
     /// SessionHandler canonical: deriva desde opaque::SessionKeys (aura sr25519
     /// + grandpa Ed25519). Cuando una nueva session begins canonical, los
     /// session keys de cada validator se distribute al consensus pallets canonical
@@ -823,4 +833,47 @@ impl pallet_sudo::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type RuntimeCall = RuntimeCall;
     type WeightInfo = pallet_sudo::weights::SubstrateWeight<Runtime>;
+}
+
+// ============================================================
+// origin_chain_validators::Config (spec 22): quién valida
+// ============================================================
+
+/// El filtro de llamadas del runtime: todo pasa salvo `session.purge_keys` (ver `BaseCallFilter`).
+pub struct SinPurgarLlavesDeSesion;
+impl frame_support::traits::Contains<crate::RuntimeCall> for SinPurgarLlavesDeSesion {
+    fn contains(call: &crate::RuntimeCall) -> bool {
+        !matches!(call, crate::RuntimeCall::Session(pallet_session::Call::purge_keys { .. }))
+    }
+}
+
+/// La finalidad está OCUPADA cuando una rotación con cambios haría que GRANDPA lo ignorase y
+/// Aura no (pallet-grandpa 43, `on_new_session` → `schedule_change`):
+/// - hay un cambio pendiente (`PendingChange`): `ChangePending`. Un cambio estándar con retraso 0
+///   nace y se aplica en el mismo bloque; el que dura es el forzado;
+/// - hay un cambio forzado pedido (`Stalled`) y GRANDPA aún no lo admite (`NextForced` > ahora):
+///   `TooSoon`, y además se pierde el `Stalled`.
+/// Revisión adversarial del spec 22: la primera guarda sólo miraba `PendingChange`.
+pub struct FinalidadDeGrandpa;
+impl origin_chain_validators::Finalidad<BlockNumber> for FinalidadDeGrandpa {
+    fn ocupada(ahora: BlockNumber) -> bool {
+        pallet_grandpa::PendingChange::<Runtime>::exists()
+            || (pallet_grandpa::Stalled::<Runtime>::exists()
+                && pallet_grandpa::NextForced::<Runtime>::get().is_some_and(|n| n > ahora))
+    }
+    fn lecturas() -> u64 {
+        3
+    }
+}
+
+impl origin_chain_validators::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    /// Hoy Root (la llave de transición). La DAO cuando se retire sudo (GOVERNANCE_SUNSET).
+    type AdminOrigin = frame_system::EnsureRoot<ChainAccountId>;
+    /// El mismo tope que `MaxAuthorities` de Aura y de GRANDPA (lo comprueba un test).
+    type MaxValidators = ConstU32<32>;
+    /// Nunca menos de uno.
+    type MinValidators = ConstU32<1>;
+    type Finalidad = FinalidadDeGrandpa;
+    type WeightInfo = ();
 }

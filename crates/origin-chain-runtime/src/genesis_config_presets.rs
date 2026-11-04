@@ -293,6 +293,8 @@ fn build_genesis(
             invulnerables: vec![],
             ..Default::default()
         },
+        // Spec 22: copia en su génesis el conjunto que instala `session` (va antes).
+        validators: Default::default(),
     }
 }
 
@@ -853,5 +855,133 @@ mod tests {
                 assert!(vistas >= 1, "{preset:?}: al menos la cuenta de revive tiene saldo");
             });
         }
+    }
+
+    /// Spec 22: en cada preset, el conjunto de `validators` es el que instaló `session` con sus
+    /// llaves de génesis. Si no coincidiera, el primer `add_validator` dejaría fuera a los
+    /// validadores del génesis.
+    #[test]
+    fn el_conjunto_de_validadores_del_genesis_es_el_de_la_sesion() {
+        for id in preset_names() {
+            let json = get_preset(&id).unwrap_or_else(|| panic!("preset {id:?} sin JSON"));
+            let mut ext = sp_io::TestExternalities::new_empty();
+            ext.execute_with(|| {
+                frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(
+                    json.clone(),
+                )
+                .unwrap_or_else(|e| panic!("preset {id:?} no construye estado: {e}"));
+                let sesion = pallet_session::Validators::<crate::Runtime>::get();
+                let conjunto =
+                    origin_chain_validators::Validators::<crate::Runtime>::get().into_inner();
+                assert!(!sesion.is_empty(), "{id:?}: el génesis no tiene validadores");
+                assert_eq!(conjunto, sesion, "{id:?}");
+            });
+        }
+    }
+
+    /// Spec 22: el tope del conjunto cabe en Aura y en GRANDPA. Si lo superara, Aura recortaría la
+    /// lista y los dos consensos quedarían con conjuntos distintos.
+    #[test]
+    fn el_tope_de_validadores_cabe_en_aura_y_en_grandpa() {
+        use frame_support::traits::Get;
+        type R = crate::Runtime;
+        let max = <<R as origin_chain_validators::Config>::MaxValidators as Get<u32>>::get();
+        assert!(max <= <<R as pallet_aura::Config>::MaxAuthorities as Get<u32>>::get());
+        assert!(max <= <<R as pallet_grandpa::Config>::MaxAuthorities as Get<u32>>::get());
+    }
+
+    /// Spec 22: el runtime no puede cobrar cero por las llamadas del conjunto de validadores. Los
+    /// pesos salen del banco, nunca de `()` (lo de `DbWeight = ()` en RV14).
+    #[test]
+    fn el_runtime_no_cobra_cero_por_el_conjunto_de_validadores() {
+        use origin_chain_validators::WeightInfo;
+        type W = <crate::Runtime as origin_chain_validators::Config>::WeightInfo;
+        for (f, w) in [
+            ("add_validator", W::add_validator()),
+            ("remove_validator", W::remove_validator()),
+            ("forzar_rotacion", W::forzar_rotacion()),
+        ] {
+            assert!(
+                w.ref_time() > 0 && w.proof_size() > 0,
+                "{f} cobra {w:?}: hay que medirlo en el banco"
+            );
+        }
+    }
+
+    fn estado_de(id: &PresetId) -> sp_io::TestExternalities {
+        let json = get_preset(id).unwrap_or_else(|| panic!("preset {id:?} sin JSON"));
+        let mut ext = sp_io::TestExternalities::new_empty();
+        ext.execute_with(|| {
+            frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                .unwrap_or_else(|e| panic!("preset {id:?} no construye estado: {e}"));
+        });
+        ext
+    }
+
+    /// Spec 22 · revisión adversarial (bloqueante): la cadena viva NO tiene ninguna clave del
+    /// pallet nuevo, y `Executive` llama a `before_all_runtime_migrations`, que le pone la versión
+    /// del código ANTES del hook. Por el mismo camino que la rp1: el conjunto tiene que salir
+    /// igual al ACTIVO. Con la migración condicionada a la versión, esto reprobaba.
+    #[test]
+    fn la_migracion_del_conjunto_corre_por_executive_en_la_cadena_viva() {
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            let activos = pallet_session::Validators::<crate::Runtime>::get();
+            assert!(!activos.is_empty());
+            let prefijo = sp_io::hashing::twox_128(b"Validators");
+            let _ = frame_support::storage::unhashed::clear_prefix(&prefijo, None, None);
+            assert!(!origin_chain_validators::Validators::<crate::Runtime>::exists());
+            crate::Executive::execute_on_runtime_upgrade();
+            assert_eq!(
+                origin_chain_validators::Validators::<crate::Runtime>::get().into_inner(),
+                activos
+            );
+        });
+    }
+
+    /// Spec 22 · revisión adversarial: la guarda de la finalidad lee GRANDPA de verdad. Con un
+    /// cambio forzado pedido que GRANDPA aún no admite (`Stalled` + `NextForced` > ahora), ni se
+    /// fuerza ni se rota por periodo; con `NextForced` ya alcanzado, sí.
+    #[test]
+    fn la_finalidad_ocupada_sale_de_grandpa_y_frena_la_rotacion() {
+        use frame_support::traits::{Get, UnfilteredDispatchable};
+        use origin_chain_validators::Finalidad;
+        use pallet_session::ShouldEndSession;
+        type R = crate::Runtime;
+        type Fin = crate::configs::FinalidadDeGrandpa;
+        type Rotar = <R as pallet_session::Config>::ShouldEndSession;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            let periodo = crate::configs::SessionPeriod::get();
+            frame_system::Pallet::<R>::set_block_number(periodo - 10);
+            assert!(!Fin::ocupada(periodo - 10));
+            pallet_grandpa::Stalled::<R>::put((5, 0));
+            pallet_grandpa::NextForced::<R>::put(periodo + 100);
+            assert!(Fin::ocupada(periodo - 10));
+            let forzar = crate::RuntimeCall::Validators(origin_chain_validators::Call::forzar_rotacion {});
+            assert!(forzar.clone().dispatch_bypass_filter(crate::RuntimeOrigin::root()).is_err());
+            assert!(!Rotar::should_end_session(periodo), "la rotación periódica espera");
+            // Control: con NextForced alcanzado, GRANDPA ya admite el forzado.
+            pallet_grandpa::NextForced::<R>::put(periodo - 20);
+            assert!(!Fin::ocupada(periodo - 10));
+            assert!(Rotar::should_end_session(periodo));
+            assert!(forzar.dispatch_bypass_filter(crate::RuntimeOrigin::root()).is_ok());
+        });
+    }
+
+    /// Spec 22 · revisión adversarial: `session.purge_keys` está filtrado. Borrar las llaves del
+    /// último de la lista no lo sacaba de Aura ni de GRANDPA, y las del único dejaba la sesión
+    /// vacía. Las demás llamadas pasan.
+    #[test]
+    fn el_runtime_filtra_purge_keys_y_nada_mas_de_la_sesion() {
+        use frame_support::traits::Contains;
+        type F = <crate::Runtime as frame_system::Config>::BaseCallFilter;
+        assert!(!F::contains(&crate::RuntimeCall::Session(pallet_session::Call::purge_keys {})));
+        assert!(F::contains(&crate::RuntimeCall::System(frame_system::Call::remark {
+            remark: vec![]
+        })));
+        assert!(F::contains(&crate::RuntimeCall::Validators(
+            origin_chain_validators::Call::forzar_rotacion {}
+        )));
     }
 }

@@ -79,6 +79,10 @@ origin-chain-governance.workspace = true
 # Aura (mintea block reward + split treasury/subsidy). Cierra V2-CA2.
 origin-chain-emission.workspace = true
 
+# Spec 22: el conjunto de validadores, administrado por Root (la DAO al retirar sudo). Es el
+# SessionManager de pallet-session (Index 15).
+origin-chain-validators.workspace = true
+
 # Phase 3 Slice 3.1 v0.0.39: pallet-revive wired runtime composition Index 11
 # (SBS-5 ratificado supersedes CHN-6 v1.0 → PolkaVM RISC-V + ink! v6 + Solidity).
 # Smart contracts deployable canonical post Slice 3.1 SCAFFOLD COMPLETE (v0.0.41).
@@ -154,6 +158,7 @@ std = [
     "origin-chain-agent-identity/std",
     "origin-chain-governance/std",
     "origin-chain-emission/std",
+    "origin-chain-validators/std",
     "pallet-revive/std",
     "sp-offchain/std",
     "sp-genesis-builder/std",
@@ -198,6 +203,7 @@ runtime-benchmarks = [
     "origin-chain-provenance/runtime-benchmarks",
     "origin-chain-fees/runtime-benchmarks",
     "origin-chain-emission/runtime-benchmarks",
+    "origin-chain-validators/runtime-benchmarks",
     "origin-chain-agent-identity/runtime-benchmarks",
     "origin-chain-governance/runtime-benchmarks",
     # BUGFIX: antes decía `pallet-grandpa/try-runtime` — activar try-runtime desde

@@ -19,6 +19,12 @@
 //!               treasury_disbursement a //Bob) · votar:<id_hex>:<peso> (Aye de //Alice)
 //!               · depositar:<monto> (treasury_deposit de //Alice al vault)
 //!               · finalizar:<id_hex> (finalize_proposal)
+//!               · transferir:<cuenta>:<monto> (Balances, keep-alive)
+//!               · set_keys:<hex de author_rotateKeys> (session.set_keys del firmante)
+//!               · alta_validador:<cuenta> · baja_validador:<cuenta> · forzar_rotacion
+//!                 (spec 22, por sudo de //Alice)
+//!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
+//!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
 //!     spec y tx: los que da `state_getRuntimeVersion`. Por defecto, los de `VERSION`
 //!     compilado. Tras un `set_code` hay que pasarlos: el wallet firma con la versión
 //!     nueva que anuncia el nodo, no con la que se compiló aquí.
@@ -52,6 +58,20 @@ fn hex(arg: &str) -> Vec<u8> {
 
 fn bob() -> sp_runtime::AccountId32 {
     sr25519::Pair::from_string("//Bob", None).expect("//Bob").public().into()
+}
+
+/// Una cuenta: una derivación de desarrollo («//Bob») o 32 bytes en hex.
+fn cuenta(arg: &str) -> sp_runtime::AccountId32 {
+    if arg.starts_with("//") {
+        sr25519::Pair::from_string(arg, None).expect("derivación").public().into()
+    } else {
+        let b: [u8; 32] = hex(arg).try_into().expect("una cuenta son 32 bytes");
+        b.into()
+    }
+}
+
+fn sudo(call: RuntimeCall) -> RuntimeCall {
+    RuntimeCall::Sudo(pallet_sudo::Call::sudo { call: Box::new(call) })
 }
 
 fn llamada(nombre: &str) -> RuntimeCall {
@@ -102,6 +122,34 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 proposal_id: origin_chain_governance::ProposalId(id),
             })
         }
+        "forzar_rotacion" => {
+            sudo(RuntimeCall::Validators(origin_chain_validators::Call::forzar_rotacion {}))
+        }
+        otra if otra.starts_with("alta_validador:") => {
+            sudo(RuntimeCall::Validators(origin_chain_validators::Call::add_validator {
+                who: cuenta(&otra["alta_validador:".len()..]),
+            }))
+        }
+        otra if otra.starts_with("baja_validador:") => {
+            sudo(RuntimeCall::Validators(origin_chain_validators::Call::remove_validator {
+                who: cuenta(&otra["baja_validador:".len()..]),
+            }))
+        }
+        otra if otra.starts_with("set_keys:") => {
+            let keys = origin_chain_runtime::opaque::SessionKeys::decode(
+                &mut &hex(&otra["set_keys:".len()..])[..],
+            )
+            .expect("las llaves de author_rotateKeys");
+            RuntimeCall::Session(pallet_session::Call::set_keys { keys, proof: vec![] })
+        }
+        otra if otra.starts_with("transferir:") => {
+            let (dest, monto) =
+                otra["transferir:".len()..].split_once(':').expect("transferir:<cuenta>:<monto>");
+            RuntimeCall::Balances(pallet_balances::Call::transfer_keep_alive {
+                dest: MultiAddress::Id(cuenta(dest)),
+                value: monto.parse().expect("monto en plancks"),
+            })
+        }
         otra if otra.starts_with("depositar:") => {
             RuntimeCall::Governance(origin_chain_governance::Call::treasury_deposit {
                 amount: otra["depositar:".len()..].parse().expect("depositar:<monto en plancks>"),
@@ -138,7 +186,9 @@ fn llamada(nombre: &str) -> RuntimeCall {
 }
 
 fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
-    let alice = sr25519::Pair::from_string("//Alice", None).expect("//Alice");
+    // El firmante: //Alice salvo que ORIGIN_FIRMANTE diga otra derivación de desarrollo.
+    let uri = std::env::var("ORIGIN_FIRMANTE").unwrap_or_else(|_| "//Alice".into());
+    let alice = sr25519::Pair::from_string(&uri, None).expect("ORIGIN_FIRMANTE inválido");
     let tx_ext: TxExtension = (
         frame_system::CheckNonZeroSender::<Runtime>::new(),
         frame_system::CheckSpecVersion::<Runtime>::new(),
