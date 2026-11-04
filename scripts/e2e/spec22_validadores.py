@@ -18,16 +18,29 @@ alta (//Bob, con un nodo nuevo que ya corre con --validator en ORIGIN_RPC_NUEVO)
 baja:
   7. sudo(remove_validator(//Bob)) y dos forzar_rotacion; Session, Aura y GRANDPA vuelven a uno y
      la finalidad avanza. Sólo entonces se apaga el nodo nuevo.
+caida (SÓLO en un ensayo local, nunca en la testnet de la casa; ORIGIN_PID_NUEVO = PID del nodo):
+  C1. con //Bob dentro, se apaga su nodo y la finalidad se para;
+  C2. la salida del README: remove_validator, forzar (encola sin tocar GRANDPA),
+      note_stalled(2, último finalizado), forzar (cambio FORZADO en la cabecera);
+  C3. la finalidad vuelve y Session, Aura y GRANDPA quedan con uno.
 Se detiene en el primer fallo, con código de salida 1.
 """
-import json, os, subprocess, sys, time, urllib.request
+import json, os, signal, subprocess, sys, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from upgrade_en_vivo import TOOL, ALICE, rpc, best, finalizado, eventos, falla  # noqa: E402
+from upgrade_en_vivo import TOOL, ALICE, rpc, best, finalizado, falla  # noqa: E402
+from upgrade_en_vivo import eventos as eventos_texto  # noqa: E402
 from rv17_tesoro import xxh64, twox128, BOB, BOB_HEX  # noqa: E402
 
 ALICE_HEX = "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d"
 SPEC = 22
+
+
+def eventos(n):
+    """Los eventos del bloque `n`, uno por línea. `upgrade_en_vivo.eventos` devuelve el texto
+    entero: iterarlo recorre LETRAS, y ninguna letra contiene «ExtrinsicSuccess» (el ensayo del
+    4-nov se quedó esperando 90 s una llamada que sí había entrado)."""
+    return eventos_texto(n).splitlines()
 
 
 def k(pallet, item, sufijo=""):
@@ -212,5 +225,67 @@ def baja():
     print(f"7 ✅ #{n}: ValidatorRemoved · rotaciones #{r1} y #{r2} · finalizado #{f}: sesión, Aura y GRANDPA con 1. Ya se puede apagar el nodo nuevo.")
 
 
+RETRASO = 2
+
+
+def forzado_en(n):
+    """¿La cabecera del bloque `n` anuncia un cambio FORZADO de GRANDPA? (DigestItem::Consensus,
+    motor «FRNK», ConsensusLog::ForcedChange = 2)."""
+    h = rpc("chain_getHeader", [rpc("chain_getBlockHash", [n])["result"]])["result"]
+    for log in h["digest"]["logs"]:
+        b = bytes.fromhex(log[2:])
+        if b[0] == 4 and b[1:5] == b"FRNK":
+            _, o = compacto(b[5:])
+            if b[5 + o] == 2:
+                return True
+    return False
+
+
+def caida():
+    """SÓLO en un ensayo local, nunca en la testnet de la casa: con //Bob en el conjunto, su nodo
+    cae y la finalidad se para. La salida del README, en su orden: remove_validator, forzar
+    (encola), note_stalled con el último finalizado, forzar (activa con un cambio forzado)."""
+    e = estado()
+    if e["sesion"] != [ALICE_HEX, BOB_HEX]:
+        falla(f"hacen falta los dos en el conjunto (corre «alta» antes): {e['sesion']}")
+    pid = os.environ["ORIGIN_PID_NUEVO"]
+    if pid != "ya":  # «ya»: el nodo ya está caído; se retoma desde C2
+        os.kill(int(pid), signal.SIGTERM)
+    f0, b0, t0 = finalizado(), best(), time.time()
+    while best() < b0 + 4 and time.time() - t0 < 180:
+        time.sleep(3)
+    if best() < b0 + 4:
+        falla(f"sin el nodo de //Bob tampoco se producen bloques (best #{best()}): con dos autoridades "
+              "y ningún par, Aura salta su turno. El que queda necesita --force-authoring u otro par")
+    if finalizado() > f0 + 1:
+        falla(f"con el nodo de //Bob apagado la finalidad siguió: #{f0} → #{finalizado()}")
+    print(f"C1 ✅ nodo de //Bob apagado · se producen bloques (best #{best()}) y la finalidad está parada en #{finalizado()}")
+    n, evs = enviar(f"baja_validador:0x{BOB_HEX}")
+    if not any("ValidatorRemoved" in x for x in evs):
+        falla("remove_validator(//Bob) no entró\n" + "\n".join(evs))
+    n, evs = enviar("forzar_rotacion")
+    if not any("RotacionAdelantada" in x for x in evs):
+        falla("forzar_rotacion no se aceptó\n" + "\n".join(evs))
+    r1 = esperar_rotacion(n)
+    if rpc("state_getStorage", [k("Grandpa", "PendingChange")])["result"] is not None:
+        falla(f"la rotación #{r1} tocó GRANDPA: tenía que sólo encolar")
+    fin = finalizado()
+    n, evs = enviar(f"estancada:{RETRASO}:{fin}")
+    if not any("Sudid" in x and "Ok" in x for x in evs):
+        falla("note_stalled no entró\n" + "\n".join(evs))
+    n, evs = enviar("forzar_rotacion")
+    if not any("RotacionAdelantada" in x for x in evs):
+        falla("el segundo forzar_rotacion no se aceptó: la guarda lo tomó por ocupada\n" + "\n".join(evs))
+    r2 = esperar_rotacion(n)
+    if not forzado_en(r2):
+        falla(f"la rotación #{r2} no anunció un cambio forzado de GRANDPA")
+    print(f"C2 ✅ #{r1}: encola sin tocar GRANDPA · note_stalled({RETRASO}, #{fin}) · #{r2}: cambio FORZADO")
+    f = esperar_finalidad(r2 + RETRASO, espera=180)
+    e = estado()
+    if e["sesion"] != [ALICE_HEX] or len(e["aura"]) != 1 or len(e["grandpa"]) != 1:
+        falla(f"tras la salida: sesión {e['sesion']}, Aura {len(e['aura'])}, GRANDPA {len(e['grandpa'])}")
+    print(f"C3 ✅ la finalidad volvió: #{f} > #{r2 + RETRASO} · sesión, Aura y GRANDPA con 1")
+
+
 if __name__ == "__main__":
-    {"comprobar": comprobar, "alta": alta, "baja": baja}[sys.argv[1]]()
+    {"comprobar": comprobar, "alta": alta, "baja": baja, "caida": caida}[sys.argv[1]]()

@@ -23,6 +23,8 @@
 //!               · set_keys:<hex de author_rotateKeys> (session.set_keys del firmante)
 //!               · alta_validador:<cuenta> · baja_validador:<cuenta> · forzar_rotacion
 //!               · purgar_llaves (session.purge_keys del firmante: el runtime la filtra)
+//!               · estancada:<retraso>:<finalizado> (sudo de grandpa.note_stalled: la salida
+//!                 del README cuando la finalidad se para)
 //!                 (spec 22, por sudo de //Alice)
 //!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
 //!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
@@ -144,6 +146,15 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 who: cuenta(&otra["alta_validador:".len()..]),
             },
         )),
+        otra if otra.starts_with("estancada:") => {
+            let (retraso, finalizado) = otra["estancada:".len()..]
+                .split_once(':')
+                .expect("estancada:<retraso>:<último bloque finalizado>");
+            sudo(RuntimeCall::Grandpa(pallet_grandpa::Call::note_stalled {
+                delay: retraso.parse().expect("retraso en bloques"),
+                best_finalized_block_number: finalizado.parse().expect("número de bloque"),
+            }))
+        }
         otra if otra.starts_with("baja_validador:") => sudo(RuntimeCall::Validators(
             origin_chain_validators::Call::remove_validator {
                 who: cuenta(&otra["baja_validador:".len()..]),

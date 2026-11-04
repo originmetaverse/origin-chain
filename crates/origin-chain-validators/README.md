@@ -45,6 +45,10 @@
     3. `grandpa.note_stalled(retraso, último bloque FINALIZADO de verdad)`, con un retraso pequeño, de 1 a 10 bloques;
     4. `forzar_rotacion`, que activa con un cambio forzado.
   - **Si se equivoca el orden** (`note_stalled` antes de encolar), el forzado se gasta con el conjunto VIEJO, que incluye al nodo caído, y el bueno sale estándar: necesita una finalidad que no hay. Hay que esperar a que GRANDPA admita otro forzado (`grandpa.nextForced`, el bloque del forzado + 2 · retraso) y repetir desde el paso 3.
+- **Con dos autoridades o más, un validador sin pares deja de producir bloques.** El nodo se cree desconectado y Aura salta su turno (sc-consensus-slots: `is_offline()` con más de una autoridad), salvo que corra con `--force-authoring`.
+  - Así, si cae la casa de un validador y el que queda no tiene otro par, **se para la cadena entera**, no sólo la finalidad. La salida de arriba necesita bloques.
+  - Medido en el ensayo local del 4-nov (dos nodos): al apagar el de //Bob, el de Alice se quedó en el bloque #104 con 0 pares. Reiniciado con `--force-authoring` volvió a producir, y la salida completa devolvió la finalidad (`spec22_validadores.py caida`).
+  - Antes de sumar casas: cada validador con al menos un par que no sea validador y esté siempre encendido, o el nodo de la casa con `--force-authoring`. Lo segundo tiene un coste: un nodo aislado produce su propia rama, que GRANDPA no finaliza y se descarta al reconectar.
 - **Mientras haya un forzado en curso no se rota, y la rotación no se pospone: se SALTA a la siguiente periódica.**
   - Un forzado con retraso *d* congela todas las rotaciones, también las periódicas, durante *d* bloques. Si se repite `note_stalled` antes de `nextForced`, hasta 2 · *d*.
   - En ese tiempo `forzar_rotacion` responde `FinalidadOcupada`, y un alta se acepta pero no se aplica.
@@ -66,7 +70,12 @@
 ```sh
 cargo test -p origin-chain-validators --features runtime-benchmarks
 # 22 pasan, 0 fallan · medido el 4-nov-2026 en la rama del spec 22
+SKIP_WASM_BUILD=1 cargo test -p origin-chain-runtime --lib
+# las pruebas del runtime del spec 22: la guarda contra GRANDPA en 40 estados, la cola vacía,
+# el cobro de on_initialize, el filtro y la migración por Executive
 ```
+
+El E2E por RPC, firmando como un wallet, está en `scripts/e2e/spec22_validadores.py`: `comprobar`, `alta` y `baja` contra la cadena viva, y `caida` sólo en un ensayo local. El 4-nov pasó entero en una cadena local de dos nodos, subida del spec 21 al 22 incluida.
 
 ## Quién lo cuida
 
