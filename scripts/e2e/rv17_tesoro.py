@@ -306,18 +306,36 @@ def frontera_del_upgrade():
     """2e · B = primer bloque cuyo estado dice spec >= 21 (búsqueda binaria). Una propuesta de
     tesoro con start_block <= B la creó el runtime anterior y no lleva marca; una posterior,
     sí. Cualquier otra combinación reprueba."""
+    # Un nodo que no es de archivo sólo guarda el estado de los últimos ~256 bloques (medido el
+    # 3-nov: la primera versión buscaba por toda la cadena y el RPC no tenía el estado de los
+    # bloques viejos). Se busca dentro de esa ventana; si el upgrade es más viejo, se pasa
+    # ORIGIN_BLOQUE_UPGRADE (lo imprime upgrade_en_vivo.py en su paso 1).
     def spec(n):
-        return rpc("state_getRuntimeVersion", [rpc("chain_getBlockHash", [n])["result"]])["result"]["specVersion"]
-    lo, hi = 0, best()
-    if spec(hi) < 21:
+        h = rpc("chain_getBlockHash", [n]).get("result")
+        r = rpc("state_getRuntimeVersion", [h]) if h else {}
+        return r.get("result", {}).get("specVersion")  # None si el estado ya está podado
+    hi = best()
+    if (spec(hi) or 0) < 21:
         falla("2e: la cadena no llegó a spec 21")
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if spec(mid) >= 21:
-            hi = mid
-        else:
-            lo = mid + 1
-    b = lo
+    if os.environ.get("ORIGIN_BLOQUE_UPGRADE"):
+        b = int(os.environ["ORIGIN_BLOQUE_UPGRADE"])
+        if spec(b) is not None and spec(b) < 21:
+            falla(f"2e: ORIGIN_BLOQUE_UPGRADE={b} todavía es spec {spec(b)}")
+        if spec(b - 1) is not None and spec(b - 1) >= 21:
+            falla(f"2e: ORIGIN_BLOQUE_UPGRADE={b} no es el primero en spec 21")
+    else:
+        lo = max(0, hi - 250)
+        if spec(lo) is None:
+            falla(f"2e: el nodo no tiene el estado del bloque #{lo}; pasa ORIGIN_BLOQUE_UPGRADE")
+        if spec(lo) >= 21:
+            falla(f"2e: el upgrade es anterior a #{lo}, fuera de la ventana de estado; pasa ORIGIN_BLOQUE_UPGRADE")
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if spec(mid) >= 21:
+                hi = mid
+            else:
+                lo = mid + 1
+        b = lo
     pref = "0x" + twox128("Governance") + twox128("TreasuryActions")
     claves, desde = [], None
     while True:
