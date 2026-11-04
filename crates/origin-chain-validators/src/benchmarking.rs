@@ -60,8 +60,15 @@ mod benchmarks {
         Ok(())
     }
 
+    /// El peor caso: la guarda de la finalidad recorre todas sus lecturas y la deja pasar.
     #[benchmark]
     fn forzar_rotacion() -> Result<(), BenchmarkError> {
+        let ahora = frame_system::Pallet::<T>::block_number();
+        T::Finalidad::peor_caso_libre(ahora);
+        assert!(
+            !T::Finalidad::ocupada(ahora),
+            "el peor caso tiene que dejar rotar"
+        );
         let origin =
             T::AdminOrigin::try_successful_origin().map_err(|_| BenchmarkError::Weightless)?;
 

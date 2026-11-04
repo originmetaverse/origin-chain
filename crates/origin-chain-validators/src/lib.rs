@@ -62,6 +62,10 @@ pub trait Finalidad<BlockNumber> {
     fn ocupada(ahora: BlockNumber) -> bool;
     /// Cuántas lecturas de storage cuesta `ocupada`, para cobrarlas en cada bloque.
     fn lecturas() -> u64;
+    /// Para los benchmarks: deja el estado en el peor caso en que `ocupada` recorre todas sus
+    /// lecturas y aun así da `false`, para que el banco mida la guarda entera.
+    #[cfg(feature = "runtime-benchmarks")]
+    fn peor_caso_libre(_ahora: BlockNumber) {}
 }
 
 impl<B> Finalidad<B> for () {

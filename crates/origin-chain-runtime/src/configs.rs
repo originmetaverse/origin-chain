@@ -876,6 +876,14 @@ impl origin_chain_validators::Finalidad<BlockNumber> for FinalidadDeGrandpa {
     fn lecturas() -> u64 {
         4
     }
+    /// Un forzado pedido que GRANDPA ya admite (`NextForced` alcanzado) y la cola llena del
+    /// génesis: la guarda lee las cuatro y deja rotar.
+    #[cfg(feature = "runtime-benchmarks")]
+    fn peor_caso_libre(ahora: BlockNumber) {
+        pallet_grandpa::PendingChange::<Runtime>::kill();
+        pallet_grandpa::Stalled::<Runtime>::put((1, 0));
+        pallet_grandpa::NextForced::<Runtime>::put(ahora);
+    }
 }
 
 impl origin_chain_validators::Config for Runtime {
