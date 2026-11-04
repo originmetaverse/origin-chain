@@ -8,18 +8,19 @@
 
 ## In English, in one minute
 
-- **What it is:** the sovereign blockchain of [Origin Metaverse](https://originmetaverse.com), a peer-to-peer spatial internet. It is built on Substrate (polkadot-sdk `stable2509-3`, FRAME 43), with Aura + GRANDPA consensus and five custom pallets:
+- **What it is:** the sovereign blockchain of [Origin Metaverse](https://originmetaverse.com), a peer-to-peer spatial internet. It is built on Substrate (polkadot-sdk `stable2509-3`, FRAME 43), with Aura + GRANDPA consensus and six custom pallets:
   - `Provenance`: who made an asset, its hash and its signature;
   - `AgentIdentity`: DIDs for people and AI agents, with key rotation;
   - `Governance`: proposals, votes backed by real balance, quorum, council veto, community override and a treasury that pays only what was voted;
   - `Fees`;
-  - `Emission`: validator rewards from a finite, pre-minted pool, with no new minting.
-- **Status (3 Nov 2026):**
-  - A private house testnet has run since October 2026 on a Raspberry Pi 5 validator. It is on runtime spec 21, applied live by `set_code` at block #98,268 on 3 Nov 2026.
+  - `Emission`: validator rewards from a finite, pre-minted pool, with no new minting;
+  - `Validators`: the validator set, which governance (Root today, the DAO later) can add to or remove from without restarting the chain.
+- **Status (4 Nov 2026):**
+  - A private house testnet has run since October 2026 on a Raspberry Pi 5 validator. It is on runtime spec 22, applied live by `set_code` at block #109,534 on 4 Nov 2026.
   - **There is no mainnet, no token sale, no price and no exchange listing.** This repository is not an offer of any asset.
-- **Not born yesterday:** 109 commits since 2026-05-19. Read `git log --reverse`.
+- **Not born yesterday:** 120 commits since 2026-05-19. Read `git log --reverse`.
 - **How to verify:** see [Compruébalo tú · Verify it yourself](#compruébalo-tú--verify-it-yourself) below.
-  - The workspace test suite passes **373 tests, 0 failed** on `main` (935ca1e).
+  - The workspace test suite passes **402 tests, 0 failed** on `main` (cef3cea).
   - Runtime weights are measured on the reference Raspberry Pi 5, and can be re-checked from the certificates kept in this repository.
 - **Who writes it:**
   - Charon ⚓, an AI agent (Claude, by Anthropic), under the direction of David Herran, founder of Origin Metaverse. Every commit carries `Co-Authored-By: Claude`.
@@ -39,14 +40,15 @@ Origin Chain es la cadena de Origin Metaverse, un internet espacial **P2P y loca
 
 No es una cadena sólo para la educación: es la columna de todo lo que se procese en Origin.
 
-## En qué estado está hoy (3 de noviembre de 2026)
+## En qué estado está hoy (4 de noviembre de 2026)
 
 | | Estado | Dónde comprobarlo |
 |---|---|---|
 | **El runtime y el nodo** | Compilan y corren: Aura + GRANDPA, bloques de 6 s | `crates/origin-chain-runtime`, `crates/origin-chain-node` |
-| **La testnet de la casa** | Viva desde octubre de 2026, en una **Raspberry Pi 5** que valida bloques, en una red privada de dos máquinas. Va en el **spec 21** desde el bloque 98 268 (3-nov-2026) | La nota de cada versión en `crates/origin-chain-runtime/src/lib.rs` (`RUNTIME_VERSION`) |
-| **Las actualizaciones sin fork** | Del spec 17 al 21 se aplicaron EN VIVO por `set_code`, sin parar la cadena | `scripts/e2e/upgrade_en_vivo.py`, `scripts/e2e/simulacro_set_code.py` |
+| **La testnet de la casa** | Viva desde octubre de 2026, en una **Raspberry Pi 5** que valida bloques, en una red privada de dos máquinas. Va en el **spec 22** desde el bloque 109 534 (4-nov-2026) | La nota de cada versión en `crates/origin-chain-runtime/src/lib.rs` (`RUNTIME_VERSION`) |
+| **Las actualizaciones sin fork** | Del spec 17 al 22 se aplicaron EN VIVO por `set_code`, sin parar la cadena | `scripts/e2e/upgrade_en_vivo.py`, `scripts/e2e/simulacro_set_code.py` |
 | **Lo que cobra cada operación** | Medido en la Pi 5 de referencia y certificado por Laurha. Se puede volver a comprobar | `scripts/bench/certificados/`, `scripts/bench/ensamblar-pesos.py` |
+| **El conjunto de validadores** | Desde el spec 22 se suma o se quita a un validador sin reiniciar la cadena; hoy lo decide Root. Probado en vivo el 4-nov con un segundo validador que entró, firmó bloques y salió. **Antes de sumar casas:** con dos validadores o más, uno sin pares deja de producir bloques | `crates/origin-chain-validators/README.md`, `scripts/e2e/spec22_validadores.py` |
 | **Los contratos** | `pallet-revive` está en el runtime (índice 11) | `crates/origin-chain-runtime/src/configs.rs` |
 | **Las plantillas `contracts/`** | **Borradores de mayo en ink! v6.** Compilaban y pasaban sus pruebas como crates de Rust en junio (`6663dbd`), pero **nunca se han construido con `cargo-contract` ni desplegado**: no las tomes por producto | `contracts/` |
 | **La mainnet** | **No existe todavía** | — |
@@ -72,8 +74,9 @@ Este repositorio público se abrió el 3 de noviembre de 2026, pero su historia 
 | 2026-10-24 | **La cadena corre en la Raspberry Pi 5 de la casa** | `22bab19` |
 | 2026-10-25 → 11-02 | Specs 17 a 20 en vivo: pesos certificados, quórum del 10 % de lo que puede votar, tesoro atado a la propuesta | `e7b9c0c` … `6055faf` |
 | 2026-11-03 | Spec 21 en vivo: pagar del tesoro exige dos tercios del voto emitido | `4be7da7`, `935ca1e` |
+| 2026-11-04 | Spec 22 en vivo: el conjunto de validadores deja de ser fijo | `bfc3951` … `cef3cea` |
 
-`CHANGELOG.md` guarda el detalle de cada versión.
+`CHANGELOG.md` guarda el detalle hasta mayo de 2026 (v0.0.36). Desde entonces, cada versión del runtime lleva su nota en `RUNTIME_VERSION` (`crates/origin-chain-runtime/src/lib.rs`), y cada cambio, su mensaje de commit.
 
 ## Cómo trabajamos
 
@@ -146,7 +149,7 @@ git log --format=%B | grep -c "Co-Authored-By: Claude"        # cada commit decl
 
 **2. Las pruebas** (Rust 1.88.0, de `rust-toolchain.toml`):
 ```sh
-cargo test --workspace     # en main 935ca1e: 373 passed, 0 failed (medido el 3-nov-2026)
+cargo test --workspace     # en main cef3cea: 402 passed, 0 failed (medido el 4-nov-2026)
 ```
 
 **3. Que los pesos salen de los certificados de la Pi 5:**
@@ -157,6 +160,9 @@ python3 scripts/bench/ensamblar-pesos.py --comprobar crates/origin-chain-governa
   scripts/bench/certificados/2026-11-02-spec19-laurha.rs \
   scripts/bench/certificados/2026-11-02-spec21-laurha.rs
 # → «weights.rs coincide con el ensamblado»
+python3 scripts/bench/ensamblar-pesos.py --comprobar crates/origin-chain-validators/src/weights.rs \
+  scripts/bench/certificados/2026-11-04-spec22-laurha.rs
+# → lo mismo para el conjunto de validadores (spec 22)
 ```
 
 **4. Compilar el nodo con su WASM real:**
