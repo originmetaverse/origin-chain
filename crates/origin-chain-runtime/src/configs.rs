@@ -895,5 +895,6 @@ impl origin_chain_validators::Config for Runtime {
     /// Nunca menos de uno.
     type MinValidators = ConstU32<1>;
     type Finalidad = FinalidadDeGrandpa;
-    type WeightInfo = ();
+    /// Del certificado de Laurha del 4-nov (scripts/bench/certificados/2026-11-04-spec22-laurha.rs).
+    type WeightInfo = origin_chain_validators::weights::SubstrateWeight<Runtime>;
 }

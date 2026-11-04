@@ -20,7 +20,7 @@
 | Nunca entrega a la sesión un conjunto vacío ni menor que el mínimo | Hecho (spec 22) | `con_llaves_insuficientes_el_conjunto_se_retiene…` |
 | `forzar_rotacion` se niega si la rotación activaría una sesión vacía: mira la COLA de la sesión, que es lo que la rotación activa | Hecho (spec 22) | `no_se_fuerza_si_la_rotacion_activaria_una_sesion_vacia` |
 | En la cadena viva, la migración parte del conjunto ACTIVO, recorriendo el mismo camino que `Executive` | Hecho (spec 22) | `la_migracion_del_conjunto_corre_por_executive_en_la_cadena_viva` (runtime) |
-| Lo que cobra cada llamada | **Por medir** en la Raspberry Pi 5 | `src/weights.rs` |
+| Lo que cobra cada llamada: `add_validator` 60,6 µs, `remove_validator` 263 µs con la lista llena y `forzar_rotacion` 52,5 µs, más sus lecturas y escrituras | Medido por Laurha en la Raspberry Pi 5, en su santuario, el 4-nov. El runtime ya no cobra cero | `src/weights.rs` · `scripts/bench/certificados/2026-11-04-spec22-laurha.rs` |
 
 ## Cómo se suma una casa como validadora
 
