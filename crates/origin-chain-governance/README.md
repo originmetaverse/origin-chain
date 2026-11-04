@@ -14,11 +14,11 @@
 | Para aprobar: más Sí que No y un quórum de Sí del 10 % de lo que puede votar, fijado al crear la propuesta | Hecho (spec 19) | `VoteQuorumOf`, `tests_integration.rs` |
 | El consejo veta con 2/3 de sus miembros; la comunidad revierte con 4/5 de quien participa; vetar nunca abarata una aprobación | Hecho (spec 16 y 18) | `council_veto_threshold`, `finalize_override` |
 | El tesoro paga sólo el destinatario y el monto fijados al crear la propuesta, una sola vez | Hecho (spec 18) | `TreasuryActions`, `Disbursed` |
+| Pagar del tesoro exige dos tercios del voto emitido (Sí + No, sin la abstención), fijados al crear la propuesta; también al revertir un veto, frente al Nay original más lo que se votó para sostenerlo | Hecho (spec 21, en vivo desde el bloque 98 268) | `TreasurySupermajorityOf`, `reaches_supermajority` |
 | Lo que cobra cada llamada, medido en la Raspberry Pi 5 de referencia | Certificado | `src/weights.rs` y `scripts/bench/certificados/` |
 
 ## Lo que no hace todavía
 
-- Dos tercios para pagar del tesoro: está escrito y probado, pero todavía no está en `main` (spec 21, en revisión de pesos).
 - El pago de una propuesta aprobada todavía lo ejecuta la llave de transición (sudo). Retirarla es condición de la mainnet.
 - Revertir el veto de una propuesta ORDINARIA no cuenta todavía lo que se votó para sostenerlo: está anotado como hueco abierto.
 - No hay interfaz web para votar: será la web de la Fundación (originmetaverse.org).
@@ -26,7 +26,7 @@
 ## Compruébalo tú · Verify it yourself
 
 ```sh
-cargo test -p origin-chain-governance     # 89 pasan, 0 fallan · medido el 3-nov-2026 en `ba5d1d8`
+cargo test -p origin-chain-governance     # 97 pasan, 0 fallan · medido el 3-nov-2026 en `935ca1e`
 ```
 
 ## Quién lo cuida
