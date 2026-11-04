@@ -22,6 +22,7 @@
 //!               · transferir:<cuenta>:<monto> (Balances, keep-alive)
 //!               · set_keys:<hex de author_rotateKeys> (session.set_keys del firmante)
 //!               · alta_validador:<cuenta> · baja_validador:<cuenta> · forzar_rotacion
+//!               · purgar_llaves (session.purge_keys del firmante: el runtime la filtra)
 //!                 (spec 22, por sudo de //Alice)
 //!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
 //!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
@@ -57,13 +58,19 @@ fn hex(arg: &str) -> Vec<u8> {
 }
 
 fn bob() -> sp_runtime::AccountId32 {
-    sr25519::Pair::from_string("//Bob", None).expect("//Bob").public().into()
+    sr25519::Pair::from_string("//Bob", None)
+        .expect("//Bob")
+        .public()
+        .into()
 }
 
 /// Una cuenta: una derivación de desarrollo («//Bob») o 32 bytes en hex.
 fn cuenta(arg: &str) -> sp_runtime::AccountId32 {
     if arg.starts_with("//") {
-        sr25519::Pair::from_string(arg, None).expect("derivación").public().into()
+        sr25519::Pair::from_string(arg, None)
+            .expect("derivación")
+            .public()
+            .into()
     } else {
         let b: [u8; 32] = hex(arg).try_into().expect("una cuenta son 32 bytes");
         b.into()
@@ -71,7 +78,9 @@ fn cuenta(arg: &str) -> sp_runtime::AccountId32 {
 }
 
 fn sudo(call: RuntimeCall) -> RuntimeCall {
-    RuntimeCall::Sudo(pallet_sudo::Call::sudo { call: Box::new(call) })
+    RuntimeCall::Sudo(pallet_sudo::Call::sudo {
+        call: Box::new(call),
+    })
 }
 
 fn llamada(nombre: &str) -> RuntimeCall {
@@ -94,7 +103,9 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 Some((m, e)) => (m, format!("/{e}")),
                 None => (&otra["tesoro:".len()..], String::new()),
             };
-            let amount: u128 = monto.parse().expect("tesoro:<monto en plancks>[:<etiqueta>]");
+            let amount: u128 = monto
+                .parse()
+                .expect("tesoro:<monto en plancks>[:<etiqueta>]");
             let titulo = [b"e2e-rv17/titulo".as_slice(), etiqueta.as_bytes()].concat();
             RuntimeCall::Governance(origin_chain_governance::Call::submit_treasury_proposal {
                 title_hash: sp_core::blake2_256(&titulo),
@@ -106,8 +117,9 @@ fn llamada(nombre: &str) -> RuntimeCall {
             })
         }
         otra if otra.starts_with("votar:") => {
-            let (id, peso) =
-                otra["votar:".len()..].split_once(':').expect("votar:<id_hex>:<peso>");
+            let (id, peso) = otra["votar:".len()..]
+                .split_once(':')
+                .expect("votar:<id_hex>:<peso>");
             let id: [u8; 32] = hex(id).try_into().expect("el id son 32 bytes");
             RuntimeCall::Governance(origin_chain_governance::Call::cast_vote {
                 proposal_id: origin_chain_governance::ProposalId(id),
@@ -116,35 +128,41 @@ fn llamada(nombre: &str) -> RuntimeCall {
             })
         }
         otra if otra.starts_with("finalizar:") => {
-            let id: [u8; 32] =
-                hex(&otra["finalizar:".len()..]).try_into().expect("el id son 32 bytes");
+            let id: [u8; 32] = hex(&otra["finalizar:".len()..])
+                .try_into()
+                .expect("el id son 32 bytes");
             RuntimeCall::Governance(origin_chain_governance::Call::finalize_proposal {
                 proposal_id: origin_chain_governance::ProposalId(id),
             })
         }
-        "forzar_rotacion" => {
-            sudo(RuntimeCall::Validators(origin_chain_validators::Call::forzar_rotacion {}))
-        }
-        otra if otra.starts_with("alta_validador:") => {
-            sudo(RuntimeCall::Validators(origin_chain_validators::Call::add_validator {
+        "purgar_llaves" => RuntimeCall::Session(pallet_session::Call::purge_keys {}),
+        "forzar_rotacion" => sudo(RuntimeCall::Validators(
+            origin_chain_validators::Call::forzar_rotacion {},
+        )),
+        otra if otra.starts_with("alta_validador:") => sudo(RuntimeCall::Validators(
+            origin_chain_validators::Call::add_validator {
                 who: cuenta(&otra["alta_validador:".len()..]),
-            }))
-        }
-        otra if otra.starts_with("baja_validador:") => {
-            sudo(RuntimeCall::Validators(origin_chain_validators::Call::remove_validator {
+            },
+        )),
+        otra if otra.starts_with("baja_validador:") => sudo(RuntimeCall::Validators(
+            origin_chain_validators::Call::remove_validator {
                 who: cuenta(&otra["baja_validador:".len()..]),
-            }))
-        }
+            },
+        )),
         otra if otra.starts_with("set_keys:") => {
             let keys = origin_chain_runtime::opaque::SessionKeys::decode(
                 &mut &hex(&otra["set_keys:".len()..])[..],
             )
             .expect("las llaves de author_rotateKeys");
-            RuntimeCall::Session(pallet_session::Call::set_keys { keys, proof: vec![] })
+            RuntimeCall::Session(pallet_session::Call::set_keys {
+                keys,
+                proof: vec![],
+            })
         }
         otra if otra.starts_with("transferir:") => {
-            let (dest, monto) =
-                otra["transferir:".len()..].split_once(':').expect("transferir:<cuenta>:<monto>");
+            let (dest, monto) = otra["transferir:".len()..]
+                .split_once(':')
+                .expect("transferir:<cuenta>:<monto>");
             RuntimeCall::Balances(pallet_balances::Call::transfer_keep_alive {
                 dest: MultiAddress::Id(cuenta(dest)),
                 value: monto.parse().expect("monto en plancks"),
@@ -152,12 +170,15 @@ fn llamada(nombre: &str) -> RuntimeCall {
         }
         otra if otra.starts_with("depositar:") => {
             RuntimeCall::Governance(origin_chain_governance::Call::treasury_deposit {
-                amount: otra["depositar:".len()..].parse().expect("depositar:<monto en plancks>"),
+                amount: otra["depositar:".len()..]
+                    .parse()
+                    .expect("depositar:<monto en plancks>"),
             })
         }
         otra if otra.starts_with("pagar:") => {
-            let (id, amount) =
-                otra["pagar:".len()..].split_once(':').expect("pagar:<id_hex>:<monto>");
+            let (id, amount) = otra["pagar:".len()..]
+                .split_once(':')
+                .expect("pagar:<id_hex>:<monto>");
             let id: [u8; 32] = hex(id).try_into().expect("el id son 32 bytes");
             RuntimeCall::Sudo(pallet_sudo::Call::sudo {
                 call: Box::new(RuntimeCall::Governance(
@@ -243,10 +264,17 @@ fn main() {
         }
         "cuenta" => {
             use sp_core::crypto::Ss58Codec;
-            let uri = format!("{}{}", args[2], args.get(3).map(String::as_str).unwrap_or(""));
+            let uri = format!(
+                "{}{}",
+                args[2],
+                args.get(3).map(String::as_str).unwrap_or("")
+            );
             let par = sr25519::Pair::from_string(&uri, None).expect("frase o derivación inválida");
             let publica = par.public();
-            println!("sr25519 publica 0x{}", sp_core::hexdisplay::HexDisplay::from(&publica.0));
+            println!(
+                "sr25519 publica 0x{}",
+                sp_core::hexdisplay::HexDisplay::from(&publica.0)
+            );
             println!("ss58 (42)       {}", publica.to_ss58check());
         }
         "verificar" => {

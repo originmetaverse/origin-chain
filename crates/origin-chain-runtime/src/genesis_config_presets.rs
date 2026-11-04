@@ -373,8 +373,7 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
     // MISMA de la que `pallet-origin-emission` LIBERA las recompensas de bloque
     // (transfer, techo duro 1B; David 2026-07-03). No es un placeholder key-
     // controlado: es la cuenta determinista del pool, sin llave humana.
-    let ecosystem_pool: ChainAccountId =
-        EmissionEcosystemPalletId::get().into_account_truncating();
+    let ecosystem_pool: ChainAccountId = EmissionEcosystemPalletId::get().into_account_truncating();
     let foundation_treasury = make_placeholder(b"FNDT"); // Foundation multisig = sudo_key interim
     let public_sale = make_placeholder(b"SALE"); // Public Sale canonical
     let founding_team = make_placeholder(b"TEAM"); // Founding Team canonical (4yr vesting)
@@ -484,8 +483,7 @@ mod tests {
     #[test]
     fn los_tres_presets_construyen_estado() {
         for id in preset_names() {
-            let json = get_preset(&id)
-                .unwrap_or_else(|| panic!("preset {id:?} sin JSON"));
+            let json = get_preset(&id).unwrap_or_else(|| panic!("preset {id:?} sin JSON"));
             let mut ext = sp_io::TestExternalities::new_empty();
             ext.execute_with(|| {
                 frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(
@@ -536,7 +534,10 @@ mod tests {
         let json = get_preset(&dev).expect("dev preset canonical exists");
         let parsed: serde_json::Value =
             serde_json::from_slice(&json).expect("valid JSON canonical");
-        assert!(parsed.is_object(), "preset is RuntimeGenesisConfig JSON object");
+        assert!(
+            parsed.is_object(),
+            "preset is RuntimeGenesisConfig JSON object"
+        );
     }
 
     #[test]
@@ -563,7 +564,10 @@ mod tests {
             .map(|(_, bal)| *bal)
             .expect("el sudo_key debe estar endowed (si no, queda inoperante)");
         assert_eq!(sudo_balance, SUDO_OPERATIONAL_FLOAT);
-        assert!(sudo_balance > 0, "sudo_key con balance 0 = no paga fees = inoperante");
+        assert!(
+            sudo_balance > 0,
+            "sudo_key con balance 0 = no paga fees = inoperante"
+        );
     }
 
     #[test]
@@ -571,7 +575,10 @@ mod tests {
         // El split Foundation (vault + float) no altera la suma total: 1B OGC.
         let cfg = mainnet_genesis_config_genesis();
         let total: Balance = cfg.balances.balances.iter().map(|(_, b)| *b).sum();
-        assert_eq!(total, GENESIS_SUPPLY, "el split vault/float preserva la suma 1B");
+        assert_eq!(
+            total, GENESIS_SUPPLY,
+            "el split vault/float preserva la suma 1B"
+        );
     }
 
     #[test]
@@ -579,8 +586,14 @@ mod tests {
         // El grueso del 25% Foundation (250M − float) va al vault og/gvtry, y
         // vault + float == FOUNDATION_ALLOCATION (cero pérdida del 25%).
         let vault_allocation = FOUNDATION_ALLOCATION - SUDO_OPERATIONAL_FLOAT;
-        assert_eq!(vault_allocation + SUDO_OPERATIONAL_FLOAT, FOUNDATION_ALLOCATION);
-        assert!(vault_allocation > SUDO_OPERATIONAL_FLOAT, "el grueso va al vault");
+        assert_eq!(
+            vault_allocation + SUDO_OPERATIONAL_FLOAT,
+            FOUNDATION_ALLOCATION
+        );
+        assert!(
+            vault_allocation > SUDO_OPERATIONAL_FLOAT,
+            "el grueso va al vault"
+        );
     }
 
     #[test]
@@ -734,16 +747,31 @@ mod tests {
             for vuelve in [de_pallet(b"og/props"), de_pallet(b"py/reviv")] {
                 mint(&vuelve);
             }
-            assert_eq!(<crate::Balances as Inspect<ChainAccountId>>::total_issuance(), 45 * k);
-            assert_eq!(voto(), 24 * k / 10, "10 + 7 + 7 votan; los 21 de pools y vault, no");
+            assert_eq!(
+                <crate::Balances as Inspect<ChainAccountId>>::total_issuance(),
+                45 * k
+            );
+            assert_eq!(
+                voto(),
+                24 * k / 10,
+                "10 + 7 + 7 votan; los 21 de pools y vault, no"
+            );
             assert_eq!(veto(), voto());
         });
 
         for (preset, votable, quorum) in [
             // 1B + ED emitidos; no votan el pool (400M) ni el vault (249M).
-            (PRESET_MAINNET_GENESIS, 351_000_000 * ogc + ed, 35_100_000 * ogc + ed / 10),
+            (
+                PRESET_MAINNET_GENESIS,
+                351_000_000 * ogc + ed,
+                35_100_000 * ogc + ed / 10,
+            ),
             // 100M de Alice + el ED de revive.
-            (PRESET_DEVELOPMENT, 100_000_000 * ogc + ed, 10_000_000 * ogc + ed / 10),
+            (
+                PRESET_DEVELOPMENT,
+                100_000_000 * ogc + ed,
+                10_000_000 * ogc + ed / 10,
+            ),
         ] {
             let json = get_preset(&PresetId::from(preset)).expect("preset");
             sp_io::TestExternalities::new_empty().execute_with(|| {
@@ -758,7 +786,11 @@ mod tests {
                     .sum();
                 assert_eq!(total - no_votan, votable, "{preset}: lo que puede votar");
                 assert_eq!(voto(), quorum, "{preset}");
-                assert_eq!(veto(), voto(), "{preset}: los dos quórums son el mismo 10 %");
+                assert_eq!(
+                    veto(),
+                    voto(),
+                    "{preset}: los dos quórums son el mismo 10 %"
+                );
                 assert!(voto() > origin_chain_governance::MIN_PROPOSAL_STAKE);
             });
         }
@@ -811,7 +843,10 @@ mod tests {
         let con_bond_aparcado = medir(&|| {
             proponer(liqd, 1, 49_900_000 * ogc);
         });
-        assert_eq!(con_bond_aparcado, control, "un bond aparcado bajó el quórum");
+        assert_eq!(
+            con_bond_aparcado, control,
+            "un bond aparcado bajó el quórum"
+        );
         // Control positivo: lo que entra en el vault no vuelve, y sí baja el quórum (X/10).
         let con_deposito = medir(&|| {
             assert_ok!(Governance::treasury_deposit(
@@ -833,7 +868,11 @@ mod tests {
         let cuentan = crate::configs::cuentas_de_pallet_que_si_cuentan();
         let todas: alloc::collections::BTreeSet<_> =
             sin_llave.iter().chain(cuentan.iter()).collect();
-        assert_eq!(todas.len(), sin_llave.len() + cuentan.len(), "una cuenta en dos listas");
+        assert_eq!(
+            todas.len(),
+            sin_llave.len() + cuentan.len(),
+            "una cuenta en dos listas"
+        );
         for preset in preset_names() {
             let json = get_preset(&preset).expect("preset");
             sp_io::TestExternalities::new_empty().execute_with(|| {
@@ -852,7 +891,10 @@ mod tests {
                         );
                     }
                 }
-                assert!(vistas >= 1, "{preset:?}: al menos la cuenta de revive tiene saldo");
+                assert!(
+                    vistas >= 1,
+                    "{preset:?}: al menos la cuenta de revive tiene saldo"
+                );
             });
         }
     }
@@ -873,7 +915,10 @@ mod tests {
                 let sesion = pallet_session::Validators::<crate::Runtime>::get();
                 let conjunto =
                     origin_chain_validators::Validators::<crate::Runtime>::get().into_inner();
-                assert!(!sesion.is_empty(), "{id:?}: el génesis no tiene validadores");
+                assert!(
+                    !sesion.is_empty(),
+                    "{id:?}: el génesis no tiene validadores"
+                );
                 assert_eq!(conjunto, sesion, "{id:?}");
             });
         }
@@ -944,7 +989,7 @@ mod tests {
     /// fuerza ni se rota por periodo; con `NextForced` ya alcanzado, sí.
     #[test]
     fn la_finalidad_ocupada_sale_de_grandpa_y_frena_la_rotacion() {
-        use frame_support::traits::{Get, UnfilteredDispatchable};
+        use frame_support::traits::UnfilteredDispatchable;
         use origin_chain_validators::Finalidad;
         use pallet_session::ShouldEndSession;
         type R = crate::Runtime;
@@ -958,14 +1003,23 @@ mod tests {
             pallet_grandpa::Stalled::<R>::put((5, 0));
             pallet_grandpa::NextForced::<R>::put(periodo + 100);
             assert!(Fin::ocupada(periodo - 10));
-            let forzar = crate::RuntimeCall::Validators(origin_chain_validators::Call::forzar_rotacion {});
-            assert!(forzar.clone().dispatch_bypass_filter(crate::RuntimeOrigin::root()).is_err());
-            assert!(!Rotar::should_end_session(periodo), "la rotación periódica espera");
+            let forzar =
+                crate::RuntimeCall::Validators(origin_chain_validators::Call::forzar_rotacion {});
+            assert!(forzar
+                .clone()
+                .dispatch_bypass_filter(crate::RuntimeOrigin::root())
+                .is_err());
+            assert!(
+                !Rotar::should_end_session(periodo),
+                "la rotación periódica espera"
+            );
             // Control: con NextForced alcanzado, GRANDPA ya admite el forzado.
             pallet_grandpa::NextForced::<R>::put(periodo - 20);
             assert!(!Fin::ocupada(periodo - 10));
             assert!(Rotar::should_end_session(periodo));
-            assert!(forzar.dispatch_bypass_filter(crate::RuntimeOrigin::root()).is_ok());
+            assert!(forzar
+                .dispatch_bypass_filter(crate::RuntimeOrigin::root())
+                .is_ok());
         });
     }
 
@@ -976,12 +1030,272 @@ mod tests {
     fn el_runtime_filtra_purge_keys_y_nada_mas_de_la_sesion() {
         use frame_support::traits::Contains;
         type F = <crate::Runtime as frame_system::Config>::BaseCallFilter;
-        assert!(!F::contains(&crate::RuntimeCall::Session(pallet_session::Call::purge_keys {})));
-        assert!(F::contains(&crate::RuntimeCall::System(frame_system::Call::remark {
-            remark: vec![]
-        })));
+        assert!(!F::contains(&crate::RuntimeCall::Session(
+            pallet_session::Call::purge_keys {}
+        )));
+        assert!(F::contains(&crate::RuntimeCall::System(
+            frame_system::Call::remark { remark: vec![] }
+        )));
         assert!(F::contains(&crate::RuntimeCall::Validators(
             origin_chain_validators::Call::forzar_rotacion {}
         )));
+        // Segunda revisión (R7): un filtro que tapara TODA la sesión sobrevivía a los tests.
+        // Sin `set_keys` ninguna casa podría registrar sus llaves y ningún alta sería posible.
+        use parity_scale_codec::Decode;
+        let llaves = crate::opaque::SessionKeys::decode(
+            &mut sp_runtime::traits::TrailingZeroInput::zeroes(),
+        )
+        .expect("unas llaves de ceros decodifican");
+        assert!(F::contains(&crate::RuntimeCall::Session(
+            pallet_session::Call::set_keys {
+                keys: llaves,
+                proof: vec![]
+            }
+        )));
+    }
+
+    /// Un bloque del runtime con lo que importa de `Executive` para la sesión y GRANDPA: el
+    /// `on_initialize` de la sesión y del conjunto (en el orden de `construct_runtime`) y el
+    /// `on_finalize` de GRANDPA, que es el que aplica los cambios programados.
+    fn bloques(desde: crate::BlockNumber, hasta: crate::BlockNumber) {
+        use frame_support::traits::Hooks;
+        type R = crate::Runtime;
+        for n in desde..=hasta {
+            frame_system::Pallet::<R>::set_block_number(n);
+            <pallet_session::Pallet<R> as Hooks<_>>::on_initialize(n);
+            <origin_chain_validators::Pallet<R> as Hooks<_>>::on_initialize(n);
+            <pallet_grandpa::Pallet<R> as Hooks<_>>::on_finalize(n);
+        }
+    }
+
+    /// Spec 22 · segunda revisión adversarial: la guarda coincide con GRANDPA en los 40 estados
+    /// que la mueven: cambio pendiente, forzado pedido (`Stalled`), `NextForced` alrededor de
+    /// ahora, y la cola de la sesión llena o vacía.
+    ///
+    /// El oráculo hace lo mismo que `on_new_session` de pallet-grandpa 43, en una transacción que
+    /// se deshace. Con la cola llena, como si el conjunto cambiara. Con la cola vacía, sin cambio:
+    /// nuestro `new_session` nunca entrega a nadie sin llaves. La rotación es MALA si
+    /// `schedule_change` falla o si programa un GRANDPA sin autoridades.
+    ///
+    /// Con la cola llena, la guarda es EXACTA. Con la vacía, nunca deja pasar una mala. Y el
+    /// `ShouldEndSession` del runtime obedece a la guarda en el bloque de una periódica.
+    /// Los tests de antes no defendían ni `PendingChange` ni el borde `NextForced == ahora + 1`.
+    #[test]
+    fn la_guarda_de_la_finalidad_coincide_con_grandpa_en_los_cuarenta_estados() {
+        use frame_support::storage::{with_transaction, TransactionOutcome};
+        use origin_chain_validators::Finalidad;
+        use pallet_session::ShouldEndSession;
+        type R = crate::Runtime;
+        type Fin = crate::configs::FinalidadDeGrandpa;
+        type Rotar = <R as pallet_session::Config>::ShouldEndSession;
+        let ahora = 5 * crate::configs::SessionPeriod::get();
+        let mut casos = 0;
+        for pendiente in [false, true] {
+            for pedido in [false, true] {
+                for nf in [
+                    None,
+                    Some(ahora - 1),
+                    Some(ahora),
+                    Some(ahora + 1),
+                    Some(ahora + 50),
+                ] {
+                    for cola_vacia in [false, true] {
+                        let caso = format!(
+                            "pendiente={pendiente} pedido={pedido} NextForced={nf:?} cola_vacia={cola_vacia}"
+                        );
+                        estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into()).execute_with(
+                            || {
+                                frame_system::Pallet::<R>::set_block_number(ahora);
+                                if pendiente {
+                                    let auth = pallet_grandpa::Authorities::<R>::get();
+                                    pallet_grandpa::PendingChange::<R>::put(
+                                        pallet_grandpa::StoredPendingChange {
+                                            scheduled_at: ahora - 3,
+                                            delay: 10,
+                                            next_authorities: auth,
+                                            forced: Some(ahora - 3),
+                                        },
+                                    );
+                                }
+                                if pedido {
+                                    pallet_grandpa::Stalled::<R>::put((5, ahora - 20));
+                                }
+                                if let Some(x) = nf {
+                                    pallet_grandpa::NextForced::<R>::put(x);
+                                }
+                                if cola_vacia {
+                                    pallet_session::QueuedKeys::<R>::put(Vec::<(
+                                        <R as pallet_session::Config>::ValidatorId,
+                                        crate::opaque::SessionKeys,
+                                    )>::new(
+                                    ));
+                                }
+                                let cambia = !cola_vacia;
+                                let mala = (cambia || pedido)
+                                    && with_transaction(|| {
+                                        let siguiente: Vec<_> =
+                                            pallet_session::QueuedKeys::<R>::get()
+                                                .into_iter()
+                                                .map(|(_, k)| (k.grandpa, 1))
+                                                .collect();
+                                        let vacio = siguiente.is_empty();
+                                        let r = match pallet_grandpa::Stalled::<R>::take() {
+                                            Some((espera, mediana)) => {
+                                                pallet_grandpa::Pallet::<R>::schedule_change(
+                                                    siguiente,
+                                                    espera,
+                                                    Some(mediana),
+                                                )
+                                            }
+                                            None => pallet_grandpa::Pallet::<R>::schedule_change(
+                                                siguiente, 0, None,
+                                            ),
+                                        };
+                                        TransactionOutcome::Rollback(Ok::<
+                                            _,
+                                            sp_runtime::DispatchError,
+                                        >(
+                                            r.is_err() || vacio
+                                        ))
+                                    })
+                                    .expect("el oráculo no falla");
+                                let ocupada = Fin::ocupada(ahora);
+                                if cola_vacia {
+                                    assert!(
+                                        ocupada || !mala,
+                                        "deja pasar una rotación mala: {caso}"
+                                    );
+                                } else {
+                                    assert_eq!(ocupada, mala, "{caso}");
+                                }
+                                assert_eq!(Rotar::should_end_session(ahora), !ocupada, "{caso}");
+                                casos += 1;
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(casos, 40);
+    }
+
+    /// Spec 22 · segunda revisión adversarial (sonda b7): por un camino sólo de Root (`sudo_as` +
+    /// `purge_keys` sobre el único validador) la cola de la sesión queda vacía, y con un forzado
+    /// pedido la rotación periódica programaba un GRANDPA SIN autoridades. Ahora no rota, y la
+    /// salida documentada (borrar `Stalled` con `system.kill_storage`) recupera el conjunto.
+    #[test]
+    fn con_la_cola_vacia_y_un_forzado_pedido_no_se_rota_y_se_sale_borrando_stalled() {
+        use frame_support::traits::UnfilteredDispatchable;
+        use frame_support::{assert_noop, assert_ok};
+        use sp_core::ByteArray;
+        use sp_runtime::traits::Dispatchable;
+        type R = crate::Runtime;
+        type Sess = pallet_session::Pallet<R>;
+        type V = origin_chain_validators::Pallet<R>;
+        let periodo = crate::configs::SessionPeriod::get();
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            bloques(1, 1);
+            let alice = Sess::validators()[0].clone();
+            assert_eq!(
+                Sess::validators().len(),
+                1,
+                "el preset de desarrollo tiene un validador"
+            );
+            let llaves = pallet_session::NextKeys::<R>::get(&alice).expect("llaves de génesis");
+            let purgar = crate::RuntimeCall::Sudo(pallet_sudo::Call::sudo_as {
+                who: sp_runtime::MultiAddress::Id(alice.clone()),
+                call: alloc::boxed::Box::new(crate::RuntimeCall::Session(
+                    pallet_session::Call::purge_keys {},
+                )),
+            });
+            assert_ok!(purgar.dispatch(crate::RuntimeOrigin::signed(alice.clone())));
+            bloques(2, periodo);
+            assert!(
+                pallet_session::QueuedKeys::<R>::get().is_empty(),
+                "la cola quedó vacía"
+            );
+            assert_eq!(Sess::validators(), vec![alice.clone()]);
+
+            frame_system::Pallet::<R>::set_block_number(periodo + 1);
+            assert_ok!(pallet_grandpa::Pallet::<R>::note_stalled(
+                crate::RuntimeOrigin::root(),
+                1,
+                0
+            ));
+            assert_ok!(Sess::set_keys(
+                crate::RuntimeOrigin::signed(alice.clone()),
+                llaves.clone(),
+                vec![]
+            ));
+            assert_noop!(
+                V::forzar_rotacion(crate::RuntimeOrigin::root()),
+                origin_chain_validators::Error::<R>::FinalidadOcupada
+            );
+            let indice = pallet_session::CurrentIndex::<R>::get();
+            let grandpa = pallet_grandpa::Authorities::<R>::get();
+            bloques(periodo + 1, 2 * periodo);
+            assert_eq!(
+                pallet_session::CurrentIndex::<R>::get(),
+                indice,
+                "la periódica no rota"
+            );
+            assert!(
+                !pallet_grandpa::PendingChange::<R>::exists(),
+                "ningún GRANDPA vacío"
+            );
+            assert_eq!(pallet_grandpa::Authorities::<R>::get(), grandpa);
+            assert!(pallet_grandpa::Stalled::<R>::exists());
+
+            // La salida: Root borra `Stalled`. La periódica activa la cola vacía sin tocar el
+            // consenso (no hay cambio) y encola a Alice, que ya tiene llaves.
+            let borrar = crate::RuntimeCall::System(frame_system::Call::kill_storage {
+                keys: vec![pallet_grandpa::Stalled::<R>::hashed_key().to_vec()],
+            });
+            assert_ok!(borrar.dispatch_bypass_filter(crate::RuntimeOrigin::root()));
+            bloques(2 * periodo + 1, 3 * periodo);
+            assert_eq!(pallet_session::CurrentIndex::<R>::get(), indice + 1);
+            assert!(!pallet_grandpa::PendingChange::<R>::exists());
+            assert_eq!(pallet_grandpa::Authorities::<R>::get(), grandpa);
+            assert_eq!(
+                pallet_session::QueuedKeys::<R>::get()
+                    .into_iter()
+                    .map(|(a, _)| a)
+                    .collect::<Vec<_>>(),
+                vec![alice.clone()]
+            );
+            // Y forzar la recupera ya, sin esperar a otra periódica.
+            assert_ok!(V::forzar_rotacion(crate::RuntimeOrigin::root()));
+            bloques(3 * periodo + 1, 3 * periodo + 1);
+            assert_eq!(Sess::validators(), vec![alice.clone()]);
+            let aura: Vec<_> = pallet_aura::Authorities::<R>::get()
+                .iter()
+                .map(|k| k.to_raw_vec())
+                .collect();
+            assert_eq!(aura, vec![llaves.aura.to_raw_vec()]);
+            let gr: Vec<_> = pallet_grandpa::Authorities::<R>::get()
+                .iter()
+                .map(|(k, _)| k.to_raw_vec())
+                .collect();
+            assert_eq!(gr, vec![llaves.grandpa.to_raw_vec()]);
+        });
+    }
+
+    /// Spec 22 · segunda revisión adversarial (M11, R6): `pallet-session` no cobra lo que lee su
+    /// `ShouldEndSession`, así que lo cobra el `on_initialize` del conjunto. En el peor caso lee
+    /// cinco valores: `RotacionForzadaEn`, y en la guarda `PendingChange`, `Stalled`,
+    /// `NextForced` y la longitud de `QueuedKeys`. Quitar el cobro, o declarar `lecturas() = 0`,
+    /// sobrevivía a los tests.
+    #[test]
+    fn el_on_initialize_del_conjunto_cobra_las_cinco_lecturas_de_la_guarda() {
+        use frame_support::traits::Hooks;
+        type R = crate::Runtime;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            let w = <origin_chain_validators::Pallet<R> as Hooks<_>>::on_initialize(5);
+            let db = <R as frame_system::Config>::DbWeight::get();
+            assert!(db.reads(1).ref_time() > 0, "DbWeight no puede ser ()");
+            assert_eq!(w, db.reads(5));
+        });
     }
 }

@@ -184,7 +184,9 @@ pub mod pallet {
         /// El conjunto no está iniciado en el storage (la migración no corrió): tocarlo ahora
         /// dejaría fuera a los validadores activos.
         ConjuntoSinIniciar,
-        /// La sesión activa no tiene validadores: no se rota a ciegas.
+        /// La rotación activaría una sesión sin validadores: la cola de la sesión
+        /// (`pallet_session::QueuedKeys`) está vacía. Se mira la cola y no la sesión activa,
+        /// porque la rotación activa la cola.
         SesionVacia,
     }
 
@@ -238,7 +240,10 @@ pub mod pallet {
         }
 
         fn integrity_test() {
-            assert!(T::MinValidators::get() >= 1, "MinValidators tiene que ser al menos 1");
+            assert!(
+                T::MinValidators::get() >= 1,
+                "MinValidators tiene que ser al menos 1"
+            );
             assert!(
                 T::MinValidators::get() <= T::MaxValidators::get(),
                 "MinValidators no puede superar MaxValidators"
@@ -261,7 +266,8 @@ pub mod pallet {
             );
             Validators::<T>::try_mutate(|v| -> DispatchResult {
                 ensure!(!v.contains(&who), Error::<T>::AlreadyValidator);
-                v.try_push(who.clone()).map_err(|_| Error::<T>::TooManyValidators)?;
+                v.try_push(who.clone())
+                    .map_err(|_| Error::<T>::TooManyValidators)?;
                 Ok(())
             })?;
             CambioPendiente::<T>::put(true);
@@ -277,12 +283,18 @@ pub mod pallet {
             T::AdminOrigin::ensure_origin(origin)?;
             ensure!(Validators::<T>::exists(), Error::<T>::ConjuntoSinIniciar);
             Validators::<T>::try_mutate(|v| -> DispatchResult {
-                let i = v.iter().position(|x| x == &who).ok_or(Error::<T>::NotValidator)?;
+                let i = v
+                    .iter()
+                    .position(|x| x == &who)
+                    .ok_or(Error::<T>::NotValidator)?;
                 let quedan_con_llaves = v
                     .iter()
                     .filter(|x| *x != &who && pallet_session::NextKeys::<T>::contains_key(*x))
                     .count() as u32;
-                ensure!(quedan_con_llaves >= T::MinValidators::get(), Error::<T>::TooFewValidators);
+                ensure!(
+                    quedan_con_llaves >= T::MinValidators::get(),
+                    Error::<T>::TooFewValidators
+                );
                 v.remove(i);
                 Ok(())
             })?;
@@ -292,15 +304,18 @@ pub mod pallet {
         }
 
         /// Pide rotar la sesión en el bloque siguiente. Se niega si la finalidad está ocupada o si
-        /// la sesión activa no tiene validadores. Si en ese bloque la finalidad se ocupa, la
-        /// petición caduca.
+        /// la rotación activaría una sesión vacía (la cola de la sesión no tiene a nadie). Si en
+        /// ese bloque la finalidad se ocupa, la petición caduca.
         #[pallet::call_index(2)]
         #[pallet::weight(<T as Config>::WeightInfo::forzar_rotacion())]
         pub fn forzar_rotacion(origin: OriginFor<T>) -> DispatchResult {
             T::AdminOrigin::ensure_origin(origin)?;
             let ahora = frame_system::Pallet::<T>::block_number();
             ensure!(!T::Finalidad::ocupada(ahora), Error::<T>::FinalidadOcupada);
-            ensure!(!pallet_session::Validators::<T>::get().is_empty(), Error::<T>::SesionVacia);
+            ensure!(
+                pallet_session::QueuedKeys::<T>::decode_len().unwrap_or(0) > 0,
+                Error::<T>::SesionVacia
+            );
             let en = ahora.saturating_add(One::one());
             RotacionForzadaEn::<T>::put(en);
             Self::deposit_event(Event::RotacionAdelantada { en });

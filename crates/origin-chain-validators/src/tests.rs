@@ -28,9 +28,18 @@ fn el_genesis_copia_el_conjunto_que_instalo_la_sesion() {
 fn solo_el_origen_de_gobierno_toca_el_conjunto() {
     new_test_ext(vec![1, 2]).execute_with(|| {
         poner_llaves(4);
-        assert_noop!(Validators::add_validator(RuntimeOrigin::signed(4), 4), DispatchError::BadOrigin);
-        assert_noop!(Validators::remove_validator(RuntimeOrigin::signed(1), 2), DispatchError::BadOrigin);
-        assert_noop!(Validators::forzar_rotacion(RuntimeOrigin::signed(1)), DispatchError::BadOrigin);
+        assert_noop!(
+            Validators::add_validator(RuntimeOrigin::signed(4), 4),
+            DispatchError::BadOrigin
+        );
+        assert_noop!(
+            Validators::remove_validator(RuntimeOrigin::signed(1), 2),
+            DispatchError::BadOrigin
+        );
+        assert_noop!(
+            Validators::forzar_rotacion(RuntimeOrigin::signed(1)),
+            DispatchError::BadOrigin
+        );
     });
 }
 
@@ -39,7 +48,10 @@ fn no_se_anade_una_cuenta_sin_llaves_de_sesion() {
     // pallet-session descarta en silencio a un validador sin llaves: aceptarlo dejaría un
     // conjunto que dice 3 y valida con 2.
     new_test_ext(vec![1, 2]).execute_with(|| {
-        assert_noop!(Validators::add_validator(RuntimeOrigin::root(), 4), Error::<Test>::SinLlavesDeSesion);
+        assert_noop!(
+            Validators::add_validator(RuntimeOrigin::root(), 4),
+            Error::<Test>::SinLlavesDeSesion
+        );
         poner_llaves(4);
         assert_ok!(Validators::add_validator(RuntimeOrigin::root(), 4));
         System::assert_last_event(RuntimeEvent::Validators(Event::ValidatorAdded { who: 4 }));
@@ -57,9 +69,18 @@ fn un_validador_nuevo_se_activa_en_la_segunda_rotacion_no_en_la_primera() {
         assert_ok!(Validators::add_validator(RuntimeOrigin::root(), 4));
         run_to_block(5);
         assert_eq!(indice(), 1);
-        assert_eq!(Activos::get(), vec![1, 2], "en la primera rotación sólo se encola");
-        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado { validadores: 3 }));
-        assert!(!CambioPendiente::<Test>::get(), "entregado, ya no está pendiente");
+        assert_eq!(
+            Activos::get(),
+            vec![1, 2],
+            "en la primera rotación sólo se encola"
+        );
+        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado {
+            validadores: 3,
+        }));
+        assert!(
+            !CambioPendiente::<Test>::get(),
+            "entregado, ya no está pendiente"
+        );
         run_to_block(10);
         assert_eq!(indice(), 2);
         assert_eq!(Activos::get(), vec![1, 2, 4]);
@@ -89,7 +110,9 @@ fn si_el_ultimo_pierde_sus_llaves_el_conjunto_se_reentrega_y_el_consenso_lo_ve()
     new_test_ext(vec![1, 2]).execute_with(|| {
         assert_ok!(Session::purge_keys(RuntimeOrigin::signed(2)));
         run_to_block(5);
-        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado { validadores: 1 }));
+        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado {
+            validadores: 1,
+        }));
         run_to_block(10);
         assert_eq!(pallet_session::Validators::<Test>::get(), vec![1]);
         assert_eq!(Activos::get(), vec![1], "el consenso también lo quitó");
@@ -100,27 +123,43 @@ fn si_el_ultimo_pierde_sus_llaves_el_conjunto_se_reentrega_y_el_consenso_lo_ve()
 fn no_se_repite_ni_se_pasa_del_maximo() {
     new_test_ext(vec![1, 2]).execute_with(|| {
         poner_llaves(1);
-        assert_noop!(Validators::add_validator(RuntimeOrigin::root(), 1), Error::<Test>::AlreadyValidator);
+        assert_noop!(
+            Validators::add_validator(RuntimeOrigin::root(), 1),
+            Error::<Test>::AlreadyValidator
+        );
         for who in 3..=5 {
             poner_llaves(who);
             assert_ok!(Validators::add_validator(RuntimeOrigin::root(), who));
         }
         assert_eq!(conjunto().len(), 5); // MaxValidators del mock
         poner_llaves(6);
-        assert_noop!(Validators::add_validator(RuntimeOrigin::root(), 6), Error::<Test>::TooManyValidators);
+        assert_noop!(
+            Validators::add_validator(RuntimeOrigin::root(), 6),
+            Error::<Test>::TooManyValidators
+        );
     });
 }
 
 #[test]
 fn quitar_respeta_el_minimo_y_se_aplica_en_dos_rotaciones() {
     new_test_ext(vec![1, 2]).execute_with(|| {
-        assert_noop!(Validators::remove_validator(RuntimeOrigin::root(), 7), Error::<Test>::NotValidator);
+        assert_noop!(
+            Validators::remove_validator(RuntimeOrigin::root(), 7),
+            Error::<Test>::NotValidator
+        );
         assert_ok!(Validators::remove_validator(RuntimeOrigin::root(), 2));
         System::assert_last_event(RuntimeEvent::Validators(Event::ValidatorRemoved { who: 2 }));
         assert_eq!(conjunto(), vec![1]);
-        assert_noop!(Validators::remove_validator(RuntimeOrigin::root(), 1), Error::<Test>::TooFewValidators);
+        assert_noop!(
+            Validators::remove_validator(RuntimeOrigin::root(), 1),
+            Error::<Test>::TooFewValidators
+        );
         run_to_block(5);
-        assert_eq!(Activos::get(), vec![1, 2], "primera rotación: sólo se encola");
+        assert_eq!(
+            Activos::get(),
+            vec![1, 2],
+            "primera rotación: sólo se encola"
+        );
         run_to_block(10);
         assert_eq!(Activos::get(), vec![1]);
     });
@@ -132,7 +171,10 @@ fn quitar_cuenta_los_que_quedan_con_llaves_no_las_cuentas() {
     // sesión no podía entregar; el 1 seguía validando y el cambio quedaba colgado.
     new_test_ext(vec![1, 2]).execute_with(|| {
         assert_ok!(Session::purge_keys(RuntimeOrigin::signed(2)));
-        assert_noop!(Validators::remove_validator(RuntimeOrigin::root(), 1), Error::<Test>::TooFewValidators);
+        assert_noop!(
+            Validators::remove_validator(RuntimeOrigin::root(), 1),
+            Error::<Test>::TooFewValidators
+        );
         poner_llaves(2);
         assert_ok!(Validators::remove_validator(RuntimeOrigin::root(), 1));
     });
@@ -146,11 +188,18 @@ fn con_llaves_insuficientes_el_conjunto_se_retiene_y_el_cambio_sigue_pendiente()
         assert_ok!(Session::purge_keys(RuntimeOrigin::signed(1)));
         assert_ok!(Session::purge_keys(RuntimeOrigin::signed(4)));
         run_to_block(5);
-        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoRetenido { con_llaves: 0 }));
-        assert!(CambioPendiente::<Test>::get(), "el cambio sigue pendiente para la próxima rotación");
+        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoRetenido {
+            con_llaves: 0,
+        }));
+        assert!(
+            CambioPendiente::<Test>::get(),
+            "el cambio sigue pendiente para la próxima rotación"
+        );
         poner_llaves(4);
         run_to_block(10);
-        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado { validadores: 1 }));
+        System::assert_has_event(RuntimeEvent::Validators(Event::ConjuntoEntregado {
+            validadores: 1,
+        }));
         assert!(!CambioPendiente::<Test>::get());
     });
 }
@@ -159,13 +208,23 @@ fn con_llaves_insuficientes_el_conjunto_se_retiene_y_el_cambio_sigue_pendiente()
 fn forzar_rotacion_rota_solo_en_el_bloque_siguiente() {
     new_test_ext(vec![1, 2]).execute_with(|| {
         assert_ok!(Validators::forzar_rotacion(RuntimeOrigin::root()));
-        System::assert_last_event(RuntimeEvent::Validators(Event::RotacionAdelantada { en: 2 }));
+        System::assert_last_event(RuntimeEvent::Validators(Event::RotacionAdelantada {
+            en: 2,
+        }));
         assert_eq!(RotacionForzadaEn::<Test>::get(), Some(2));
         run_to_block(2); // no es múltiplo de 5: rota sólo por la petición
         assert_eq!(indice(), 1);
-        assert_eq!(RotacionForzadaEn::<Test>::get(), None, "la rotación borra la petición");
+        assert_eq!(
+            RotacionForzadaEn::<Test>::get(),
+            None,
+            "la rotación borra la petición"
+        );
         run_to_block(4);
-        assert_eq!(indice(), 1, "sin petición, no vuelve a rotar hasta el periodo");
+        assert_eq!(
+            indice(),
+            1,
+            "sin petición, no vuelve a rotar hasta el periodo"
+        );
     });
 }
 
@@ -189,7 +248,10 @@ fn con_la_finalidad_ocupada_no_se_fuerza_ni_se_rota_por_periodo() {
     // de admitir uno forzado (TooSoon); Aura no. Rotar entonces dejaría conjuntos distintos.
     new_test_ext(vec![1, 2]).execute_with(|| {
         FinalidadOcupada::set(true);
-        assert_noop!(Validators::forzar_rotacion(RuntimeOrigin::root()), Error::<Test>::FinalidadOcupada);
+        assert_noop!(
+            Validators::forzar_rotacion(RuntimeOrigin::root()),
+            Error::<Test>::FinalidadOcupada
+        );
         run_to_block(5);
         assert_eq!(indice(), 0, "la rotación periódica espera");
         FinalidadOcupada::set(false);
@@ -208,15 +270,30 @@ fn una_peticion_de_rotar_caduca_si_la_finalidad_se_ocupa_en_su_bloque() {
         assert_eq!(indice(), 0);
         FinalidadOcupada::set(false);
         run_to_block(4);
-        assert_eq!(indice(), 0, "la petición era para el bloque 2: no queda colgada");
+        assert_eq!(
+            indice(),
+            0,
+            "la petición era para el bloque 2: no queda colgada"
+        );
     });
 }
 
 #[test]
-fn no_se_fuerza_con_la_sesion_vacia() {
+fn no_se_fuerza_si_la_rotacion_activaria_una_sesion_vacia() {
+    // Segunda revisión adversarial: la rotación activa la COLA, no la sesión activa. Con la cola
+    // vacía, forzar activaría una sesión sin nadie; con la sesión activa vacía y la cola llena,
+    // forzar es justo lo que la recupera.
     new_test_ext(vec![1, 2]).execute_with(|| {
+        pallet_session::QueuedKeys::<Test>::put(Vec::<(u64, MockSessionKeys)>::new());
+        assert_noop!(
+            Validators::forzar_rotacion(RuntimeOrigin::root()),
+            Error::<Test>::SesionVacia
+        );
+    });
+    new_test_ext(vec![1, 2]).execute_with(|| {
+        assert!(!pallet_session::QueuedKeys::<Test>::get().is_empty());
         pallet_session::Validators::<Test>::put(Vec::<u64>::new());
-        assert_noop!(Validators::forzar_rotacion(RuntimeOrigin::root()), Error::<Test>::SesionVacia);
+        assert_ok!(Validators::forzar_rotacion(RuntimeOrigin::root()));
     });
 }
 
@@ -232,8 +309,14 @@ fn la_migracion_corre_por_el_camino_de_la_cadena_viva() {
         assert!(!Conjunto::<Test>::exists());
         // Sin migrar, las altas y bajas se niegan (fallar cerrado): no pueden dejar fuera a nadie.
         poner_llaves(4);
-        assert_noop!(Validators::add_validator(RuntimeOrigin::root(), 4), Error::<Test>::ConjuntoSinIniciar);
-        assert_noop!(Validators::remove_validator(RuntimeOrigin::root(), 1), Error::<Test>::ConjuntoSinIniciar);
+        assert_noop!(
+            Validators::add_validator(RuntimeOrigin::root(), 4),
+            Error::<Test>::ConjuntoSinIniciar
+        );
+        assert_noop!(
+            Validators::remove_validator(RuntimeOrigin::root(), 1),
+            Error::<Test>::ConjuntoSinIniciar
+        );
 
         <AllPalletsWithSystem as BeforeAllRuntimeMigrations>::before_all_runtime_migrations();
         <AllPalletsWithSystem as OnRuntimeUpgrade>::on_runtime_upgrade();

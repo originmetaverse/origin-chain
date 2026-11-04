@@ -52,11 +52,7 @@ impl pallet_session::SessionHandler<u64> for TestSessionHandler {
     fn on_genesis_session<T: OpaqueKeys>(validators: &[(u64, T)]) {
         Activos::set(validators.iter().map(|(v, _)| *v).collect());
     }
-    fn on_new_session<T: OpaqueKeys>(
-        changed: bool,
-        validators: &[(u64, T)],
-        _queued: &[(u64, T)],
-    ) {
+    fn on_new_session<T: OpaqueKeys>(changed: bool, validators: &[(u64, T)], _queued: &[(u64, T)]) {
         if changed {
             Activos::set(validators.iter().map(|(v, _)| *v).collect());
         }
@@ -114,7 +110,9 @@ impl crate::Config for Test {
 
 /// Cuentas 1..=9 con saldo; `iniciales` arrancan como validadores con llaves de génesis.
 pub fn new_test_ext(iniciales: Vec<u64>) -> sp_io::TestExternalities {
-    let mut t = frame_system::GenesisConfig::<Test>::default().build_storage().unwrap();
+    let mut t = frame_system::GenesisConfig::<Test>::default()
+        .build_storage()
+        .unwrap();
     pallet_balances::GenesisConfig::<Test> {
         balances: (1..=9).map(|i| (i, 1_000)).collect(),
         dev_accounts: None,
@@ -122,7 +120,10 @@ pub fn new_test_ext(iniciales: Vec<u64>) -> sp_io::TestExternalities {
     .assimilate_storage(&mut t)
     .unwrap();
     pallet_session::GenesisConfig::<Test> {
-        keys: iniciales.iter().map(|&i| (i, i, UintAuthorityId(i).into())).collect(),
+        keys: iniciales
+            .iter()
+            .map(|&i| (i, i, UintAuthorityId(i).into()))
+            .collect(),
         ..Default::default()
     }
     .assimilate_storage(&mut t)

@@ -843,7 +843,10 @@ impl pallet_sudo::Config for Runtime {
 pub struct SinPurgarLlavesDeSesion;
 impl frame_support::traits::Contains<crate::RuntimeCall> for SinPurgarLlavesDeSesion {
     fn contains(call: &crate::RuntimeCall) -> bool {
-        !matches!(call, crate::RuntimeCall::Session(pallet_session::Call::purge_keys { .. }))
+        !matches!(
+            call,
+            crate::RuntimeCall::Session(pallet_session::Call::purge_keys { .. })
+        )
     }
 }
 
@@ -852,17 +855,26 @@ impl frame_support::traits::Contains<crate::RuntimeCall> for SinPurgarLlavesDeSe
 /// - hay un cambio pendiente (`PendingChange`): `ChangePending`. Un cambio estándar con retraso 0
 ///   nace y se aplica en el mismo bloque; el que dura es el forzado;
 /// - hay un cambio forzado pedido (`Stalled`) y GRANDPA aún no lo admite (`NextForced` > ahora):
-///   `TooSoon`, y además se pierde el `Stalled`.
-/// Revisión adversarial del spec 22: la primera guarda sólo miraba `PendingChange`.
+///   `TooSoon`, y además se pierde el `Stalled`;
+/// - hay un cambio forzado pedido y la cola de la sesión está vacía: GRANDPA programa el cambio
+///   con `changed || Stalled::exists()`, así que forzaría un conjunto VACÍO aunque nada cambie.
+///   Sólo se llega por Root (`sudo_as` + `purge_keys` sobre el único validador). Mientras dure, no
+///   se rota: la salida es `system.kill_storage` sobre `Stalled` y volver a registrar las llaves.
+///   Rotar igual dejaría a GRANDPA sin autoridades.
+///
+/// Revisiones adversariales del spec 22: la primera guarda sólo miraba `PendingChange`, y la
+/// segunda encontró la cola vacía.
 pub struct FinalidadDeGrandpa;
 impl origin_chain_validators::Finalidad<BlockNumber> for FinalidadDeGrandpa {
     fn ocupada(ahora: BlockNumber) -> bool {
         pallet_grandpa::PendingChange::<Runtime>::exists()
             || (pallet_grandpa::Stalled::<Runtime>::exists()
-                && pallet_grandpa::NextForced::<Runtime>::get().is_some_and(|n| n > ahora))
+                && (pallet_grandpa::NextForced::<Runtime>::get().is_some_and(|n| n > ahora)
+                    || pallet_session::QueuedKeys::<Runtime>::decode_len().unwrap_or(0) == 0))
     }
+    /// `PendingChange`, `Stalled`, `NextForced` y la longitud de `QueuedKeys`: el peor caso.
     fn lecturas() -> u64 {
-        3
+        4
     }
 }
 

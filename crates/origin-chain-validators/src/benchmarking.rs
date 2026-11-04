@@ -4,7 +4,10 @@
 use super::*;
 use alloc::vec::Vec;
 use frame_benchmarking::v2::*;
-use frame_support::{traits::{EnsureOrigin, Get}, BoundedVec};
+use frame_support::{
+    traits::{EnsureOrigin, Get},
+    BoundedVec,
+};
 use parity_scale_codec::Decode;
 use sp_runtime::traits::TrailingZeroInput;
 
@@ -69,5 +72,9 @@ mod benchmarks {
         Ok(())
     }
 
-    impl_benchmark_test_suite!(Pallet, crate::mock::new_test_ext(alloc::vec![1]), crate::mock::Test);
+    impl_benchmark_test_suite!(
+        Pallet,
+        crate::mock::new_test_ext(alloc::vec![1]),
+        crate::mock::Test
+    );
 }
