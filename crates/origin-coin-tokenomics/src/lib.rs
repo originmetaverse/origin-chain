@@ -14,9 +14,12 @@
 //! - 2.5 Fee matrix: EmbeddedArm 0.1×, Portable 0.3×, Desktop 1.0×, Ultra 0.7×
 //! - 2.6 Hero surcharge: Desktop +0.5×, Ultra +0.3×
 //!
-//! ## Canonical burn matrix
+//! ## Burn matrix (histórica: CHN-2, CHN-8 y Pilares 6/7, mayo de 2026)
 //!
-//! Per CHN-2 + CHN-8 + Pillar 6/7 docs:
+//! **Este crate es un stub y el runtime no lo usa.** La tabla es la intención de mayo, no lo que
+//! hace la cadena hoy. Lo que sí corre son las comisiones de cada transacción, que se queman
+//! (`origin-chain-fees`). El 9 % del Store no se quema: desde el 2-nov-2026 se reparte 6 % para la
+//! LLC de la casa y 3 % para el tesoro común (decisión de David), y todavía no tiene código.
 //!
 //! | Source | Burn rate |
 //! |--------|-----------|

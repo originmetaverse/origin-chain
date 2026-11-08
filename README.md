@@ -18,7 +18,7 @@
 - **Status (4 Nov 2026):**
   - A private house testnet has run since October 2026 on a Raspberry Pi 5 validator. It is on runtime spec 22, applied live by `set_code` at block #109,534 on 4 Nov 2026.
   - **There is no mainnet, no token sale, no price and no exchange listing.** This repository is not an offer of any asset.
-- **Not born yesterday:** 120 commits since 2026-05-19. Read `git log --reverse`.
+- **Not born yesterday:** more than 120 commits since 2026-05-19. Read `git log --reverse`.
 - **How to verify:** see [Compruébalo tú · Verify it yourself](#compruébalo-tú--verify-it-yourself) below.
   - The workspace test suite passes **402 tests, 0 failed** on `main` (cef3cea).
   - Runtime weights are measured on the reference Raspberry Pi 5, and can be re-checked from the certificates kept in this repository.
