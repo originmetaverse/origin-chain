@@ -6267,6 +6267,7 @@ dependencies = [
 name = "origin-chain-runtime"
 version = "0.0.1"
 dependencies = [
+ "curve25519-dalek",
  "frame-benchmarking",
  "frame-election-provider-support",
  "frame-executive",

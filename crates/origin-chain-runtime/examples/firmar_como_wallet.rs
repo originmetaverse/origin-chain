@@ -41,6 +41,19 @@
 //!     nueva que anuncia el nodo, no con la que se compiló aquí.
 //! eventos <hex de System::Events>          decodifica los eventos de un bloque, con su fase
 //! codigo_minimo                          el programa PolkaVM mínimo, su keccak y su tamaño
+//! llaves_de_desarrollo                   las llaves públicas cuya semilla es pública (sr25519 y
+//!     ed25519 de //Alice … //Two, con y sin //stash, y la frase de desarrollo sin derivar), una
+//!     por línea: «<esquema> <uri> 0x<hex>». Las calcula sp_core, como el nodo con --alice: es la
+//!     lista que la génesis de la testnet pública tiene prohibida (L-18)
+//! llave_ed25519_fuerte <hex>             «fuerte» (código 0) o «debil» (código 1), con el mismo
+//!     chequeo que la cadena aplica a las llaves de identidad desde RV14 (is_strong_ed25519_key):
+//!     en la curva, codificación canónica y no de orden pequeño. Con una llave grandpa débil,
+//!     cualquiera firmaría votos de finalidad en su nombre
+//! llave_de_orden_pequeno <hex>           «pequeno» (código 1) o «no» (código 0): si los 32 bytes, leídos
+//!     como punto ed25519 en cualquier codificación, son de orden pequeño. Una AccountId32 también se
+//!     verifica con MultiSignature::Ed25519 (ed25519-zebra, ZIP-215, que acepta esas llaves): una cuenta
+//!     así la firma cualquiera. No exige estar en la curva, porque una cuenta sr25519 no tiene por qué
+//!     estarlo, y una llave que no se descomprime no verifica ninguna firma ed25519
 //! cuenta "<frase BIP39>" [//derivación]  llave sr25519 y dirección SS58 (42) que verá un wallet
 //!     Substrate (substrate-bip39 → mini-secret → sr25519): vectores para la wallet Origin!
 //! verificar <hex_extrinsic> <genesis_hex>  pasa la firma por el check del runtime nativo
@@ -346,6 +359,43 @@ fn main() {
             // La fase va delante: dice a qué extrinsic pertenece cada evento.
             for e in eventos {
                 println!("{:?} · {:?}", e.phase, e.event);
+            }
+        }
+        "llaves_de_desarrollo" => {
+            use sp_core::{crypto::DEV_PHRASE, ed25519};
+            let mut uris = vec![DEV_PHRASE.to_string()];
+            for n in ["Alice", "Bob", "Charlie", "Dave", "Eve", "Ferdie", "One", "Two"] {
+                uris.push(format!("//{n}"));
+                uris.push(format!("//{n}//stash"));
+            }
+            for uri in &uris {
+                let sr = sr25519::Pair::from_string(uri, None).expect("uri de desarrollo");
+                let ed = ed25519::Pair::from_string(uri, None).expect("uri de desarrollo");
+                let corta = if uri == DEV_PHRASE { "<frase de desarrollo>" } else { uri.as_str() };
+                println!("sr25519 {corta} 0x{}", sp_core::hexdisplay::HexDisplay::from(&sr.public().0));
+                println!("ed25519 {corta} 0x{}", sp_core::hexdisplay::HexDisplay::from(&ed.public().0));
+            }
+        }
+        "llave_ed25519_fuerte" => {
+            let b = hex(&args[2]);
+            let llave: [u8; 32] = b.as_slice().try_into().expect("32 bytes");
+            if origin_chain_agent_identity::is_strong_ed25519_key(&llave) {
+                println!("fuerte");
+            } else {
+                println!("debil");
+                std::process::exit(1);
+            }
+        }
+        "llave_de_orden_pequeno" => {
+            use curve25519_dalek::edwards::CompressedEdwardsY;
+            let b = hex(&args[2]);
+            let llave: [u8; 32] = b.as_slice().try_into().expect("32 bytes");
+            match CompressedEdwardsY(llave).decompress() {
+                Some(punto) if punto.is_small_order() => {
+                    println!("pequeno");
+                    std::process::exit(1);
+                }
+                _ => println!("no"),
             }
         }
         "codigo_minimo" => {
