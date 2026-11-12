@@ -43,6 +43,8 @@
 
 #[cfg(test)]
 mod temis_spec22_tests;
+#[cfg(test)]
+mod temis_fee_tests;
 
 extern crate alloc;
 use alloc::vec::Vec;

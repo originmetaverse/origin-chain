@@ -401,3 +401,140 @@ fn fee_cero_no_toca_la_cuenta() {
 }
 
 extern crate alloc;
+
+
+#[test]
+fn temis_validar_repetidamente_no_cobra_ni_escribe_storage() {
+    new_funded_ext(20_000).execute_with(|| {
+        let alice = alice_account();
+        set_profile(
+            alice.clone(),
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+        );
+        let antes = sp_io::storage::root(sp_core::storage::StateVersion::V1);
+        for _ in 0..256 {
+            assert_ok!(can_withdraw(&alice, &compute_call(), 10_000, 0));
+            assert_ok!(can_withdraw(&alice, &transfer_call(), 10_000, 0));
+        }
+        assert_eq!(
+            sp_io::storage::root(sp_core::storage::StateVersion::V1),
+            antes,
+            "validar no consume subsidio ni modifica el ledger"
+        );
+    });
+}
+
+#[test]
+fn temis_refund_conserva_dinero_con_pool_parcial_y_tips() {
+    // Oráculo de fracciones concretas, no una segunda llamada a unified_fee.
+    let casos = [
+        (
+            HardwareTier::Desktop,
+            SubscriptionTier::Free,
+            false,
+            7_500,
+            2_500,
+        ),
+        (
+            HardwareTier::Desktop,
+            SubscriptionTier::Pro,
+            false,
+            11_250,
+            2_500,
+        ),
+        (
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+            false,
+            1_000,
+            9_000,
+        ),
+        (
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+            true,
+            0,
+            10_000,
+        ),
+        (
+            HardwareTier::Ultra,
+            SubscriptionTier::Ultra,
+            false,
+            20_000,
+            0,
+        ),
+    ];
+    for (hw, sub, compute, user_bp, pool_bp) in casos {
+        for fondos in [0, 1, 17, 1_000, 1_000_000] {
+            for corregido in [0, 1, 17, 3_333, 4_000, 10_000] {
+                for tip in [0, 37] {
+                    new_funded_ext(fondos).execute_with(|| {
+                        let alice = alice_account();
+                        let pool = Fees::subsidy_account();
+                        set_profile(alice.clone(), hw, sub);
+                        let usuario_antes = balance_of(&alice);
+                        let pool_antes = balance_of(&pool);
+                        let emision_antes = <Balances as Inspect<_>>::total_issuance();
+                        let disponible =
+                            pool_antes.saturating_sub(<Balances as Inspect<_>>::minimum_balance());
+                        let usuario = corregido * user_bp / 10_000;
+                        let subsidio = disponible.min(corregido * pool_bp / 10_000);
+                        let call = if compute {
+                            compute_call()
+                        } else if hw == HardwareTier::EmbeddedArm {
+                            transfer_call()
+                        } else {
+                            write_call()
+                        };
+                        let li = withdraw(&alice, &call, 10_000 + tip, tip).expect("retiro");
+                        assert_ok!(settle(&alice, corregido + tip, tip, li));
+                        assert_eq!(balance_of(&alice), usuario_antes - usuario - tip);
+                        assert_eq!(balance_of(&pool), pool_antes - subsidio);
+                        assert_eq!(
+                            <Balances as Inspect<_>>::total_issuance(),
+                            emision_antes - usuario - tip - subsidio,
+                            "el refund no acuña ni quema más que los cobros finales"
+                        );
+                        System::assert_has_event(RuntimeEvent::Fees(
+                            crate::Event::TransactionFeeSettled {
+                                who: alice,
+                                action: if compute {
+                                    ChainAction::Compute
+                                } else if hw == HardwareTier::EmbeddedArm {
+                                    ChainAction::Transfer
+                                } else {
+                                    ChainAction::Write
+                                },
+                                user_paid: usuario,
+                                pool_covered: subsidio,
+                            },
+                        ));
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn temis_cambiar_el_perfil_durante_dispatch_no_cambia_el_refund() {
+    new_funded_ext(20_000).execute_with(|| {
+        let alice = alice_account();
+        let pool = Fees::subsidy_account();
+        let antes = (balance_of(&alice), balance_of(&pool));
+        let li = withdraw(&alice, &write_call(), 10_000, 0).expect("retiro Desktop");
+        set_profile(
+            alice.clone(),
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+        );
+        assert_ok!(settle(&alice, 4_000, 0, li));
+        assert_eq!(balance_of(&alice), antes.0 - 3_000);
+        assert_eq!(
+            balance_of(&pool),
+            antes.1 - 1_000,
+            "se devuelve usando los factores del retiro, no el perfil nuevo"
+        );
+    });
+}

@@ -25,8 +25,8 @@
 //!    cada transacción.
 //! 4. Ambas fracciones van al handler `OnUnbalanced` del runtime. Per la burn
 //!    matrix CHN-2 ratificada (gas fees = 100% burn), el runtime usa `()` →
-//!    burn deflacionario; el burn total = fee constitucional completo aunque el
-//!    usuario subsidiado pague solo su fracción.
+//!    burn deflacionario. Si el pool no alcanza, sólo se quema lo efectivamente
+//!    retirado: no se cobra el faltante al usuario ni se acuña para cubrirlo.
 //!
 //! ## Orden OCAFB-5 preservado byte-fiel (decisión documentada)
 //!
@@ -73,7 +73,8 @@ pub const ENTITLEMENT_BLOCKED_TX_CODE: u8 = 37;
 pub enum FeeOutcome {
     /// Cobrar: `user` al firmante + `pool` cubierto por el subsidy pool
     /// `og/subsy` (= `net × subsidy_bp/10_000`, sobre el costo base — ortogonal
-    /// a la suscripción). `user == 0` ⇔ subsidio 100% (paso 1 OCAFB-5).
+    /// a la suscripción). Subsidio 100% implica `user == 0` (paso 1 OCAFB-5);
+    /// una base cero o el redondeo también pueden dejar `user` en cero.
     Charge {
         /// Fracción que paga el firmante (base units OGC, fórmula vendor).
         user: u128,

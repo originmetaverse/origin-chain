@@ -273,8 +273,8 @@ impl pallet_transaction_payment::Config for Runtime {
     /// caller-supplied), y el subsidy pool `og/subsy` (alimentado por la
     /// emisión Index 13) cubre la fracción subsidiada — Inmutable #16 en cada
     /// transacción. `OU = ()` deliberado: burn matrix CHN-2 ratificada = gas
-    /// fees 100% burn (el burn total = fee constitucional completo, deflación
-    /// que contrapesa la emisión Stage 1).
+    /// fees 100% burn de los créditos efectivamente retirados. Si el pool no
+    /// alcanza, el faltante no se cobra al firmante ni se acuña.
     type OnChargeTransaction =
         origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
