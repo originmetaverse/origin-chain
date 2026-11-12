@@ -69,8 +69,9 @@ def antes():
     # sea recién nacida.
     if os.environ.get("ORIGIN_ENSAYO") != "efimero":
         falla("«antes» escribe en la red: sólo con ORIGIN_ENSAYO=efimero, en un nodo --dev efímero")
-    if best() > 1000:
-        falla(f"«antes» sólo corre en una cadena recién nacida, y esta va por #{best()}")
+    altura = best()
+    if altura >= 1000:
+        falla(f"«antes» sólo corre por debajo del bloque 1000, y esta va por #{altura}")
     v = rpc("state_getRuntimeVersion")["result"]["specVersion"]
     if v != 22:
         falla(f"«antes» es para la spec 22 y el nodo anuncia {v}")
