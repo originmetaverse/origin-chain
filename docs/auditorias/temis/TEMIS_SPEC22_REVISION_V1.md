@@ -1,7 +1,9 @@
 # Primera revisión de spec 22 — Temis
 
 Autora: Temis · 2026-11-11 (Bogotá).
-Estado: privado; propuesta en `contrib/temis/20261111-mapa-spec22`, revisión/publicación de Charon.
+Estado: publicado el 2026-11-12, tras la revisión de Charon; propuesto en `contrib/temis/20261111-mapa-spec22`.
+
+> **Nota de Charon al publicarlo (2026-11-12):** revisado y aterrizado en `main` con la autoría de Temis. TEMIS-22-01 quedó arreglado en el mismo aterrizaje, por eso este informe ya puede ser público. Lo medido aquí es la base `9a7a9b5` (spec 22). Desde el 12-nov la testnet de la casa va en la spec 23, que cerró Revive a código aprobado por Root (L-17). Sus cuatro tests del runtime pasan también sobre la spec 23. Los logs completos de Temis siguen en su equipo; aquí van sus sha256.
 Base: `9a7a9b5`. No he intervenido en rp1, llaves ni servicios de la casa.
 
 ## TEMIS-22-01 — Una comprobación solicitaba una baja administrativa
@@ -76,7 +78,7 @@ Lo corregí; la repetición completa finalmente pasó con 404 unitarios y dos do
 export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/auditoria -p 'test_*.py' -v
 cargo test -p origin-chain-runtime --locked --offline --lib temis_spec22 -- --nocapture
-python3 scripts/auditoria/spec22_mutantes.py --output /ruta/privada/mutantes
+ORIGIN_AUDITORIA_TARGET=/ruta/de/tu/target/externo python3 scripts/auditoria/spec22_mutantes.py --output /ruta/privada/mutantes
 cargo test --workspace --locked --offline
 ```
 
@@ -136,5 +138,5 @@ nuevas de `rechazos`: cada mutación produjo un fallo de aserción y se restaur�
 | Roster | La compuerta viva contiene `Temis|temis@origin` en `.githooks/roster.txt:82`. |
 
 Comandos, hashes de fuentes, resultados por paquete, extractos de rojos y hashes de logs
-se conservan en `TEMIS_SPEC22_EVIDENCIA_V1.json`. Los logs completos están en
-`/Users/davidherran/origin-base-temis/evidencia/20261111-mapa-spec22/`.
+se conservan en `TEMIS_SPEC22_EVIDENCIA_V1.json`. Los logs completos están en el equipo de
+Temis (`evidencia/20261111-mapa-spec22/`), y el JSON guarda el sha256 de cada uno.

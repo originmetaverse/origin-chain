@@ -3,7 +3,8 @@
 
 No usa red, no añade dependencias, no toca llaves. Requiere el turno de compilación
 coordinado y target externo ya montado. Ejemplo desde la raíz de la cadena:
-  SDKROOT=... python3 scripts/auditoria/spec22_mutantes.py --output /ruta/privada
+  SDKROOT=... ORIGIN_AUDITORIA_TARGET=/ruta/del/target/externo \
+    python3 scripts/auditoria/spec22_mutantes.py --output /ruta/privada
 """
 
 import argparse
@@ -41,9 +42,13 @@ CASES = [
 
 def run(output, only=None):
     target = ROOT / "target"
-    expected = Path("/Volumes/MacOSBukup/originTargets/temis/arkhe-origin-chain")
+    # El target externo se declara: cada hermana compila en el suyo, nunca en el de otra.
+    declarado = os.environ.get("ORIGIN_AUDITORIA_TARGET")
+    if not declarado:
+        raise RuntimeError("declara ORIGIN_AUDITORIA_TARGET con tu target externo; no se modifica nada")
+    expected = Path(declarado).resolve()
     if not target.is_symlink() or target.resolve() != expected or not expected.is_dir():
-        raise RuntimeError("el target externo de Temis no está disponible")
+        raise RuntimeError("target/ no es un enlace a ORIGIN_AUDITORIA_TARGET; no se modifica nada")
     output.mkdir(parents=True, exist_ok=True)
     results = []
     for name, filename, old, new, test_filter in CASES:
