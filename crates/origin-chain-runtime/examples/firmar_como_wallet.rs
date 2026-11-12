@@ -32,6 +32,7 @@
 //!               · instanciar_con_codigo (instantiate_with_code del firmante: rechazado)
 //!               · subir_evm (instantiate_with_code con bytecode EVM: CodeRejected)
 //!               · instanciar:<code_hash_hex> · llamar:<dirección H160 hex>
+//!               · retirar_codigo:<code_hash_hex> (remove_code: sólo la dueña del código)
 //!               el código es `codigo_minimo`, el mismo programa que los tests
 //!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
 //!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
@@ -148,6 +149,11 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 code_hash: H256::from_slice(&hex(&otra["instanciar:".len()..])),
                 data: vec![],
                 salt: None,
+            })
+        }
+        otra if otra.starts_with("retirar_codigo:") => {
+            RuntimeCall::Revive(pallet_revive::Call::remove_code {
+                code_hash: H256::from_slice(&hex(&otra["retirar_codigo:".len()..])),
             })
         }
         otra if otra.starts_with("llamar:") => RuntimeCall::Revive(pallet_revive::Call::call {
