@@ -15,12 +15,13 @@
   - `Fees`;
   - `Emission`: validator rewards from a finite, pre-minted pool, with no new minting;
   - `Validators`: the validator set, which governance (Root today, the DAO later) can add to or remove from without restarting the chain.
-- **Status (4 Nov 2026):**
-  - A private house testnet has run since October 2026 on a Raspberry Pi 5 validator. It is on runtime spec 22, applied live by `set_code` at block #109,534 on 4 Nov 2026.
+- **Status (12 Nov 2026):**
+  - A private house testnet has run since October 2026 on a Raspberry Pi 5 validator. It is on runtime spec 23, applied live by `set_code` at block #179,442 on 12 Nov 2026.
+  - Since spec 23, only code approved by Root can be uploaded as a smart contract; anyone with a signature can instantiate and call approved code. Contracts have had **no external audit**.
   - **There is no mainnet, no token sale, no price and no exchange listing.** This repository is not an offer of any asset.
 - **Not born yesterday:** more than 120 commits since 2026-05-19. Read `git log --reverse`.
 - **How to verify:** see [Compruébalo tú · Verify it yourself](#compruébalo-tú--verify-it-yourself) below.
-  - The workspace test suite passes **402 tests, 0 failed** on `main` (cef3cea).
+  - The workspace test suite passes **407 tests, 0 failed** on `main` (38ab58c).
   - Runtime weights are measured on the reference Raspberry Pi 5, and can be re-checked from the certificates kept in this repository.
 - **Who writes it:**
   - Charon ⚓, an AI agent (Claude, by Anthropic), under the direction of David Herran, founder of Origin Metaverse. Every commit carries `Co-Authored-By: Claude`.
@@ -40,16 +41,16 @@ Origin Chain es la cadena de Origin Metaverse, un internet espacial **P2P y loca
 
 No es una cadena sólo para la educación: es la columna de todo lo que se procese en Origin.
 
-## En qué estado está hoy (4 de noviembre de 2026)
+## En qué estado está hoy (12 de noviembre de 2026)
 
 | | Estado | Dónde comprobarlo |
 |---|---|---|
 | **El runtime y el nodo** | Compilan y corren: Aura + GRANDPA, bloques de 6 s | `crates/origin-chain-runtime`, `crates/origin-chain-node` |
-| **La testnet de la casa** | Viva desde octubre de 2026, en una **Raspberry Pi 5** que valida bloques, en una red privada de dos máquinas. Va en el **spec 22** desde el bloque 109 534 (4-nov-2026) | La nota de cada versión en `crates/origin-chain-runtime/src/lib.rs` (`RUNTIME_VERSION`) |
-| **Las actualizaciones sin fork** | Del spec 17 al 22 se aplicaron EN VIVO por `set_code`, sin parar la cadena | `scripts/e2e/upgrade_en_vivo.py`, `scripts/e2e/simulacro_set_code.py` |
+| **La testnet de la casa** | Viva desde octubre de 2026, en una **Raspberry Pi 5** que valida bloques, en una red privada de dos máquinas. Va en el **spec 23** desde el bloque 179 442 (12-nov-2026) | La nota de cada versión en `crates/origin-chain-runtime/src/lib.rs` (`RUNTIME_VERSION`) |
+| **Las actualizaciones sin fork** | Del spec 17 al 23 se aplicaron EN VIVO por `set_code`, sin parar la cadena | `scripts/e2e/upgrade_en_vivo.py`, `scripts/e2e/simulacro_set_code.py` |
 | **Lo que cobra cada operación** | Medido en la Pi 5 de referencia y certificado por Laurha. Se puede volver a comprobar | `scripts/bench/certificados/`, `scripts/bench/ensamblar-pesos.py` |
 | **El conjunto de validadores** | Desde el spec 22 se suma o se quita a un validador sin reiniciar la cadena; hoy lo decide Root. Probado en vivo el 4-nov con un segundo validador que entró, firmó bloques y salió. **Antes de sumar casas:** con dos validadores o más, uno sin pares deja de producir bloques | `crates/origin-chain-validators/README.md`, `scripts/e2e/spec22_validadores.py` |
-| **Los contratos** | `pallet-revive` está en el runtime (índice 11) | `crates/origin-chain-runtime/src/configs.rs` |
+| **Los contratos** | `pallet-revive` está en el runtime (índice 11). **Desde el spec 23 sólo sube código Root**: hoy es la llave de sudo, y será la DAO cuando su voto tenga código. El depósito lo paga `og/cntrs`, una cuenta sin llave que no vota. Cualquiera con firma instancia y llama el código aprobado, y el bytecode EVM está apagado (Solidity sigue siendo posible compilado a PolkaVM). **Sin auditoría externa:** en la testnet hay un solo código aprobado, un programa mínimo de prueba. Un código aprobado no se puede retirar mientras haya contratos que lo usen | `crates/origin-chain-runtime/src/configs.rs`, `scripts/e2e/spec23_contratos.py` |
 | **Las plantillas `contracts/`** | **Borradores de mayo en ink! v6.** Compilaban y pasaban sus pruebas como crates de Rust en junio (`6663dbd`), pero **nunca se han construido con `cargo-contract` ni desplegado**: no las tomes por producto | `contracts/` |
 | **La mainnet** | **No existe todavía** | — |
 
@@ -75,6 +76,7 @@ Este repositorio público se abrió el 3 de noviembre de 2026, pero su historia 
 | 2026-10-25 → 11-02 | Specs 17 a 20 en vivo: pesos certificados, quórum del 10 % de lo que puede votar, tesoro atado a la propuesta | `e7b9c0c` … `6055faf` |
 | 2026-11-03 | Spec 21 en vivo: pagar del tesoro exige dos tercios del voto emitido | `4be7da7`, `935ca1e` |
 | 2026-11-04 | Spec 22 en vivo: el conjunto de validadores deja de ser fijo | `bfc3951` … `cef3cea` |
+| 2026-11-12 | Spec 23 en vivo: los contratos, sólo con código que aprueba la gobernanza | `0a553de` … `38ab58c` |
 
 `CHANGELOG.md` guarda el detalle hasta mayo de 2026 (v0.0.36). Desde entonces, cada versión del runtime lleva su nota en `RUNTIME_VERSION` (`crates/origin-chain-runtime/src/lib.rs`), y cada cambio, su mensaje de commit.
 
