@@ -552,6 +552,10 @@ mod runtime {
     /// con associated types per Asset Hub Westend reference + Origin chain_id
     /// 9_120_005 (EIP-155 unique). Genesis + integration tests v0.0.40 +
     /// ReviveApi v0.0.41.
+    ///
+    /// **Spec 23 (D1 de David, 11-nov):** sólo la gobernanza sube código, y paga sus depósitos
+    /// la cuenta sin llave `og/cntrs`. Cualquiera instancia y llama lo aprobado. El bytecode EVM
+    /// está apagado. Ver `UploadOrigin` en configs.rs.
     #[runtime::pallet_index(11)]
     pub type Revive = pallet_revive::Pallet<Runtime>;
 
@@ -1068,7 +1072,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 22,
+    spec_version: 23,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1229,7 +1233,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 22);
+        assert_eq!(RUNTIME_VERSION, 23);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
@@ -1379,13 +1383,19 @@ mod tests {
         assert_eq!(deposit_per_item, Ogc::ONE);
     }
 
+    /// Spec 23: el bytecode EVM está apagado. SBS-5 ratificó Solidity «vía el compilador
+    /// revive», y eso sigue en pie: resolc compila Solidity a PolkaVM, que no es bytecode EVM.
+    /// Lo que se apaga es el intérprete EVM de pallet-revive 0.10.1, que está a medias (CREATE y
+    /// las llamadas entre contratos acaban en un TODO, vm/evm.rs:133). Este test decía antes lo
+    /// contrario, y confundía las dos cosas.
     #[test]
-    fn revive_evm_bytecode_allowed_canonical() {
-        // SBS-5 ratificado: Solidity contracts deployables via revive compiler.
-        // AllowEVMBytecode = true canonical para opens Ethereum dev ecosystem.
+    fn revive_bytecode_evm_apagado_spec23() {
         use frame_support::traits::Get;
         let allow_evm: bool = <<Runtime as pallet_revive::Config>::AllowEVMBytecode>::get();
-        assert!(allow_evm, "EVM bytecode must be allowed per SBS-5 ratified");
+        assert!(
+            !allow_evm,
+            "spec 23: el intérprete EVM de revive 0.10.1 no se expone"
+        );
     }
 
     #[test]

@@ -6295,6 +6295,7 @@ dependencies = [
  "pallet-transaction-payment",
  "pallet-transaction-payment-rpc-runtime-api",
  "parity-scale-codec",
+ "polkavm-common 0.27.0",
  "scale-info",
  "serde_json",
  "sp-api",

@@ -741,7 +741,8 @@ mod tests {
                 10 * k,
             )
             .expect("mint");
-            for no_vota in [b"og/ecosy", b"og/subsy", b"og/gvtry"] {
+            // Spec 23: og/cntrs paga los depósitos del código que sube la gobernanza; no tiene llave.
+            for no_vota in [b"og/ecosy", b"og/subsy", b"og/gvtry", b"og/cntrs"] {
                 mint(&de_pallet(no_vota));
             }
             for vuelve in [de_pallet(b"og/props"), de_pallet(b"py/reviv")] {
@@ -749,12 +750,12 @@ mod tests {
             }
             assert_eq!(
                 <crate::Balances as Inspect<ChainAccountId>>::total_issuance(),
-                45 * k
+                52 * k
             );
             assert_eq!(
                 voto(),
                 24 * k / 10,
-                "10 + 7 + 7 votan; los 21 de pools y vault, no"
+                "10 + 7 + 7 votan; los 28 de pools, vault y contratos, no"
             );
             assert_eq!(veto(), voto());
         });
@@ -778,7 +779,7 @@ mod tests {
                 frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
                     .expect("el preset construye estado");
                 let total = <crate::Balances as Inspect<ChainAccountId>>::total_issuance();
-                let no_votan: u128 = [b"og/ecosy", b"og/subsy", b"og/gvtry"]
+                let no_votan: u128 = [b"og/ecosy", b"og/subsy", b"og/gvtry", b"og/cntrs"]
                     .iter()
                     .map(|id| {
                         <crate::Balances as Inspect<ChainAccountId>>::total_balance(&de_pallet(id))
@@ -1296,6 +1297,224 @@ mod tests {
             let db = <R as frame_system::Config>::DbWeight::get();
             assert!(db.reads(1).ref_time() > 0, "DbWeight no puede ser ()");
             assert_eq!(w, db.reads(5));
+        });
+    }
+
+    // ─── Spec 23 (D1 de David, 11-nov): contratos sólo con código que aprueba la gobernanza ───
+
+    /// Un programa PolkaVM mínimo y válido para revive: 64 bits, sin imports, y `deploy` y `call`
+    /// que vuelven sin más (revive lo toma como éxito sin salida). Se construye aquí con el
+    /// `ProgramBlobBuilder` de polkavm-common, la misma versión que usa revive, para no depender
+    /// de un compilador de RISC-V ni de binarios de fuera. El E2E sube estos mismos bytes
+    /// (`firmar_como_wallet codigo_minimo`).
+    pub(crate) fn codigo_minimo() -> alloc::vec::Vec<u8> {
+        use polkavm_common::program::asm;
+        let mut b = polkavm_common::writer::ProgramBlobBuilder::new_64bit();
+        b.add_export_by_basic_block(0, b"deploy");
+        b.add_export_by_basic_block(0, b"call");
+        b.set_code(&[asm::ret()], &[]);
+        b.into_vec().expect("el programa mínimo se serializa")
+    }
+
+    /// Cuántos códigos guarda revive. `PristineCode` es privado del pallet: se cuentan sus claves.
+    fn codigos_guardados() -> usize {
+        let prefijo = frame_support::storage::storage_prefix(b"Revive", b"PristineCode");
+        let mut n = 0;
+        let mut clave = prefijo.to_vec();
+        while let Some(siguiente) = sp_io::storage::next_key(&clave) {
+            if !siguiente.starts_with(&prefijo) {
+                break;
+            }
+            n += 1;
+            clave = siguiente;
+        }
+        n
+    }
+
+    fn gas() -> frame_support::weights::Weight {
+        frame_support::weights::Weight::from_parts(5_000_000_000, 2 * 1024 * 1024)
+    }
+
+    /// Spec 23: un firmado no sube código por ningún camino. Ni `upload_code`, ni
+    /// `instantiate_with_code` (con la cuenta ya mapeada, para que el error sea el del origen y no
+    /// el del mapeo). Antes de la spec 23 los dos pasaban con cualquier firma.
+    #[test]
+    fn spec23_un_firmado_no_sube_codigo() {
+        use frame_support::{assert_noop, assert_ok};
+        type R = crate::Runtime;
+        type Rv = pallet_revive::Pallet<R>;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            frame_system::Pallet::<R>::set_block_number(1);
+            let alice = account_from_sr25519(ALICE_SR25519);
+            let limite = 100 * crate::configs::OGC;
+            assert_noop!(
+                Rv::upload_code(
+                    crate::RuntimeOrigin::signed(alice.clone()),
+                    codigo_minimo(),
+                    limite
+                ),
+                sp_runtime::DispatchError::BadOrigin
+            );
+            assert_ok!(Rv::map_account(crate::RuntimeOrigin::signed(alice.clone())));
+            let r = Rv::instantiate_with_code(
+                crate::RuntimeOrigin::signed(alice),
+                0,
+                gas(),
+                limite,
+                codigo_minimo(),
+                vec![],
+                None,
+            );
+            assert_eq!(
+                r.map_err(|e| e.error),
+                Err(sp_runtime::DispatchError::BadOrigin)
+            );
+            assert_eq!(codigos_guardados(), 0, "no quedó ningún código");
+        });
+    }
+
+    /// Spec 23: Root sube el código y lo paga `CuentaDeContratos`; cualquiera lo instancia y lo
+    /// llama; y Root no instancia. Es el camino de una plantilla aprobada, de punta a punta.
+    #[test]
+    fn spec23_root_sube_paga_la_cuenta_de_contratos_y_cualquiera_instancia() {
+        use frame_support::traits::fungible::{Inspect, Mutate};
+        use frame_support::{assert_noop, assert_ok};
+        type R = crate::Runtime;
+        type Rv = pallet_revive::Pallet<R>;
+        type B = crate::Balances;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            frame_system::Pallet::<R>::set_block_number(1);
+            let alice = account_from_sr25519(ALICE_SR25519);
+            let ogc = crate::configs::OGC;
+            let cuenta = crate::configs::CuentaDeContratos::get();
+            assert_eq!(cuenta, de_pallet(b"og/cntrs"));
+            assert_ok!(<B as Mutate<ChainAccountId>>::mint_into(&cuenta, 100 * ogc));
+            let alice_antes = <B as Inspect<ChainAccountId>>::balance(&alice);
+
+            let subida =
+                Rv::bare_upload_code(crate::RuntimeOrigin::root(), codigo_minimo(), 100 * ogc)
+                    .expect("Root sube el código aprobado");
+            assert!(subida.deposit > 0, "subir código cuesta un depósito");
+            assert_eq!(
+                <B as Inspect<ChainAccountId>>::balance(&cuenta),
+                100 * ogc - subida.deposit,
+                "el depósito sale de la cuenta de contratos"
+            );
+            assert_eq!(
+                <B as Inspect<ChainAccountId>>::balance(&alice),
+                alice_antes,
+                "y no de quien firma el sudo"
+            );
+            assert_eq!(codigos_guardados(), 1);
+            // La dueña del código es la cuenta de contratos: Alice no puede retirarlo.
+            assert_noop!(
+                Rv::remove_code(
+                    crate::RuntimeOrigin::signed(alice.clone()),
+                    subida.code_hash
+                ),
+                sp_runtime::DispatchError::BadOrigin
+            );
+
+            // Root sube, pero no instancia.
+            let r = Rv::instantiate(
+                crate::RuntimeOrigin::root(),
+                0,
+                gas(),
+                100 * ogc,
+                subida.code_hash,
+                vec![],
+                None,
+            );
+            assert_eq!(
+                r.map_err(|e| e.error),
+                Err(sp_runtime::DispatchError::BadOrigin)
+            );
+
+            // Un firmado, mapeado, instancia el código aprobado y lo llama.
+            assert_ok!(Rv::map_account(crate::RuntimeOrigin::signed(alice.clone())));
+            assert_ok!(Rv::instantiate(
+                crate::RuntimeOrigin::signed(alice.clone()),
+                0,
+                gas(),
+                100 * ogc,
+                subida.code_hash,
+                vec![],
+                None,
+            ));
+            let contrato = frame_system::Pallet::<R>::events()
+                .into_iter()
+                .find_map(|e| match e.event {
+                    crate::RuntimeEvent::Revive(pallet_revive::Event::Instantiated {
+                        contract,
+                        ..
+                    }) => Some(contract),
+                    _ => None,
+                })
+                .expect("evento Instantiated");
+            assert_ok!(Rv::call(
+                crate::RuntimeOrigin::signed(alice),
+                contrato,
+                0,
+                gas(),
+                100 * ogc,
+                vec![]
+            ));
+            assert_eq!(codigos_guardados(), 1, "instanciar no sube código nuevo");
+        });
+    }
+
+    /// Spec 23: sin fondos en la cuenta de contratos, Root no puede subir. Es lo que dice el
+    /// comentario de `ContratosPalletId`: hay que fondearla antes.
+    #[test]
+    fn spec23_sin_fondos_en_la_cuenta_de_contratos_root_no_sube() {
+        type R = crate::Runtime;
+        type Rv = pallet_revive::Pallet<R>;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            frame_system::Pallet::<R>::set_block_number(1);
+            let r = Rv::bare_upload_code(
+                crate::RuntimeOrigin::root(),
+                codigo_minimo(),
+                100 * crate::configs::OGC,
+            );
+            assert_eq!(
+                r.map(|_| ()),
+                Err(pallet_revive::Error::<R>::StorageDepositNotEnoughFunds.into())
+            );
+            assert_eq!(codigos_guardados(), 0);
+        });
+    }
+
+    /// Spec 23: el bytecode EVM se rechaza por ser EVM, antes de mirar quién lo envía. Con el
+    /// interruptor encendido, el mismo intento de un firmado daría `BadOrigin`, no `CodeRejected`.
+    #[test]
+    fn spec23_el_bytecode_evm_se_rechaza() {
+        use frame_support::assert_ok;
+        type R = crate::Runtime;
+        type Rv = pallet_revive::Pallet<R>;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            frame_system::Pallet::<R>::set_block_number(1);
+            let alice = account_from_sr25519(ALICE_SR25519);
+            assert_ok!(Rv::map_account(crate::RuntimeOrigin::signed(alice.clone())));
+            // PUSH1 0x80 PUSH1 0x40 MSTORE: el arranque de cualquier contrato de solc.
+            let evm = vec![0x60, 0x80, 0x60, 0x40, 0x52];
+            let r = Rv::instantiate_with_code(
+                crate::RuntimeOrigin::signed(alice),
+                0,
+                gas(),
+                100 * crate::configs::OGC,
+                evm,
+                vec![],
+                None,
+            );
+            assert_eq!(
+                r.map_err(|e| e.error),
+                Err(pallet_revive::Error::<R>::CodeRejected.into())
+            );
+            assert_eq!(codigos_guardados(), 0);
         });
     }
 }

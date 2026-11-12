@@ -115,6 +115,9 @@ serde_json.workspace = true
 # sitio donde se puede EJECUTAR `build_state` y descubrir un genesis que panica.
 # Sin esto los presets se validaban leyendo su JSON, que es mirar la caja por fuera.
 sp-io = { workspace = true, default-features = true }
+# Spec 23: el programa PolkaVM mínimo de los tests de revive y del E2E (`codigo_minimo`). Es la
+# misma versión que usa pallet-revive 0.10.1, ya en Cargo.lock: no baja nada nuevo.
+polkavm-common = { version = "0.27.0", default-features = false, features = ["alloc"] }
 
 [build-dependencies]
 # Slice 2e v0.0.35 — Re-enabled substrate-wasm-builder for active investigation.

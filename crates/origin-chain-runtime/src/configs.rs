@@ -570,17 +570,23 @@ parameter_types! {
 ///   relleno: la revisión adversaria de spec 19 lo bajó un 14 % en el génesis de mainnet sin coste.
 /// - la cuenta de `pallet-revive`, que guarda los depósitos de subida de código. Se devuelven a
 ///   quien subió el código, así que pasa lo mismo, aunque en pequeño. Su ED de génesis cuenta como
-///   votable: endurece el quórum en 0,0001 OGC.
+///   votable: endurece el quórum en 0,0001 OGC. **Desde la spec 23** sólo sube código la
+///   gobernanza, y esos depósitos son de `CuentaDeContratos`, que no tiene llave: no vuelven nunca
+///   y aun así cuentan como votables. Endurecen el quórum en el 10 % de su tamaño (unos OGC por
+///   código). Se acepta por lo mismo que el ED: es poco y empuja hacia el lado seguro.
 ///
 /// Si una pallet nueva guarda OGC en una cuenta propia, se decide aquí, o en
 /// [`cuentas_de_pallet_que_si_cuentan`], y se dice por qué. Lo vigila
 /// `toda_cuenta_de_pallet_con_saldo_esta_clasificada` (genesis_config_presets.rs).
-pub fn cuentas_sin_llave() -> [ChainAccountId; 3] {
+pub fn cuentas_sin_llave() -> [ChainAccountId; 4] {
     use sp_runtime::traits::AccountIdConversion;
     [
         EmissionEcosystemPalletId::get().into_account_truncating(),
         EmissionSubsidyPalletId::get().into_account_truncating(),
         GovernanceTreasuryPalletId::get().into_account_truncating(),
+        // Spec 23: la que paga los depósitos de los códigos que sube la gobernanza
+        // (`CuentaDeContratos`). Nadie tiene su llave: lo que se le envía ya no vota.
+        ContratosPalletId::get().into_account_truncating(),
     ]
 }
 
@@ -751,6 +757,16 @@ parameter_types! {
     /// mientras existen contract instances usándolo. Refunded canonical cuando
     /// el último contract usando ese code es terminated.
     pub ReviveCodeHashLockupDepositPercent: Perbill = Perbill::from_percent(30);
+
+    /// Spec 23: el PalletId de la cuenta que paga los depósitos del código que sube la
+    /// gobernanza. No tiene llave: el depósito de un código aprobado no vuelve nunca
+    /// (`remove_code` exige que firme el dueño). Hay que fondearla con una transferencia; sin
+    /// fondos, Root no puede subir (`StorageDepositNotEnoughFunds`).
+    pub const ContratosPalletId: frame_support::PalletId = frame_support::PalletId(*b"og/cntrs");
+    /// La cuenta de `ContratosPalletId`: es el `Success` de `UploadOrigin` y queda como dueña de
+    /// cada código aprobado.
+    pub CuentaDeContratos: ChainAccountId =
+        sp_runtime::traits::AccountIdConversion::into_account_truncating(&ContratosPalletId::get());
 }
 
 impl pallet_revive::Config for Runtime {
@@ -780,7 +796,12 @@ impl pallet_revive::Config for Runtime {
     /// template (nativo de 12 decimales) y distorsionaba TODO valor visto por
     /// la capa EVM ×10^6 (audit ultra 2026-07-02, HIGH).
     type NativeToEthRatio = ConstU32<1>;
-    type AllowEVMBytecode = ConstBool<true>; // Solidity contracts canonical
+    /// Spec 23: apagado. En pallet-revive 0.10.1 el intérprete EVM está a medias: CREATE y las
+    /// llamadas entre contratos acaban en un TODO que devuelve `FatalExternalError`
+    /// (vm/evm.rs:133). Solidity sigue siendo posible compilado a PolkaVM (resolc). Con esto,
+    /// un `Code::Upload` que no empiece por la magia de PolkaVM se rechaza (`CodeRejected`) antes
+    /// de mirar quién lo envía.
+    type AllowEVMBytecode = ConstBool<false>;
     /// EthGasEncoder canonical: gas ↔ balance conversion para EVM-style
     /// transactions. Empty tuple `()` usa default canonical pallet-revive
     /// para Slice 3.1 SCAFFOLD (1:1 mapping). Phase 3.x maduración custom.
@@ -804,8 +825,20 @@ impl pallet_revive::Config for Runtime {
     type RuntimeMemory = ConstU32<{ 128 * 1024 * 1024 }>; // 128 MB runtime allocation
     type PVFMemory = ConstU32<{ 2 * 1024 * 1024 * 1024 }>; // 2 GB validator PVF memory limit
 
-    // ── Access Control ─────────────────────────────────────────
-    type UploadOrigin = EnsureSigned<ChainAccountId>;
+    // ── Access Control (spec 23: D1 de David, 11-nov) ──────────
+    // Los contratos se quedan, pero sólo con código que aprueba la gobernanza, hasta la auditoría
+    // externa (L-17). La lista aprobada ES el conjunto de códigos guardados (`PristineCode`): el
+    // único que sube es Root (sudo hoy, la DAO al retirarlo), y vota los bytes exactos que sube.
+    // Paga el depósito `CuentaDeContratos`, que queda como dueña del código.
+    //
+    // Todo código nuevo pasa por aquí: `upload_code` y `bare_upload_code` piden `UploadOrigin`, y
+    // `instantiate_with_code` y `eth_instantiate_with_code` lo piden además del de instanciar
+    // (pallet-revive 0.10.1, lib.rs:1154-1171 y 1525). Un contrato que instancia a otro sólo puede
+    // nombrar un código guardado (exec.rs: `instantiate` recibe un H256). El de un firmado, por
+    // tanto, no puede subir código por ningún camino: ni directo, ni con código, ni desde un
+    // contrato. Y Root no instancia: `InstantiateOrigin` es de firmados, así que sube y nada más.
+    type UploadOrigin = frame_system::EnsureRootWithSuccess<ChainAccountId, CuentaDeContratos>;
+    // Cualquiera instancia y llama un código aprobado: son plantillas revisadas.
     type InstantiateOrigin = EnsureSigned<ChainAccountId>;
 
     // ── Authorship + Safety toggles ────────────────────────────

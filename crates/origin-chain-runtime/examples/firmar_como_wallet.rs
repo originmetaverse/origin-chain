@@ -26,12 +26,20 @@
 //!               · estancada:<retraso>:<finalizado> (sudo de grandpa.note_stalled: la salida
 //!                 del README cuando la finalidad se para)
 //!                 (spec 22, por sudo de //Alice)
+//!               · contratos (spec 23): mapear (revive.map_account del firmante)
+//!               · subir_codigo (upload_code del firmante: la spec 23 lo rechaza)
+//!               · subir_codigo_sudo (sudo de upload_code: lo paga og/cntrs)
+//!               · instanciar_con_codigo (instantiate_with_code del firmante: rechazado)
+//!               · subir_evm (instantiate_with_code con bytecode EVM: CodeRejected)
+//!               · instanciar:<code_hash_hex> · llamar:<dirección H160 hex>
+//!               el código es `codigo_minimo`, el mismo programa que los tests
 //!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
 //!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
 //!     spec y tx: los que da `state_getRuntimeVersion`. Por defecto, los de `VERSION`
 //!     compilado. Tras un `set_code` hay que pasarlos: el wallet firma con la versión
 //!     nueva que anuncia el nodo, no con la que se compiló aquí.
 //! eventos <hex de System::Events>          decodifica los eventos de un bloque, con su fase
+//! codigo_minimo                          el programa PolkaVM mínimo, su keccak y su tamaño
 //! cuenta "<frase BIP39>" [//derivación]  llave sr25519 y dirección SS58 (42) que verá un wallet
 //!     Substrate (substrate-bip39 → mini-secret → sr25519): vectores para la wallet Origin!
 //! verificar <hex_extrinsic> <genesis_hex>  pasa la firma por el check del runtime nativo
@@ -85,9 +93,70 @@ fn sudo(call: RuntimeCall) -> RuntimeCall {
     })
 }
 
+/// El programa PolkaVM mínimo de la spec 23: 64 bits, sin imports, `deploy` y `call` que vuelven
+/// sin más. Es el mismo que `codigo_minimo` de los tests del runtime.
+fn codigo_minimo() -> Vec<u8> {
+    use polkavm_common::program::asm;
+    let mut b = polkavm_common::writer::ProgramBlobBuilder::new_64bit();
+    b.add_export_by_basic_block(0, b"deploy");
+    b.add_export_by_basic_block(0, b"call");
+    b.set_code(&[asm::ret()], &[]);
+    b.into_vec().expect("el programa mínimo se serializa")
+}
+
+/// Gas y depósito de los E2E de contratos: holgados para un programa que no hace nada.
+const GAS_CONTRATO: frame_support::weights::Weight =
+    frame_support::weights::Weight::from_parts(5_000_000_000, 2 * 1024 * 1024);
+const DEPOSITO_CONTRATO: u128 = 100 * origin_chain_runtime::configs::OGC;
+
 fn llamada(nombre: &str) -> RuntimeCall {
     let id = origin_chain_governance::ProposalId([9u8; 32]);
     match nombre {
+        "mapear" => RuntimeCall::Revive(pallet_revive::Call::map_account {}),
+        "subir_codigo" => RuntimeCall::Revive(pallet_revive::Call::upload_code {
+            code: codigo_minimo(),
+            storage_deposit_limit: DEPOSITO_CONTRATO,
+        }),
+        "subir_codigo_sudo" => sudo(RuntimeCall::Revive(pallet_revive::Call::upload_code {
+            code: codigo_minimo(),
+            storage_deposit_limit: DEPOSITO_CONTRATO,
+        })),
+        "instanciar_con_codigo" => {
+            RuntimeCall::Revive(pallet_revive::Call::instantiate_with_code {
+                value: 0,
+                gas_limit: GAS_CONTRATO,
+                storage_deposit_limit: DEPOSITO_CONTRATO,
+                code: codigo_minimo(),
+                data: vec![],
+                salt: None,
+            })
+        }
+        // PUSH1 0x80 PUSH1 0x40 MSTORE: el arranque de cualquier contrato de solc.
+        "subir_evm" => RuntimeCall::Revive(pallet_revive::Call::instantiate_with_code {
+            value: 0,
+            gas_limit: GAS_CONTRATO,
+            storage_deposit_limit: DEPOSITO_CONTRATO,
+            code: vec![0x60, 0x80, 0x60, 0x40, 0x52],
+            data: vec![],
+            salt: None,
+        }),
+        otra if otra.starts_with("instanciar:") => {
+            RuntimeCall::Revive(pallet_revive::Call::instantiate {
+                value: 0,
+                gas_limit: GAS_CONTRATO,
+                storage_deposit_limit: DEPOSITO_CONTRATO,
+                code_hash: H256::from_slice(&hex(&otra["instanciar:".len()..])),
+                data: vec![],
+                salt: None,
+            })
+        }
+        otra if otra.starts_with("llamar:") => RuntimeCall::Revive(pallet_revive::Call::call {
+            dest: sp_core::H160::from_slice(&hex(&otra["llamar:".len()..])),
+            value: 0,
+            gas_limit: GAS_CONTRATO,
+            storage_deposit_limit: DEPOSITO_CONTRATO,
+            data: vec![],
+        }),
         "remark" => RuntimeCall::System(frame_system::Call::remark {
             remark: b"origin".to_vec(),
         }),
@@ -273,6 +342,12 @@ fn main() {
                 println!("{:?} · {:?}", e.phase, e.event);
             }
         }
+        "codigo_minimo" => {
+            let c = codigo_minimo();
+            println!("bytes  {}", c.len());
+            println!("keccak 0x{}", sp_core::hexdisplay::HexDisplay::from(&sp_core::keccak_256(&c)));
+            println!("hex    {}", sp_core::bytes::to_hex(&c, false));
+        }
         "cuenta" => {
             use sp_core::crypto::Ss58Codec;
             let uri = format!(
@@ -309,6 +384,6 @@ fn main() {
                 println!("check del runtime: {:?}", r.map(|_| "firma aceptada"));
             });
         }
-        _ => panic!("modo: firmar · eventos · verificar · cuenta (ver la cabecera del fichero)"),
+        _ => panic!("modo: firmar · eventos · verificar · cuenta · codigo_minimo (ver la cabecera del fichero)"),
     }
 }
