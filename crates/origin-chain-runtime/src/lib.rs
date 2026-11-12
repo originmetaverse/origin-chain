@@ -41,6 +41,9 @@
 // que no podemos documentar individualmente sin hacking the macro expansion.
 #![warn(missing_docs)]
 
+#[cfg(test)]
+mod temis_spec22_tests;
+
 extern crate alloc;
 use alloc::vec::Vec;
 

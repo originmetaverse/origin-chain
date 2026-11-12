@@ -75,7 +75,7 @@ SKIP_WASM_BUILD=1 cargo test -p origin-chain-runtime --lib
 # el cobro de on_initialize, el filtro y la migración por Executive
 ```
 
-El E2E por RPC, firmando como un wallet, está en `scripts/e2e/spec22_validadores.py`: `comprobar`, `alta` y `baja` contra la cadena viva, y `caida` sólo en un ensayo local. El 4-nov pasó entero en una cadena local de dos nodos, subida del spec 21 al 22 incluida.
+El E2E por RPC está en `scripts/e2e/spec22_validadores.py`. `comprobar` sólo consulta el estado, sin firmar ni enviar transacciones. `rechazos` es el ensayo explícito que firma y paga fees: exige Alice como único validador, Bob sin llaves y ausencia de cambios concurrentes de gobierno; se usa en un ensayo controlado. `alta` y `baja` cambian el conjunto, y `caida` se usa sólo en un ensayo local. La versión del 4-nov pasó entera en una cadena local de dos nodos, subida del spec 21 al 22 incluida; ese resultado histórico no sustituye las pruebas de la separación actual entre consulta y ensayo.
 
 ## Quién lo cuida
 

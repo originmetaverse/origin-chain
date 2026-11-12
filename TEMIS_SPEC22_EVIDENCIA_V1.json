@@ -1,0 +1,606 @@
+{
+  "schema_version": 1,
+  "author": "Temis",
+  "date_bogota": "2026-11-11",
+  "visibility": "private_pending_Charon_review",
+  "base_commit": "9a7a9b5f4753a96b2f4e4c46c2e4ddc54db91767",
+  "branch": "contrib/temis/20261111-mapa-spec22",
+  "rustc": "rustc 1.88.0 (6b00bc388 2025-06-23)",
+  "sources_sha256": {
+    "crates/origin-chain-runtime/src/lib.rs": "57be2a93bd837a6bcc7c9b3e5a0f2ab0dea21caa841a0f913a15938580b90b20",
+    "crates/origin-chain-runtime/src/temis_spec22_tests.rs": "95b4c6ab752f6e51a3b0d409dd0be57b59de56ade0af34ca8042ced5fc1cab5b",
+    "crates/origin-chain-validators/README.md": "931c924eff96efa8827e2054224d6d024129a74958c28cb23873af20a9f36820",
+    "scripts/e2e/spec22_validadores.py": "797bb6f5ef32aa374fea7c2fe45298f89e3f2d63c8b335634957dba17a0910e4",
+    "scripts/auditoria/test_spec22_comprobar.py": "0ebdfe884977332f6dd233683e6433240a5aa6167c661e8a17237bd6f1abfa97",
+    "scripts/auditoria/spec22_mutantes.py": "b0600d7eae9293cb33c8d8490760711818a7892a743d238e597b9dfa48883074",
+    "Cargo.lock": "72aef0b261215affc648a080606cf398322b356180d8dab86cb1bc2b691fca7f"
+  },
+  "workspace": {
+    "command": "CARGO_INCREMENTAL=0 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk cargo test --workspace --locked --offline",
+    "exit_code": 0,
+    "passed": 406,
+    "unit_passed": 404,
+    "doctest_passed": 2,
+    "targets": [
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_agent_identity-5fd2d9e3e1e8ec87)",
+        "result": "ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 45,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_bridges-19acc987ad133e6d)",
+        "result": "ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_consensus-00aef58be1dc1167)",
+        "result": "ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_emission-c03e6195eeecd675)",
+        "result": "ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 15,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_fees-129316da61a11712)",
+        "result": "ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 52,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_governance-ca2f18760f862c10)",
+        "result": "ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "passed": 97,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/main.rs (target/debug/deps/origin_chain_node-854fe9b62a56b299)",
+        "result": "ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 11,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_provenance-18f7a2fbe9f4c2af)",
+        "result": "ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 20,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_runtime-f4fb2e6e8936e731)",
+        "result": "ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+        "passed": 63,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_types-f738804064fd269c)",
+        "result": "ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 77,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_chain_validators-48397dc6c74d6c00)",
+        "result": "ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 20,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Running unittests src/lib.rs (target/debug/deps/origin_coin_tokenomics-ba4458044bd9606d)",
+        "result": "ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_agent_identity",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_bridges",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_consensus",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_emission",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_fees",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_governance",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_provenance",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_runtime",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_types",
+        "result": "ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s",
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_chain_validators",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "target": "Doc-tests origin_coin_tokenomics",
+        "result": "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      }
+    ]
+  },
+  "runtime_new_tests": {
+    "passed": 4,
+    "seeds": 32,
+    "steps_per_seed": 128,
+    "operation_counts": [
+      666,
+      691,
+      683,
+      667,
+      669,
+      720
+    ]
+  },
+  "python_regression": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/auditoria -p 'test_*.py' -v",
+    "exit_code": 0,
+    "passed": 5,
+    "original_counterfactual_assertion_failures": 2,
+    "original_counterfactual_exit_code": 1,
+    "limits": "RPC and send boundaries stubbed; no live network or node-liveness measurement"
+  },
+  "rust_mutants": [
+    {
+      "name": "M1_sin_guarda_finalidad",
+      "source": "crates/origin-chain-validators/src/lib.rs",
+      "original_sha256": "317426b7a7b44730f2bea25e9c88786ca397d4292b24d8cc5816936b8c7fe4c8",
+      "old": "if T::Finalidad::ocupada(now) {",
+      "new": "if false && T::Finalidad::ocupada(now) {",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "temis_spec22_secuencias",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'temis_spec22_tests::temis_spec22_secuencias_de_altas_bajas_rotaciones_y_stalled' panicked at crates/origin-chain-runtime/src/temis_spec22_tests.rs:124:21:",
+        "assertion `left == right` failed: no rota con finalidad ocupada: semilla=2 paso=63",
+        "  left: 11",
+        " right: 10",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test temis_spec22_tests::temis_spec22_secuencias_de_altas_bajas_rotaciones_y_stalled ... FAILED"
+      ]
+    },
+    {
+      "name": "M2_sin_filtro_purge",
+      "source": "crates/origin-chain-runtime/src/configs.rs",
+      "original_sha256": "2bbdf94bfe84871dca025a283c985eb9edf2f70b349912048d0c3df697acd620",
+      "old": "!matches!(\n            call,\n            crate::RuntimeCall::Session(pallet_session::Call::purge_keys { .. })\n        )",
+      "new": "true",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "temis_spec22_el_filtro",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'temis_spec22_tests::temis_spec22_el_filtro_rechaza_firma_pero_sudo_as_puede_purgar' panicked at crates/origin-chain-runtime/src/temis_spec22_tests.rs:192:9:",
+        "assertion `left == right` failed",
+        "  left: Ok(PostDispatchInfo { actual_weight: None, pays_fee: Yes })",
+        " right: Err(DispatchErrorWithPostInfo { post_info: PostDispatchInfo { actual_weight: None, pays_fee: Yes }, error: Module(ModuleError { index: 0, error: [5, 0, 0, 0], message: Some(\"CallFiltered\") }) })",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test temis_spec22_tests::temis_spec22_el_filtro_rechaza_firma_pero_sudo_as_puede_purgar ... FAILED"
+      ]
+    },
+    {
+      "name": "M3_migracion_sobrescribe",
+      "source": "crates/origin-chain-validators/src/lib.rs",
+      "original_sha256": "317426b7a7b44730f2bea25e9c88786ca397d4292b24d8cc5816936b8c7fe4c8",
+      "old": "if Validators::<T>::exists() {",
+      "new": "if false && Validators::<T>::exists() {",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "temis_spec22_executive",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'temis_spec22_tests::temis_spec22_executive_detecta_upgrade_y_no_repite_migracion' panicked at crates/origin-chain-runtime/src/temis_spec22_tests.rs:244:9:",
+        "assertion `left == right` failed",
+        "  left: BoundedVec([d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d (5GrwvaEF...)], 32)",
+        " right: BoundedVec([d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d (5GrwvaEF...), 0808080808080808080808080808080808080808080808080808080808080808 (5CFEdGJJ...)], 32)",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test temis_spec22_tests::temis_spec22_executive_detecta_upgrade_y_no_repite_migracion ... FAILED"
+      ]
+    },
+    {
+      "name": "M4_solo_cuatro_lecturas",
+      "source": "crates/origin-chain-runtime/src/configs.rs",
+      "original_sha256": "2bbdf94bfe84871dca025a283c985eb9edf2f70b349912048d0c3df697acd620",
+      "old": "fn lecturas() -> u64 {\n        4\n    }",
+      "new": "fn lecturas() -> u64 {\n        3\n    }",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "el_on_initialize_del_conjunto_cobra_las_cinco_lecturas",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'genesis_config_presets::tests::el_on_initialize_del_conjunto_cobra_las_cinco_lecturas_de_la_guarda' panicked at crates/origin-chain-runtime/src/genesis_config_presets.rs:1298:13:",
+        "assertion `left == right` failed",
+        "  left: Weight { ref_time: 100000000, proof_size: 0 }",
+        " right: Weight { ref_time: 125000000, proof_size: 0 }",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test genesis_config_presets::tests::el_on_initialize_del_conjunto_cobra_las_cinco_lecturas_de_la_guarda ... FAILED"
+      ]
+    },
+    {
+      "name": "M5_stalled_con_cola_vacia",
+      "source": "crates/origin-chain-runtime/src/configs.rs",
+      "original_sha256": "2bbdf94bfe84871dca025a283c985eb9edf2f70b349912048d0c3df697acd620",
+      "old": "|| pallet_session::QueuedKeys::<Runtime>::decode_len().unwrap_or(0) == 0",
+      "new": "|| false",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "con_la_cola_vacia_y_un_forzado_pedido_no_se_rota",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'genesis_config_presets::tests::con_la_cola_vacia_y_un_forzado_pedido_no_se_rota_y_se_sale_borrando_stalled' panicked at crates/origin-chain-runtime/src/genesis_config_presets.rs:1231:13:",
+        "assertion `left == right` failed",
+        "  left: Err(Module(ModuleError { index: 15, error: [7, 0, 0, 0], message: Some(\"SesionVacia\") }))",
+        " right: Err(Module(ModuleError { index: 15, error: [5, 0, 0, 0], message: Some(\"FinalidadOcupada\") }))",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test genesis_config_presets::tests::con_la_cola_vacia_y_un_forzado_pedido_no_se_rota_y_se_sale_borrando_stalled ... FAILED"
+      ]
+    },
+    {
+      "name": "M6_forzar_cola_vacia",
+      "source": "crates/origin-chain-validators/src/lib.rs",
+      "original_sha256": "317426b7a7b44730f2bea25e9c88786ca397d4292b24d8cc5816936b8c7fe4c8",
+      "old": "pallet_session::QueuedKeys::<T>::decode_len().unwrap_or(0) > 0,",
+      "new": "true || pallet_session::QueuedKeys::<T>::decode_len().unwrap_or(0) > 0,",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-validators",
+        "--locked",
+        "--offline",
+        "no_se_fuerza_si_la_rotacion_activaria_una_sesion_vacia",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true,
+      "assertion_excerpt": [
+        "thread 'tests::no_se_fuerza_si_la_rotacion_activaria_una_sesion_vacia' panicked at crates/origin-chain-validators/src/tests.rs:288:9:",
+        "assertion `left == right` failed",
+        "  left: Ok(())",
+        " right: Err(Module(ModuleError { index: 3, error: [7, 0, 0, 0], message: Some(\"SesionVacia\") }))",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "test tests::no_se_fuerza_si_la_rotacion_activaria_una_sesion_vacia ... FAILED"
+      ]
+    }
+  ],
+  "weight_registration_recheck": [
+    {
+      "name": "M4_solo_cuatro_lecturas",
+      "source": "crates/origin-chain-runtime/src/configs.rs",
+      "original_sha256": "2bbdf94bfe84871dca025a283c985eb9edf2f70b349912048d0c3df697acd620",
+      "old": "fn lecturas() -> u64 {\n        4\n    }",
+      "new": "fn lecturas() -> u64 {\n        3\n    }",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "origin-chain-runtime",
+        "--locked",
+        "--offline",
+        "cinco_lecturas",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "assertion_red": true,
+      "restored": true
+    }
+  ],
+  "python_mutants": [
+    {
+      "mutant": "P1_sin_guarda_unico",
+      "old": "if e[\"deseado\"] != [ALICE_HEX]:",
+      "new": "if False:",
+      "exit_code": 1,
+      "assertion_red": true,
+      "restored": true
+    },
+    {
+      "mutant": "P2_sin_guarda_llaves_bob",
+      "old": "if rpc(\"state_getStorage\", [k(\"Session\", \"NextKeys\", sufijo)])[\"result\"] is not None:",
+      "new": "if False:",
+      "exit_code": 1,
+      "assertion_red": true,
+      "restored": true
+    }
+  ],
+  "clippy": {
+    "command": "CARGO_INCREMENTAL=0 cargo clippy -p origin-chain-runtime --tests --locked --offline --no-deps",
+    "exit_code": 0,
+    "runtime_warnings": 20,
+    "new_test_file_diagnostics": 0
+  },
+  "format": {
+    "workspace_exit_code": 1,
+    "new_test_file_exit_code": 0,
+    "base_evidence": [
+      {
+        "file": "crates/origin-chain-runtime/src/lib.rs",
+        "baseline_diff_lines": 58,
+        "rustfmt_rc": 0
+      },
+      {
+        "file": "crates/origin-chain-agent-identity/src/lib.rs",
+        "baseline_diff_lines": 35,
+        "rustfmt_rc": 0
+      }
+    ]
+  },
+  "script_syntax": [
+    {
+      "path": "scripts/bench/ensamblar-pesos.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/bench/max-de-n.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/bench/regen-weights.sh",
+      "check": "bash -n",
+      "rc": 0,
+      "stderr": ""
+    },
+    {
+      "path": "scripts/e2e/parche_simulacro.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/e2e/rv17_tesoro.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/e2e/simulacro_set_code.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/e2e/sonda_contratos_y_emision.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/e2e/spec22_validadores.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/e2e/upgrade_en_vivo.py",
+      "check": "ast.parse",
+      "rc": 0
+    },
+    {
+      "path": "scripts/rp1/arrancar.sh",
+      "check": "bash -n",
+      "rc": 0,
+      "stderr": ""
+    },
+    {
+      "path": "scripts/rp1/construir-aarch64.sh",
+      "check": "bash -n",
+      "rc": 0,
+      "stderr": ""
+    },
+    {
+      "path": "scripts/rp1/desplegar.sh",
+      "check": "bash -n",
+      "rc": 0,
+      "stderr": ""
+    },
+    {
+      "path": "scripts/rp1/medir.sh",
+      "check": "bash -n",
+      "rc": 0,
+      "stderr": ""
+    }
+  ],
+  "house_reviewer": {
+    "status": "not_available_for_this_clone",
+    "reason": "Chain has no scripts/revisar-contribucion.sh; monorepo copy pins a different repository at its line 50."
+  },
+  "earlier_failures": [
+    {
+      "log": "workspace-baseline.log",
+      "reason": "Edited lib.rs while doctests were still running; wrong placement of inner attributes; unit tests completed 400/400."
+    },
+    {
+      "log": "spec22-pruebas.log",
+      "reason": "Harness skipped scheduled GRANDPA blocks and reused initialized block 1; corrected, not product findings."
+    },
+    {
+      "log": "workspace-final.log",
+      "reason": "Incremental dep-graph.part.bin write failed with ENOENT on external target; rerun without incremental passed."
+    }
+  ],
+  "full_logs_directory": "/Users/davidherran/origin-base-temis/evidencia/20261111-mapa-spec22",
+  "logs": {
+    "workspace-baseline.log": {
+      "sha256": "a5f98cfdb74fb5605cdb55ffd5e4aa5597f35316498484a6db58231b955db1f4",
+      "bytes": 115157
+    },
+    "spec22-pruebas.log": {
+      "sha256": "bf78d9adea909e3c2e1d4fea911029490bb58f9a378016988b10b794203eeb51",
+      "bytes": 24351
+    },
+    "spec22-verde.log": {
+      "sha256": "32a6ce5a044e3561308f3a5c038213850eb88b12eb82eaadc7e6cc6cf3265a2e",
+      "bytes": 14155
+    },
+    "workspace-final.log": {
+      "sha256": "ad510c4a7862314c51f4286222c98208e11aae0b11f550825ef2e85865928550",
+      "bytes": 42336
+    },
+    "workspace-sin-incremental.log": {
+      "sha256": "ce073a0962ad707eb6f7f09860bfa27086f3b8902ada61195dadad7b2c7c514c",
+      "bytes": 78990
+    },
+    "clippy.log": {
+      "sha256": "ddfb833a33587345f098287928409ab4a991928e7f7243a9b4d9b656b4e013f3",
+      "bytes": 27547
+    },
+    "fmt-final.log": {
+      "sha256": "9ec2817b0693e3409984104184d9756d81f41e9197e4467d5e970bb8c4cfc5a6",
+      "bytes": 140532
+    },
+    "e2e-comprobar-rojo.log": {
+      "sha256": "24682fc55495b689f936ec99fa9e5dbd9f041985d07e947fb4d17046a2dece03",
+      "bytes": 2309
+    },
+    "e2e-original-reconfirmado.log": {
+      "sha256": "15c2cdca3ae94adcb9abce58a6768e2a27baf0abcd6b3affdf6dccf191aea927",
+      "bytes": 2340
+    },
+    "e2e-comprobar-verde.log": {
+      "sha256": "62387828195cd504e59862c5f8ac2c7da8b4b533b4aa4d3bcbc20c80ce7d8b34",
+      "bytes": 933
+    },
+    "P1_sin_guarda_unico.log": {
+      "sha256": "da96b70b6891482433ce40d2de7a32b37eaf9c7e5b3eb7756473fa0dc3b25b88",
+      "bytes": 1674
+    },
+    "P2_sin_guarda_llaves_bob.log": {
+      "sha256": "7a3c461fd694e07b05d299da7eba014c4c385ca74c5fdc52aeaac32591100f75",
+      "bytes": 1589
+    },
+    "pesos-certificado.log": {
+      "sha256": "fa545374cec751154e3a79b906d152a884fb1651478e695b88ba1f56d157ab8c",
+      "bytes": 113
+    }
+  },
+  "finding": {
+    "id": "TEMIS-22-01",
+    "source_at_base": "scripts/e2e/spec22_validadores.py:156-179",
+    "kind": "unexpected privileged validator-removal request in diagnostic command",
+    "ack_diary": "drawer_wing_charon_diary_042b56410f571453e5749147",
+    "runtime_vulnerability_demonstrated": false
+  },
+  "limits": [
+    "No live testnet writes, keys or DreamServer access.",
+    "No new local multi-node WASM E2E run.",
+    "No independent storage-access counter or new Pi 5 latency benchmark.",
+    "No general safety certification for runtime or Revive."
+  ]
+}

@@ -2,11 +2,14 @@
 """E2E del spec 22 contra la testnet viva: el conjunto de validadores deja de ser fijo.
 
     ORIGIN_RPC=http://127.0.0.1:9944 python3 scripts/e2e/spec22_validadores.py comprobar
+    ORIGIN_RPC=http://127.0.0.1:9944 python3 scripts/e2e/spec22_validadores.py rechazos
     ORIGIN_RPC=... ORIGIN_RPC_NUEVO=http://127.0.0.1:9945 python3 scripts/e2e/spec22_validadores.py alta
     ORIGIN_RPC=... python3 scripts/e2e/spec22_validadores.py baja
 
-comprobar (no cambia el conjunto):
-  1. la migración: Validators.Validators es EXACTAMENTE el conjunto activo de la sesión;
+comprobar (sólo lectura; no firma ni envía transacciones):
+  1. Validators.Validators existe y es EXACTAMENTE el conjunto activo de la sesión.
+rechazos (ensayo explícito que firma y paga fees; sólo con Alice como único validador,
+          Bob sin llaves y sin cambios concurrentes de gobierno):
   2. un alta sin llaves de sesión → SinLlavesDeSesion; quitar al único → TooFewValidators;
   3. session.purge_keys de Alice → la filtra el runtime (System.CallFiltered).
 alta (//Bob, con un nodo nuevo que ya corre con --validator en ORIGIN_RPC_NUEVO):
@@ -162,19 +165,32 @@ def comprobar():
         falla("Validators.Validators no existe: la migración no corrió")
     if e["deseado"] != e["sesion"]:
         falla(f"el conjunto {e['deseado']} no es el activo {e['sesion']}")
-    print(f"1 ✅ spec {v['specVersion']} · la migración copió el conjunto activo: {[x[:8] for x in e['deseado']]}")
+    print(f"1 ✅ spec {v['specVersion']} · el conjunto deseado coincide con el activo: {[x[:8] for x in e['deseado']]}")
+    return e
+
+
+def rechazos():
+    """Ensayo con transacciones, separado de la consulta para no dar una baja al comprobar."""
+    e = comprobar()
+    if e["deseado"] != [ALICE_HEX]:
+        falla("rechazos exige a Alice como único validador; no se envió ninguna transacción")
+    bob = bytes.fromhex(BOB_HEX)
+    sufijo = xxh64(bob, 0).to_bytes(8, "little").hex() + BOB_HEX
+    if rpc("state_getStorage", [k("Session", "NextKeys", sufijo)])["result"] is not None:
+        falla("rechazos exige a Bob sin llaves de sesión; no se envió ninguna transacción")
     n, evs = enviar(f"alta_validador:0x{BOB_HEX}")
     if not sudo_error(evs, 4):
         falla("un alta sin llaves no dio SinLlavesDeSesion (Module 15, error 4)\n" + "\n".join(evs))
     n2, evs2 = enviar(f"baja_validador:0x{e['deseado'][0]}")
-    if len(e["deseado"]) == 1 and not sudo_error(evs2, 3):
+    if not sudo_error(evs2, 3):
         falla("quitar al único no dio TooFewValidators (Module 15, error 3)\n" + "\n".join(evs2))
     print(f"2 ✅ #{n}: alta sin llaves → SinLlavesDeSesion · #{n2}: quitar al único → TooFewValidators")
     n, evs = enviar("purgar_llaves")
     if not any("ExtrinsicFailed" in x and "index: 0, error: [5, 0, 0, 0]" in x for x in evs):
         falla("session.purge_keys no la filtró el runtime (System.CallFiltered)\n" + "\n".join(evs))
-    if estado()["sesion"] != e["sesion"]:
-        falla("el conjunto de la sesión cambió tras el purge filtrado")
+    final = estado()
+    if final["sesion"] != e["sesion"] or final["deseado"] != e["deseado"]:
+        falla("el conjunto deseado o activo cambió durante el ensayo de rechazos")
     print(f"3 ✅ #{n}: session.purge_keys → System.CallFiltered; la sesión sigue igual")
 
 
@@ -288,4 +304,4 @@ def caida():
 
 
 if __name__ == "__main__":
-    {"comprobar": comprobar, "alta": alta, "baja": baja, "caida": caida}[sys.argv[1]]()
+    {"comprobar": comprobar, "rechazos": rechazos, "alta": alta, "baja": baja, "caida": caida}[sys.argv[1]]()
