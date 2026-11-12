@@ -10,7 +10,7 @@ WASM de verdad hace con él. Sale con código 1 en el primer fallo, sin escribir
   0. el fichero: chainType Live, sin codeSubstitutes (cambiarían el WASM a partir de un bloque sin tocar el
      hash de génesis), bootnodes bien escritos, la génesis como `config` completa, su :code idéntico byte a
      byte a --wasm; y VUELVE a pasar las guardas del generador (llaves de desarrollo, entropía, ed25519,
-     placeholders y el total) sobre esa génesis, no sobre la que se pidió;
+     placeholders, separación de roles, reparto fijo y el total) sobre esa génesis;
   1-2. arranca un nodo efímero que no valida y lee el bloque 0 por RPC: la emisión total es 1 000 000 000 OGC
      exactos, System.Account tiene EXACTAMENTE las cuentas y los saldos libres pedidos, y nadie nace con saldo
      reservado o congelado. La única cuenta de más que se admite es la de un validador con todo a cero:
@@ -233,14 +233,19 @@ def diferencias(top, referencia):
 
 
 def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw):
-    spec = json.load(open(ruta_spec))
-    wasm = open(ruta_wasm, "rb").read()
+    with open(ruta_spec) as f:
+        spec = json.load(f)
+    with open(ruta_wasm, "rb") as f:
+        wasm = f.read()
     mainnet = gen.preset(nodo, "mainnet_genesis")
     genesis = comprobar_fichero(spec, wasm, mainnet, gen.jueces_de(nodo, firmador))
     tmp = tempfile.mkdtemp(prefix="origin-verificar-")
     p = q = r = None
     try:
-        p, url = arrancar(nodo, ["--chain", ruta_spec, "--tmp"], 9959, 30559, os.path.join(tmp, "construir.log"))
+        ruta_validada = os.path.join(tmp, "entrada.json")
+        with open(ruta_validada, "w") as f:
+            json.dump(spec, f)
+        p, url = arrancar(nodo, ["--chain", ruta_validada, "--tmp"], 9959, 30559, os.path.join(tmp, "construir.log"))
         h = comprobar_estado(url, genesis)
         top = storage(url, h)
         apagar(p)
@@ -248,7 +253,8 @@ def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw):
         ref = dict(spec, genesis={"runtimeGenesis": {"code": spec["genesis"]["runtimeGenesis"]["code"],
                                                       "config": mainnet}})
         ruta_ref = os.path.join(tmp, "referencia.json")
-        json.dump(ref, open(ruta_ref, "w"))
+        with open(ruta_ref, "w") as f:
+            json.dump(ref, f)
         r, url_r = arrancar(nodo, ["--chain", ruta_ref, "--tmp"], 9961, 30561, os.path.join(tmp, "referencia.log"))
         referencia = storage(url_r, rpc(url_r, "chain_getBlockHash", [0]))
         apagar(r)
@@ -264,13 +270,24 @@ def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw):
         raw = {k: v for k, v in spec.items() if k != "genesis"}
         raw["genesis"] = {"raw": {"top": top, "childrenDefault": {}}}
         ruta_tmp = os.path.join(tmp, "raw.json")
-        json.dump(raw, open(ruta_tmp, "w"))
+        raw_bytes = json.dumps(raw).encode("utf-8")
+        with open(ruta_tmp, "wb") as f:
+            f.write(raw_bytes)
         q, url2 = arrancar(nodo, ["--chain", ruta_tmp, "--tmp"], 9960, 30560, os.path.join(tmp, "raw.log"))
         h2 = rpc(url2, "chain_getBlockHash", [0])
         if h2 != h:
             raise Falla(f"el raw da otra génesis: {h2} frente a {h}")
         print(f"   6 · el raw ({len(top)} claves) da la misma génesis: {h}")
-        shutil.copy(ruta_tmp, ruta_raw)
+        # Exportar los bytes conservados, sin releer el fichero que consumió el nodo.
+        # El reemplazo atómico conserva una salida anterior si la escritura falla.
+        fd, entrega = tempfile.mkstemp(prefix=".origin-raw-", dir=os.path.dirname(os.path.abspath(ruta_raw)))
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw_bytes)
+            os.replace(entrega, ruta_raw)
+        finally:
+            if os.path.exists(entrega):
+                os.unlink(entrega)
         return h
     finally:
         for proc in (p, q, r):

@@ -1,0 +1,173 @@
+"""Regresiones del verificador con proceso/RPC controlados; no arranca nodos."""
+
+import copy
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import Mock, patch
+
+import generar_chain_spec as gen
+import verificar_chain_spec as ver
+import test_generar_chain_spec as datos
+
+
+class GuardasDelFichero(unittest.TestCase):
+    def comprobar(self, genesis):
+        spec = gen.chain_spec(genesis, b"wasm-de-prueba", "ensayo", "ensayo", "ogct", [])
+        with redirect_stdout(io.StringIO()):
+            return ver.comprobar_fichero(spec, b"wasm-de-prueba", datos.mainnet(), datos.JUECES)
+
+    def test_configuracion_del_generador_pasa(self):
+        g = datos.transformar()
+        self.assertEqual(self.comprobar(g), g)
+
+    def test_los_roles_con_llave_no_son_cuentas_de_pallet_ni_se_solapan(self):
+        for sudo in (gen.GVTRY, datos.CUENTA, datos.GRANDPA):
+            with self.subTest(sudo=sudo.hex()):
+                g = datos.transformar()
+                g["sudo"]["key"] = gen.a_ss58(sudo)
+                with self.assertRaises((gen.Rechazo, ver.Falla)):
+                    self.comprobar(g)
+
+    def test_no_acepta_un_pool_o_un_vault_distinto_al_de_mainnet(self):
+        for cuenta in (gen.ECOSY, gen.GVTRY, datos.SUDO, gen.REVIVE):
+            with self.subTest(cuenta=cuenta.hex()):
+                g = datos.transformar()
+                for a in g["balances"]["balances"]:
+                    if gen.a_bytes(a[0]) == cuenta:
+                        a[1] -= 1
+                    elif gen.a_bytes(a[0]) == datos.RESERVA:
+                        a[1] += 1
+                # Se conserva el total: el rechazo tiene que defender también el reparto fijo.
+                self.assertEqual(sum(v for _, v in g["balances"]["balances"]), gen.TOTAL)
+                with self.assertRaises((gen.Rechazo, ver.Falla)):
+                    self.comprobar(g)
+
+    def test_el_conjunto_vacio_no_es_una_genesis_publica(self):
+        g = datos.transformar()
+        g["session"]["keys"] = []
+        with self.assertRaises((gen.Rechazo, ver.Falla)):
+            self.comprobar(g)
+
+    def test_sudo_y_validador_no_coinciden_aunque_el_reparto_se_conserve(self):
+        g = datos.transformar()
+        g["sudo"]["key"] = gen.a_ss58(datos.CUENTA)
+        for a in g["balances"]["balances"]:
+            if gen.a_bytes(a[0]) == datos.SUDO:
+                a[0] = gen.a_ss58(datos.CUENTA)
+        with self.assertRaises((gen.Rechazo, ver.Falla)):
+            self.comprobar(g)
+
+    def test_la_cuenta_y_el_identificador_de_sesion_coinciden(self):
+        g = datos.transformar()
+        g["session"]["keys"][0][1] = gen.a_ss58(datos.GRANDPA)
+        with self.assertRaises((gen.Rechazo, ver.Falla)):
+            self.comprobar(g)
+
+    def test_una_cuenta_no_puede_aparecer_dos_veces_en_balances(self):
+        g = datos.transformar()
+        a, valor = g["balances"]["balances"][0]
+        g["balances"]["balances"][0][1] = valor - 1
+        g["balances"]["balances"].append([a, 1])
+        with self.assertRaises((gen.Rechazo, ver.Falla)):
+            self.comprobar(g)
+
+    def test_el_grifo_no_nace_con_saldo_cero_o_negativo(self):
+        for saldo in (0, -1):
+            with self.subTest(saldo=saldo):
+                g = datos.transformar()
+                grifo = next(a for a in g["balances"]["balances"] if gen.a_bytes(a[0]) == datos.GRIFO)
+                reserva = next(a for a in g["balances"]["balances"] if gen.a_bytes(a[0]) == datos.RESERVA)
+                reserva[1] += grifo[1] - saldo
+                grifo[1] = saldo
+                with self.assertRaises((gen.Rechazo, ver.Falla)):
+                    self.comprobar(g)
+
+
+class FronterasDeLosFicheros(unittest.TestCase):
+    def ejecutar(self, cambiar_spec=False, cambiar_raw=False, raw_incorrecto=False, salida_previa=False):
+        # Sólo se dobla el proceso/RPC y la construcción de storage del nodo. Los
+        # pasos de comprobar fichero, diferencias, :code y exportación son reales.
+        with tempfile.TemporaryDirectory(prefix="origin-auditoria-") as d:
+            d = Path(d)
+            wasm = b"wasm-de-prueba"
+            g = datos.transformar()
+            spec = gen.chain_spec(g, wasm, "ensayo", "ensayo", "ogct", [])
+            entrada, ruta_wasm, salida = d / "spec.json", d / "runtime.wasm", d / "raw.json"
+            entrada.write_text(json.dumps(spec))
+            ruta_wasm.write_bytes(wasm)
+            if salida_previa:
+                salida.write_bytes(b"entrega-anterior")
+            top = {"0x3a636f6465": "0x" + wasm.hex()}
+            arrancados = []
+            observados = {}
+
+            def arrancar(nodo, args, *rest):
+                ruta = Path(args[args.index("--chain") + 1])
+                if not arrancados and cambiar_spec:
+                    alterado = copy.deepcopy(spec)
+                    alterado["genesis"]["runtimeGenesis"]["config"]["sudo"]["key"] = gen.a_ss58(datos.CUENTA)
+                    entrada.write_text(json.dumps(alterado))
+                cargado = json.loads(ruta.read_bytes())
+                indice = len(arrancados)
+                arrancados.append(cargado)
+                if indice == 2:
+                    observados["raw_cargado"] = copy.deepcopy(cargado)
+                    if cambiar_raw:
+                        alterado = copy.deepcopy(cargado)
+                        alterado["genesis"]["raw"]["top"]["0x3a636f6465"] = "0x00"
+                        ruta.write_text(json.dumps(alterado))
+                return Mock(), f"nodo-{indice}"
+
+            def rpc(url, metodo, args=None):
+                self.assertEqual(metodo, "chain_getBlockHash")
+                return "0xotro" if url == "nodo-2" and raw_incorrecto else "0xverificado"
+
+            with patch.object(gen, "preset", return_value=datos.mainnet()), \
+                    patch.object(gen, "jueces_de", return_value=datos.JUECES), \
+                    patch.object(ver, "arrancar", side_effect=arrancar), \
+                    patch.object(ver, "apagar"), \
+                    patch.object(ver, "comprobar_estado", return_value="0xverificado"), \
+                    patch.object(ver, "storage", return_value=top), \
+                    patch.object(ver, "rpc", side_effect=rpc), \
+                    patch("urllib.request.urlopen", side_effect=AssertionError("HTTP prohibido")), \
+                    patch("subprocess.Popen", side_effect=AssertionError("procesos prohibidos")), \
+                    redirect_stdout(io.StringIO()):
+                try:
+                    ver.verificar("nodo", "firmador", str(ruta_wasm), str(entrada), str(salida))
+                except ver.Falla:
+                    if salida_previa:
+                        self.assertEqual(salida.read_bytes(), b"entrega-anterior")
+                    else:
+                        self.assertFalse(salida.exists())
+                    return None, arrancados, observados
+            return json.loads(salida.read_bytes()), arrancados, observados
+
+    def test_el_raw_que_sale_es_el_que_cargo_el_nodo(self):
+        salida, _, observados = self.ejecutar(cambiar_raw=True)
+        if salida is not None:
+            self.assertEqual(salida, observados["raw_cargado"],
+                             "no se exportan bytes distintos de los comprobados")
+
+    def test_el_nodo_recibe_la_configuracion_que_se_valido(self):
+        _, arrancados, _ = self.ejecutar(cambiar_spec=True)
+        self.assertEqual(arrancados[0]["genesis"]["runtimeGenesis"]["config"], datos.transformar())
+
+    def test_un_hash_raw_distinto_no_produce_salida(self):
+        salida, _, _ = self.ejecutar(raw_incorrecto=True)
+        self.assertIsNone(salida)
+
+    def test_un_hash_raw_distinto_conserva_una_entrega_anterior(self):
+        salida, _, _ = self.ejecutar(raw_incorrecto=True, salida_previa=True)
+        self.assertIsNone(salida)
+
+    def test_sin_interferencias_exporta_la_genesis_comprobada(self):
+        salida, _, observados = self.ejecutar()
+        self.assertEqual(salida, observados["raw_cargado"])
+
+
+if __name__ == "__main__":
+    unittest.main()

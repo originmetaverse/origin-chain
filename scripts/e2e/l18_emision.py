@@ -3,7 +3,7 @@
 
     ORIGIN_NODO=target/release/origin-chain-node \\
     ORIGIN_WASM=<runtime.compact.compressed.wasm> python3 scripts/e2e/l18_emision.py ensayo
-    ... python3 scripts/e2e/l18_emision.py ensayo --sin-pool     # el contrafactual: debe salir en ROJO
+    ... python3 scripts/e2e/l18_emision.py ensayo --sin-pool     # rechazo previo del verificador
 
 Todo es efímero y local (puertos 9957 a 9961 y 30557 a 30561, que se comprueban libres, y carpetas
 temporales). No toca la rp1:
@@ -13,7 +13,8 @@ temporales). No toca la rp1:
   2. generar_chain_spec.py construye la génesis de la testnet pública con esas llaves, y
      verificar_chain_spec.py la construye con el WASM de verdad, la compara cuenta por cuenta y saca el raw.
      Con --sin-pool, el E2E le quita antes los 400M al pool (se los da a la reserva, para que el total siga
-     en 1B): es la testnet de la casa de hoy, donde nadie cobra.
+     en 1B). El verificador rechaza ese reparto antes de arrancar el validador: ese rojo prueba su
+     guarda del pool, no mide por sí solo una recompensa ausente durante la producción de bloques.
   3. El validador arranca con el RAW y ese keystore, y produce bloques solo.
   4. Se mide por RPC, como lo vería un wallet, entre el bloque A y el B:
        - la cuenta del validador recibe 7 OGC por bloque, el tesoro og/gvtry 2 y el subsidio og/subsy 1,

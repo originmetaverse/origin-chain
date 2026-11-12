@@ -207,6 +207,17 @@ class Jueces:
 
 # --- la transformación -------------------------------------------------------------------------
 
+def comprobar_roles(llaves):
+    vistas = {}
+    for que, b in llaves:
+        if b[:4] == b"modl":
+            raise Rechazo(f"{que} ({a_ss58(b)}) es una cuenta de pallet: nadie la firma")
+        # Sólo la cuenta y aura del mismo validador pueden coincidir.
+        if b in vistas and not (que.endswith(" aura") and vistas[b] == que.replace(" aura", " cuenta")):
+            raise Rechazo(f"{que} repite la llave de {vistas[b]}")
+        vistas.setdefault(b, que)
+
+
 def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=GRIFO_SALDO, reparto=(),
                 al_tesoro=0):
     """mainnet: el preset mainnet_genesis (dict). validadores: [(cuenta, aura, grandpa)] en bytes.
@@ -225,15 +236,9 @@ def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=
             raise Rechazo(f"el reparto da {v / OGC} OGC a {nombre}")
         nombres.add(nombre)
         llaves.append((f"la cuenta de {nombre}", c))
-    vistas = {}
+    comprobar_roles(llaves)
     for que, b in llaves:
-        if b[:4] == b"modl":
-            raise Rechazo(f"{que} ({a_ss58(b)}) es una cuenta de pallet: nadie la firma")
         jueces.juzgar(que, b, es_grandpa=que.endswith(" grandpa"))
-        # La cuenta de un validador puede ser su propia llave aura (account_from_sr25519); lo demás no se repite.
-        if b in vistas and not (que.endswith(" aura") and vistas[b] == que.replace(" aura", " cuenta")):
-            raise Rechazo(f"{que} repite la llave de {vistas[b]}")
-        vistas.setdefault(b, que)
 
     destino = {ECOSY: ECOSY, GVTRY: GVTRY, FNDT: sudo, SALE: reserva, TEAM: reserva, LIQD: reserva}
     entrada = mainnet["balances"]["balances"]
@@ -274,17 +279,43 @@ def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=
 
 
 def comprobar(genesis, mainnet, jueces):
-    """La segunda vara, sobre una génesis ya hecha (la de transformar, o la que lee el verificador): ni
-    placeholders, ni una llave que no pase los jueces, en ningún sitio del JSON; y 1 000 000 000 OGC."""
+    """Repite las guardas de llaves, roles y reparto del generador sobre un JSON ya hecho."""
+    saldos = {}
+    for direccion, valor in genesis["balances"]["balances"]:
+        b = a_bytes(direccion)
+        if b in saldos:
+            raise Rechazo("la génesis repite una cuenta de balances")
+        saldos[b] = int(valor)
+    if sum(saldos.values()) != TOTAL:
+        raise Rechazo("el resultado no suma 1 000 000 000 OGC")
+    if any(v <= 0 for v in saldos.values()):
+        raise Rechazo("todas las cuentas financiadas deben tener saldo positivo")
+    sudo = a_bytes(genesis["sudo"]["key"])
+    llaves = [("sudo", sudo)] + [(f"cuenta con saldo {i}", b) for i, b in enumerate(saldos)
+                                if b[:4] != b"modl" and b != sudo]
+    if not genesis["session"]["keys"]:
+        raise Rechazo("hace falta al menos un validador")
+    for i, (cuenta, identificador, k) in enumerate(genesis["session"]["keys"]):
+        c = a_bytes(cuenta)
+        if c != a_bytes(identificador):
+            raise Rechazo("la cuenta del validador no coincide con su identificador")
+        llaves += [(f"validador {i} cuenta", c), (f"validador {i} aura", a_bytes(k["aura"])),
+                   (f"validador {i} grandpa", a_bytes(k["grandpa"]))]
+    comprobar_roles(llaves)
     placeholders = {b for b in direcciones_en(mainnet) if b[:4] != b"modl"}
     grandpas = {a_bytes(k["grandpa"]) for _, _, k in genesis["session"]["keys"]}
-    for b in direcciones_en(genesis):
+    for b in direcciones_en(genesis) | {b for _, b in llaves}:
         if b in placeholders:
             raise Rechazo(f"sobrevive una cuenta placeholder de mainnet: {a_ss58(b)}")
         if b[:4] != b"modl":
             jueces.juzgar("una llave de la génesis", b, es_grandpa=b in grandpas, entrada=False)
-    if sum(int(v) for _, v in genesis["balances"]["balances"]) != TOTAL:
-        raise Rechazo("el resultado no suma 1 000 000 000 OGC")
+    origen = {a_bytes(a): int(v) for a, v in mainnet["balances"]["balances"]}
+    fijos = {ECOSY: POOL, GVTRY: origen[GVTRY], sudo: origen[FNDT], REVIVE: DEPOSITO_EXISTENCIAL}
+    for b, valor in fijos.items():
+        if saldos.get(b) != valor:
+            raise Rechazo(f"saldo fijo distinto al del generador: {a_ss58(b)}")
+    if len(saldos) != 6 or any(b[:4] == b"modl" and b not in fijos for b in saldos):
+        raise Rechazo("se esperan pool, vault, sudo, reserva, grifo y depósito de revive")
 
 
 def reparto_del_voto(genesis):
