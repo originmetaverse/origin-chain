@@ -1375,11 +1375,14 @@ mod tests {
     }
 
     /// Spec 23: Root sube el código y lo paga `CuentaDeContratos`; cualquiera lo instancia y lo
-    /// llama; y Root no instancia. Es el camino de una plantilla aprobada, de punta a punta.
+    /// llama; y Root no instancia. Es el camino de una plantilla aprobada, de punta a punta. La
+    /// subida pasa por un `sudo` firmado por //Alice, como en la red, para que «no lo paga quien
+    /// firma el sudo» defienda algo (revisión adversarial de la spec 23).
     #[test]
     fn spec23_root_sube_paga_la_cuenta_de_contratos_y_cualquiera_instancia() {
         use frame_support::traits::fungible::{Inspect, Mutate};
         use frame_support::{assert_noop, assert_ok};
+        use sp_runtime::traits::Dispatchable;
         type R = crate::Runtime;
         type Rv = pallet_revive::Pallet<R>;
         type B = crate::Balances;
@@ -1393,15 +1396,39 @@ mod tests {
             assert_ok!(<B as Mutate<ChainAccountId>>::mint_into(&cuenta, 100 * ogc));
             let alice_antes = <B as Inspect<ChainAccountId>>::balance(&alice);
 
-            let subida =
-                Rv::bare_upload_code(crate::RuntimeOrigin::root(), codigo_minimo(), 100 * ogc)
-                    .expect("Root sube el código aprobado");
-            assert!(subida.deposit > 0, "subir código cuesta un depósito");
-            assert_eq!(
-                <B as Inspect<ChainAccountId>>::balance(&cuenta),
-                100 * ogc - subida.deposit,
-                "el depósito sale de la cuenta de contratos"
+            // El camino real: //Alice, la llave de sudo del preset, firma un sudo(upload_code).
+            let sudo = crate::RuntimeCall::Sudo(pallet_sudo::Call::sudo {
+                call: alloc::boxed::Box::new(crate::RuntimeCall::Revive(
+                    pallet_revive::Call::upload_code {
+                        code: codigo_minimo(),
+                        storage_deposit_limit: 100 * ogc,
+                    },
+                )),
+            });
+            assert_ok!(sudo.dispatch(crate::RuntimeOrigin::signed(alice.clone())));
+            assert!(
+                frame_system::Pallet::<R>::events().iter().any(|e| matches!(
+                    e.event,
+                    crate::RuntimeEvent::Sudo(pallet_sudo::Event::Sudid {
+                        sudo_result: Ok(())
+                    })
+                )),
+                "el sudo(upload_code) entra"
             );
+            let hash = sp_core::H256(sp_io::hashing::keccak_256(&codigo_minimo()));
+            assert!(
+                sp_io::storage::exists(
+                    &[
+                        frame_support::storage::storage_prefix(b"Revive", b"PristineCode")
+                            .as_slice(),
+                        hash.as_bytes()
+                    ]
+                    .concat()
+                ),
+                "el código queda guardado bajo su keccak"
+            );
+            let deposito = 100 * ogc - <B as Inspect<ChainAccountId>>::balance(&cuenta);
+            assert!(deposito > 0, "el depósito sale de la cuenta de contratos");
             assert_eq!(
                 <B as Inspect<ChainAccountId>>::balance(&alice),
                 alice_antes,
@@ -1410,10 +1437,7 @@ mod tests {
             assert_eq!(codigos_guardados(), 1);
             // La dueña del código es la cuenta de contratos: Alice no puede retirarlo.
             assert_noop!(
-                Rv::remove_code(
-                    crate::RuntimeOrigin::signed(alice.clone()),
-                    subida.code_hash
-                ),
+                Rv::remove_code(crate::RuntimeOrigin::signed(alice.clone()), hash),
                 sp_runtime::DispatchError::BadOrigin
             );
 
@@ -1423,7 +1447,7 @@ mod tests {
                 0,
                 gas(),
                 100 * ogc,
-                subida.code_hash,
+                hash,
                 vec![],
                 None,
             );
@@ -1439,7 +1463,7 @@ mod tests {
                 0,
                 gas(),
                 100 * ogc,
-                subida.code_hash,
+                hash,
                 vec![],
                 None,
             ));
@@ -1462,6 +1486,36 @@ mod tests {
                 vec![]
             ));
             assert_eq!(codigos_guardados(), 1, "instanciar no sube código nuevo");
+        });
+    }
+
+    /// Spec 23: `eth_instantiate_with_code` (call_index 10) también es un camino de subida, y un
+    /// firmado lo puede despachar porque el runtime usa el `UncheckedExtrinsic` genérico. Hoy va
+    /// por el mismo `bare_instantiate` que `instantiate_with_code`; un bump de revive puede
+    /// separarlos, y este test lo vería (revisión adversarial de la spec 23).
+    #[test]
+    fn spec23_un_firmado_no_sube_codigo_por_eth_instantiate_with_code() {
+        use frame_support::assert_ok;
+        type R = crate::Runtime;
+        type Rv = pallet_revive::Pallet<R>;
+        let mut ext = estado_de(&sp_genesis_builder::DEV_RUNTIME_PRESET.into());
+        ext.execute_with(|| {
+            frame_system::Pallet::<R>::set_block_number(1);
+            let alice = account_from_sr25519(ALICE_SR25519);
+            assert_ok!(Rv::map_account(crate::RuntimeOrigin::signed(alice.clone())));
+            let r = Rv::eth_instantiate_with_code(
+                crate::RuntimeOrigin::signed(alice),
+                sp_core::U256::zero(),
+                gas(),
+                100 * crate::configs::OGC,
+                codigo_minimo(),
+                vec![],
+            );
+            assert_eq!(
+                r.map_err(|e| e.error),
+                Err(sp_runtime::DispatchError::BadOrigin)
+            );
+            assert_eq!(codigos_guardados(), 0);
         });
     }
 

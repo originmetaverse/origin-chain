@@ -570,10 +570,11 @@ parameter_types! {
 ///   relleno: la revisión adversaria de spec 19 lo bajó un 14 % en el génesis de mainnet sin coste.
 /// - la cuenta de `pallet-revive`, que guarda los depósitos de subida de código. Se devuelven a
 ///   quien subió el código, así que pasa lo mismo, aunque en pequeño. Su ED de génesis cuenta como
-///   votable: endurece el quórum en 0,0001 OGC. **Desde la spec 23** sólo sube código la
-///   gobernanza, y esos depósitos son de `CuentaDeContratos`, que no tiene llave: no vuelven nunca
-///   y aun así cuentan como votables. Endurecen el quórum en el 10 % de su tamaño (unos OGC por
-///   código). Se acepta por lo mismo que el ED: es poco y empuja hacia el lado seguro.
+///   votable: endurece el quórum en 0,0001 OGC. **Desde la spec 23** sólo sube código Root, y
+///   esos depósitos son de `CuentaDeContratos`, que no tiene llave. Sólo vuelven a ella (que
+///   tampoco vota) si Root retira el código mientras nadie lo use, y mientras tanto cuentan como
+///   votables: endurecen el quórum en el 10 % de su tamaño (unos OGC por código). Se acepta por lo
+///   mismo que el ED: es poco y empuja hacia el lado seguro.
 ///
 /// Si una pallet nueva guarda OGC en una cuenta propia, se decide aquí, o en
 /// [`cuentas_de_pallet_que_si_cuentan`], y se dice por qué. Lo vigila
@@ -758,10 +759,11 @@ parameter_types! {
     /// el último contract usando ese code es terminated.
     pub ReviveCodeHashLockupDepositPercent: Perbill = Perbill::from_percent(30);
 
-    /// Spec 23: el PalletId de la cuenta que paga los depósitos del código que sube la
-    /// gobernanza. No tiene llave: el depósito de un código aprobado no vuelve nunca
-    /// (`remove_code` exige que firme el dueño). Hay que fondearla con una transferencia; sin
-    /// fondos, Root no puede subir (`StorageDepositNotEnoughFunds`).
+    /// Spec 23: el PalletId de la cuenta que paga los depósitos del código que sube Root. No tiene
+    /// llave, así que sólo Root la mueve, con `sudo_as`: retirar un código que nadie usa
+    /// (`remove_code` exige que firme la dueña) le devuelve su depósito. Hay que fondearla con una
+    /// transferencia; sin fondos, Root no puede subir (`StorageDepositNotEnoughFunds`), y la
+    /// subida le deja siempre el depósito existencial (`Preservation::Preserve`).
     pub const ContratosPalletId: frame_support::PalletId = frame_support::PalletId(*b"og/cntrs");
     /// La cuenta de `ContratosPalletId`: es el `Success` de `UploadOrigin` y queda como dueña de
     /// cada código aprobado.
@@ -799,8 +801,9 @@ impl pallet_revive::Config for Runtime {
     /// Spec 23: apagado. En pallet-revive 0.10.1 el intérprete EVM está a medias: CREATE y las
     /// llamadas entre contratos acaban en un TODO que devuelve `FatalExternalError`
     /// (vm/evm.rs:133). Solidity sigue siendo posible compilado a PolkaVM (resolc). Con esto,
-    /// un `Code::Upload` que no empiece por la magia de PolkaVM se rechaza (`CodeRejected`) antes
-    /// de mirar quién lo envía.
+    /// un `Code::Upload` que no empiece por la magia de PolkaVM se rechaza (`CodeRejected`) sin
+    /// consultar `UploadOrigin` (revive lib.rs:1169-1175). `InstantiateOrigin` se mira antes:
+    /// a Root le da `BadOrigin`, y a un firmado, `CodeRejected`.
     type AllowEVMBytecode = ConstBool<false>;
     /// EthGasEncoder canonical: gas ↔ balance conversion para EVM-style
     /// transactions. Empty tuple `()` usa default canonical pallet-revive
@@ -826,19 +829,37 @@ impl pallet_revive::Config for Runtime {
     type PVFMemory = ConstU32<{ 2 * 1024 * 1024 * 1024 }>; // 2 GB validator PVF memory limit
 
     // ── Access Control (spec 23: D1 de David, 11-nov) ──────────
-    // Los contratos se quedan, pero sólo con código que aprueba la gobernanza, hasta la auditoría
-    // externa (L-17). La lista aprobada ES el conjunto de códigos guardados (`PristineCode`): el
-    // único que sube es Root (sudo hoy, la DAO al retirarlo), y vota los bytes exactos que sube.
-    // Paga el depósito `CuentaDeContratos`, que queda como dueña del código.
+    // Los contratos se quedan, pero sólo con código aprobado, hasta la auditoría externa (L-17).
+    // La lista aprobada ES el conjunto de códigos guardados (`PristineCode`), y el único que sube
+    // es Root. Paga el depósito `CuentaDeContratos`, que queda como dueña del código.
+    //
+    // **Quién aprueba, hoy y mañana.** Hoy la única fuente de Root es la llave de sudo: aprueba
+    // quien la tiene, y sube los bytes que quiera, sin atarlos a ninguna propuesta. Que lo decida
+    // un voto es GSUN-4 (L-7, L-8): `origin_chain_governance` todavía no despacha llamadas como
+    // Root. **Si se retira sudo antes de GSUN-4, nadie podrá subir código.**
+    //
+    // **Lo aprobado no se puede revocar una vez instanciado.** Instanciar sube el refcount del
+    // código, y `remove_code` exige que sea 0 (vm/mod.rs:174). Las instancias no se pueden matar:
+    // `terminate` es inestable, y `UnsafeUnstableInterface = false` lo rechaza al subir. Lo que
+    // queda es `revive.set_code` sobre cada instancia (Root, una por una) o un runtime upgrade.
+    // En la práctica, la lista sólo crece: se aprueba después de revisar, no antes. La revocación
+    // de verdad va con el registro de DApps (F1 de `ORIGIN_DAPPS_V1`), que tendrá storage para
+    // ello. Lo encontró la revisión adversarial de la spec 23.
     //
     // Todo código nuevo pasa por aquí: `upload_code` y `bare_upload_code` piden `UploadOrigin`, y
     // `instantiate_with_code` y `eth_instantiate_with_code` lo piden además del de instanciar
     // (pallet-revive 0.10.1, lib.rs:1154-1171 y 1525). Un contrato que instancia a otro sólo puede
     // nombrar un código guardado (exec.rs: `instantiate` recibe un H256). El de un firmado, por
     // tanto, no puede subir código por ningún camino: ni directo, ni con código, ni desde un
-    // contrato. Y Root no instancia: `InstantiateOrigin` es de firmados, así que sube y nada más.
+    // contrato. Root no instancia con su origen (`InstantiateOrigin` es de firmados); con
+    // `sudo_as` puede actuar como cualquier cuenta, también como `CuentaDeContratos`, y eso es
+    // poder de Root, no un agujero.
     type UploadOrigin = frame_system::EnsureRootWithSuccess<ChainAccountId, CuentaDeContratos>;
-    // Cualquiera instancia y llama un código aprobado: son plantillas revisadas.
+    // Cualquiera instancia y llama un código aprobado: son plantillas revisadas. Antes tiene que
+    // mapear su cuenta (`map_account`; si no, `AccountUnmapped`) y tener para los depósitos. Un
+    // firmado instancia con `instantiate(code_hash)`: `instantiate_with_code` le da `BadOrigin`
+    // incluso con los bytes exactos de un código aprobado, porque `UploadOrigin` se mira antes de
+    // ver si el código ya existe.
     type InstantiateOrigin = EnsureSigned<ChainAccountId>;
 
     // ── Authorship + Safety toggles ────────────────────────────
