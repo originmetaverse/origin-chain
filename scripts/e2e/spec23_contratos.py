@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E2E de la spec 23 contra un nodo vivo: los contratos, sólo con código que aprueba la gobernanza.
 
-    ORIGIN_RPC=http://127.0.0.1:9944 python3 scripts/e2e/spec23_contratos.py antes        # spec 22
+    ORIGIN_ENSAYO=efimero ORIGIN_RPC=http://127.0.0.1:9955 python3 scripts/e2e/spec23_contratos.py antes  # spec 22
     ORIGIN_RPC=http://127.0.0.1:9944 python3 scripts/e2e/spec23_contratos.py comprobar    # spec 23
 
 antes (SÓLO en un ensayo con la spec 22, nunca en la testnet de la casa): el agujero, en rojo.
@@ -63,6 +63,14 @@ def fallo_con(evs, texto):
 
 
 def antes():
+    # «antes» ESCRIBE en la red: sube código con la firma de //Alice. La spec 22 no basta para
+    # distinguir un ensayo de la testnet de la casa, que también va en la 22 hasta el upgrade (lo
+    # señalé a Temis el 12-nov y lo cierro aquí): hace falta pedirlo a propósito Y que la cadena
+    # sea recién nacida.
+    if os.environ.get("ORIGIN_ENSAYO") != "efimero":
+        falla("«antes» escribe en la red: sólo con ORIGIN_ENSAYO=efimero, en un nodo --dev efímero")
+    if best() > 1000:
+        falla(f"«antes» sólo corre en una cadena recién nacida, y esta va por #{best()}")
     v = rpc("state_getRuntimeVersion")["result"]["specVersion"]
     if v != 22:
         falla(f"«antes» es para la spec 22 y el nodo anuncia {v}")
