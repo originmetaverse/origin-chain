@@ -310,12 +310,17 @@ def comprobar(genesis, mainnet, jueces):
         if b[:4] != b"modl":
             jueces.juzgar("una llave de la génesis", b, es_grandpa=b in grandpas, entrada=False)
     origen = {a_bytes(a): int(v) for a, v in mainnet["balances"]["balances"]}
-    fijos = {ECOSY: POOL, GVTRY: origen[GVTRY], sudo: origen[FNDT], REVIVE: DEPOSITO_EXISTENCIAL}
+    fijos = {ECOSY: POOL, sudo: origen[FNDT], REVIVE: DEPOSITO_EXISTENCIAL}
     for b, valor in fijos.items():
         if saldos.get(b) != valor:
             raise Rechazo(f"saldo fijo distinto al del generador: {a_ss58(b)}")
-    if len(saldos) != 6 or any(b[:4] == b"modl" and b not in fijos for b in saldos):
-        raise Rechazo("se esperan pool, vault, sudo, reserva, grifo y depósito de revive")
+    # El vault sólo crece: el reparto le pasa parte de la reserva (al_tesoro). Nunca menos que en mainnet.
+    if saldos.get(GVTRY, 0) < origen[GVTRY]:
+        raise Rechazo(f"el vault og/gvtry tiene menos que en mainnet: {saldos.get(GVTRY, 0) / OGC} OGC")
+    if {b for b in saldos if b[:4] == b"modl"} != {ECOSY, GVTRY, REVIVE}:
+        raise Rechazo("las cuentas de pallet con saldo tienen que ser exactamente el pool, el vault y revive")
+    if sum(1 for b in saldos if b[:4] != b"modl") < 3:
+        raise Rechazo("se esperan al menos sudo, reserva y grifo con saldo")
 
 
 def reparto_del_voto(genesis):
@@ -414,8 +419,8 @@ def validador(texto):
     return tuple(a_bytes(p) for p in partes)
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def anadir_entradas(ap):
+    """Lo que decide la génesis: el generador lo usa para hacerla y el verificador para rehacerla."""
     ap.add_argument("--nodo", required=True, help="binario origin-chain-node, para leer los presets")
     ap.add_argument("--firmador", required=True, help="firmar_como_wallet: llaves de desarrollo y ed25519")
     ap.add_argument("--wasm", required=True, help="el runtime que se despliega (.compact.compressed.wasm)")
@@ -424,22 +429,33 @@ def main(argv=None):
     ap.add_argument("--grifo", required=True, help="llave caliente: reparte OGC de prueba")
     ap.add_argument("--grifo-saldo", type=int, default=GRIFO_SALDO // OGC, help="en OGC (1 000 000)")
     ap.add_argument("--validador", action="append", default=[], required=True)
-    ap.add_argument("--nombre", default="Origin Chain Testnet")
-    ap.add_argument("--id", default="origin_chain_testnet")
-    ap.add_argument("--protocolo", default="ogct")
-    ap.add_argument("--bootnode", action="append", default=[])
     ap.add_argument("--reparto", help="fichero JSON con las hermanas que votan, el grifo y lo que va al tesoro "
                                       "(scripts/testnet/reparto.json); manda sobre --grifo-saldo")
     ap.add_argument("--permitir-mayoria", action="store_true",
                     help="deja que una sola cuenta tenga más de la mitad del voto (sólo para un ensayo)")
+
+
+def genesis_de(a):
+    """La génesis que producen esas entradas, con los jueces de verdad. Lanza Rechazo."""
+    reparto, grifo_saldo, al_tesoro = leer_reparto(a.reparto) if a.reparto else ((), a.grifo_saldo * OGC, 0)
+    genesis = transformar(preset(a.nodo, "mainnet_genesis"), jueces_de(a.nodo, a.firmador), a_bytes(a.sudo),
+                          a_bytes(a.reserva), a_bytes(a.grifo), [validador(v) for v in a.validador],
+                          grifo_saldo, reparto, al_tesoro)
+    if not a.permitir_mayoria:
+        sin_mayoria(genesis)
+    return genesis, reparto
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    anadir_entradas(ap)
+    ap.add_argument("--nombre", default="Origin Chain Testnet")
+    ap.add_argument("--id", default="origin_chain_testnet")
+    ap.add_argument("--protocolo", default="ogct")
+    ap.add_argument("--bootnode", action="append", default=[])
     a = ap.parse_args(argv)
     try:
-        reparto, grifo_saldo, al_tesoro = leer_reparto(a.reparto) if a.reparto else ((), a.grifo_saldo * OGC, 0)
-        genesis = transformar(preset(a.nodo, "mainnet_genesis"), jueces_de(a.nodo, a.firmador), a_bytes(a.sudo),
-                              a_bytes(a.reserva), a_bytes(a.grifo), [validador(v) for v in a.validador],
-                              grifo_saldo, reparto, al_tesoro)
-        if not a.permitir_mayoria:
-            sin_mayoria(genesis)
+        genesis, reparto = genesis_de(a)
         spec = chain_spec(genesis, open(a.wasm, "rb").read(), a.nombre, a.id, a.protocolo, a.bootnode)
     except Rechazo as e:
         print(f"❌ {e}", file=sys.stderr)

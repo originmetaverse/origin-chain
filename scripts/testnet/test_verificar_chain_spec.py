@@ -72,7 +72,8 @@ class GuardasDelFichero(unittest.TestCase):
         a, valor = g["balances"]["balances"][0]
         g["balances"]["balances"][0][1] = valor - 1
         g["balances"]["balances"].append([a, 1])
-        with self.assertRaises((gen.Rechazo, ver.Falla)):
+        # Su propio mensaje: sin él, la guarda de saldos fijos lo tapaba y el mutante sobrevivía.
+        with self.assertRaisesRegex(gen.Rechazo, "repite una cuenta de balances"):
             self.comprobar(g)
 
     def test_el_grifo_no_nace_con_saldo_cero_o_negativo(self):
@@ -167,6 +168,99 @@ class FronterasDeLosFicheros(unittest.TestCase):
     def test_sin_interferencias_exporta_la_genesis_comprobada(self):
         salida, _, observados = self.ejecutar()
         self.assertEqual(salida, observados["raw_cargado"])
+
+
+class LoVerificadoEsLoQueSeGenero(unittest.TestCase):
+    """Charon, al aterrizar TEMIS-L18-01: la segunda vara admite que el vault crezca (el reparto le pasa
+    reserva). Lo que cierra un JSON editado dentro de las reglas es rehacer la génesis con las entradas."""
+
+    def spec_y_ruta(self, d, genesis):
+        spec = gen.chain_spec(genesis, b"wasm-de-prueba", "ensayo", "ensayo", "ogct", [])
+        entrada, wasm = Path(d) / "spec.json", Path(d) / "runtime.wasm"
+        entrada.write_text(json.dumps(spec))
+        wasm.write_bytes(b"wasm-de-prueba")
+        return str(entrada), str(wasm)
+
+    def verificar(self, genesis, **kwargs):
+        with tempfile.TemporaryDirectory(prefix="origin-auditoria-") as d:
+            entrada, wasm = self.spec_y_ruta(d, genesis)
+            with patch.object(gen, "preset", return_value=datos.mainnet()), \
+                    patch.object(gen, "jueces_de", return_value=datos.JUECES), \
+                    patch.object(ver, "arrancar", side_effect=AssertionError("no debía arrancar ningún nodo")), \
+                    redirect_stdout(io.StringIO()):
+                ver.verificar("nodo", "firmador", wasm, entrada, str(Path(d) / "raw.json"), **kwargs)
+
+    def test_un_json_editado_dentro_de_las_reglas_no_pasa_si_se_rehace(self):
+        bueno = datos.transformar()
+        editado = copy.deepcopy(bueno)
+        for a in editado["balances"]["balances"]:
+            if gen.a_bytes(a[0]) == datos.RESERVA:
+                a[1] -= 1
+            elif gen.a_bytes(a[0]) == gen.GVTRY:
+                a[1] += 1
+        gen.comprobar(editado, datos.mainnet(), datos.JUECES)  # la segunda vara lo admite...
+        with self.assertRaisesRegex(ver.Falla, "no es la que el generador produce"):
+            self.verificar(editado, esperado=bueno)            # ...pero rehacerla lo delata
+
+    def test_la_mayoria_tambien_la_niega_el_verificador(self):
+        with self.assertRaisesRegex(gen.Rechazo, "el DAO de la testnet sería esa cuenta"):
+            self.verificar(datos.transformar(), sin_mayoria=True)
+
+    def test_un_vault_menor_que_el_de_mainnet_no_pasa(self):
+        g = datos.transformar()
+        for a in g["balances"]["balances"]:
+            if gen.a_bytes(a[0]) == gen.GVTRY:
+                a[1] -= 1
+            elif gen.a_bytes(a[0]) == datos.RESERVA:
+                a[1] += 1
+        with self.assertRaisesRegex(gen.Rechazo, "menos que en mainnet"):
+            gen.comprobar(g, datos.mainnet(), datos.JUECES)
+
+    def test_una_cuenta_de_pallet_de_mas_no_pasa(self):
+        g = datos.transformar()
+        reserva = next(a for a in g["balances"]["balances"] if gen.a_bytes(a[0]) == datos.RESERVA)
+        reserva[1] -= 10**18
+        g["balances"]["balances"].append([gen.a_ss58(gen.de_pallet(b"og/subsy")), 10**18])
+        with self.assertRaisesRegex(gen.Rechazo, "exactamente el pool, el vault y revive"):
+            gen.comprobar(g, datos.mainnet(), datos.JUECES)
+
+    def test_con_el_reparto_el_vault_crece_y_pasa(self):
+        hermanas = [(f"h{i}", datos.llave(f"h{i}"), datos.M) for i in range(15)]
+        g = datos.transformar(grifo_saldo=10 * datos.M, reparto=hermanas, al_tesoro=300 * datos.M)
+        gen.comprobar(g, datos.mainnet(), datos.JUECES)
+        gen.sin_mayoria(g)
+
+
+class ElNodoQueRespondeEsElArrancado(unittest.TestCase):
+    """sc-cli salta a otro puerto si el suyo está ocupado: el peer id del RPC tiene que ser el del log."""
+
+    def arrancar(self, anuncio):
+        with tempfile.TemporaryDirectory(prefix="origin-auditoria-") as d:
+            log = Path(d) / "nodo.log"
+            proc = Mock()
+            proc.poll.return_value = None
+
+            def popen(*args, **kwargs):
+                log.write_text(anuncio)
+                return proc
+
+            with patch.object(ver, "puerto_libre", return_value=True), \
+                    patch.object(ver.subprocess, "Popen", side_effect=popen), \
+                    patch.object(ver, "rpc", return_value="12D3KooWEsteNodo"), \
+                    patch.object(ver, "apagar"), patch.object(ver.time, "sleep"):
+                return ver.arrancar("nodo", ["--chain", "x"], 1, 2, str(log))
+
+    def test_si_el_log_anuncia_el_mismo_peer_id_arranca(self):
+        _, url = self.arrancar("… Local node identity is: 12D3KooWEsteNodo\n")
+        self.assertEqual(url, "http://127.0.0.1:1")
+
+    def test_si_responde_otro_nodo_falla(self):
+        with self.assertRaisesRegex(ver.Falla, "no es el nodo arrancado"):
+            self.arrancar("… Local node identity is: 12D3KooWOtroNodo\n")
+
+    def test_si_el_log_nunca_anuncia_identidad_falla(self):
+        with self.assertRaisesRegex(ver.Falla, "no anunció su identidad"):
+            self.arrancar("… sin identidad\n")
 
 
 if __name__ == "__main__":

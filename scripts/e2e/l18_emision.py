@@ -3,7 +3,7 @@
 
     ORIGIN_NODO=target/release/origin-chain-node \\
     ORIGIN_WASM=<runtime.compact.compressed.wasm> python3 scripts/e2e/l18_emision.py ensayo
-    ... python3 scripts/e2e/l18_emision.py ensayo --sin-pool     # rechazo previo del verificador
+    ... python3 scripts/e2e/l18_emision.py ensayo --sin-pool     # el contrafactual: debe salir en ROJO
 
 Todo es efímero y local (puertos 9957 a 9961 y 30557 a 30561, que se comprueban libres, y carpetas
 temporales). No toca la rp1:
@@ -12,9 +12,11 @@ temporales). No toca la rp1:
      (DISTINTA de su llave aura: así se ve que cobra la cuenta y no la llave), sudo, reserva y grifo.
   2. generar_chain_spec.py construye la génesis de la testnet pública con esas llaves, y
      verificar_chain_spec.py la construye con el WASM de verdad, la compara cuenta por cuenta y saca el raw.
-     Con --sin-pool, el E2E le quita antes los 400M al pool (se los da a la reserva, para que el total siga
-     en 1B). El verificador rechaza ese reparto antes de arrancar el validador: ese rojo prueba su
-     guarda del pool, no mide por sí solo una recompensa ausente durante la producción de bloques.
+     verificar_chain_spec además rehace la génesis con las mismas entradas y exige que sea idéntica.
+     Con --sin-pool, el E2E le quita después los 400M al pool (se los da a la reserva, para que el total
+     siga en 1B): es la testnet de la casa de hoy. Primero exige que el verificador lo RECHACE (la guarda
+     del pool, de Temis); y como ese rechazo no mide nada de la emisión, arranca luego el validador con el
+     chain spec SIN verificar, para medir en bloques que así nadie cobra.
   3. El validador arranca con el RAW y ese keystore, y produce bloques solo.
   4. Se mide por RPC, como lo vería un wallet, entre el bloque A y el B:
        - la cuenta del validador recibe 7 OGC por bloque, el tesoro og/gvtry 2 y el subsidio og/subsy 1,
@@ -24,7 +26,7 @@ temporales). No toca la rp1:
      en el bloque 0, el pool con sus 400M; y la finalidad tiene que pasar del bloque A.
 Sale con código 1 en el primer fallo; los nodos se apagan siempre, por su PID.
 """
-import json, os, shutil, sys, tempfile, time, urllib.request
+import copy, json, os, shutil, sys, tempfile, time, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -131,6 +133,7 @@ def ensayo(sin_pool):
 
         genesis = gen.transformar(gen.preset(nodo, "mainnet_genesis"), gen.jueces_de(nodo, TOOL), sudo, reserva,
                                   grifo, [(cuenta, aura, grandpa)], 10_000_000 * OGC, reparto, 300_000_000 * OGC)
+        buena = copy.deepcopy(genesis)
         if sin_pool:
             sal = genesis["balances"]["balances"]
             pool = next(x for x in sal if gen.a_bytes(x[0]) == gen.ECOSY)
@@ -141,12 +144,23 @@ def ensayo(sin_pool):
         json.dump(gen.chain_spec(genesis, open(wasm, "rb").read(), "Origin Chain Testnet (ensayo L-18)",
                                  "origin_chain_testnet_ensayo", "ogct", []), open(spec, "w"))
         print(f"2 · génesis de la testnet pública generada ({os.path.getsize(spec)} bytes); se verifica:")
-        try:
-            ver.verificar(nodo, TOOL, wasm, spec, raw)
-        except (ver.Falla, gen.Rechazo) as e:
-            falla(f"verificar_chain_spec: {e}")
+        if sin_pool:
+            try:
+                ver.verificar(nodo, TOOL, wasm, spec, raw, esperado=buena)
+            except (ver.Falla, gen.Rechazo) as e:
+                print(f"   el verificador la rechaza, como debe: {e}")
+            else:
+                falla("el verificador aceptó una génesis sin pool")
+            print("   CONTRAFACTUAL: el validador arranca con el chain spec SIN verificar, para medir la emisión")
+            cadena = spec
+        else:
+            try:
+                ver.verificar(nodo, TOOL, wasm, spec, raw, esperado=buena)
+            except (ver.Falla, gen.Rechazo) as e:
+                falla(f"verificar_chain_spec: {e}")
+            cadena = raw
 
-        validador, url = arrancar(nodo, ["--chain", raw, "--validator", "--force-authoring", "--base-path", base,
+        validador, url = arrancar(nodo, ["--chain", cadena, "--validator", "--force-authoring", "--base-path", base,
                                          "--keystore-path", keystore, "--name", "ensayo-l18",
                                          # Un validador de verdad guarda su llave de red (la rp1 lo hace en
                                          # arrancar.sh); éste es de usar y tirar, y se la genera al arrancar.
@@ -160,7 +174,8 @@ def ensayo(sin_pool):
             time.sleep(1)
         else:
             falla(f"el validador no llegó al bloque {B} en 4 minutos (va por #{cabeza(url)})")
-        print(f"3 · el validador, arrancado con el raw, produce bloques solo: #{cabeza(url)}")
+        print(f"3 · el validador, arrancado con el {'chain spec SIN verificar' if sin_pool else 'raw'}, produce "
+              f"bloques solo: #{cabeza(url)}")
 
         cero, fa, fb = foto(url, 0, autor), foto(url, A, autor), foto(url, B, autor)
         esperado_pool = 0 if sin_pool else gen.POOL

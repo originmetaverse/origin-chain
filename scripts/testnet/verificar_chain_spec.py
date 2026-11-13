@@ -3,7 +3,13 @@
 
     python3 scripts/testnet/verificar_chain_spec.py --nodo target/release/origin-chain-node \\
         --firmador target/release/examples/firmar_como_wallet --wasm <runtime.compact.compressed.wasm> \\
+        --sudo … --reserva … --grifo … --validador … --reparto scripts/testnet/reparto.json \\
         testnet.json --raw testnet-raw.json
+
+Recibe las MISMAS entradas que generar_chain_spec.py, rehace la génesis con ellas y exige que la del fichero
+sea idéntica: un JSON editado después de generarlo no pasa, aunque respete todas las guardas (Temis,
+TEMIS-L18-01, 12-nov). Y se niega si una sola cuenta tiene más de la mitad del voto, salvo
+--permitir-mayoria.
 
 generar_chain_spec.py comprueba un JSON; esto comprueba el JSON que de verdad se va a desplegar y lo que el
 WASM de verdad hace con él. Sale con código 1 en el primer fallo, sin escribir el raw:
@@ -87,9 +93,10 @@ def arrancar(nodo, args, rpc_puerto, p2p_puerto, log):
     for p in (rpc_puerto, p2p_puerto):
         if not puerto_libre(p):
             raise Falla(f"el puerto {p} está ocupado: otro proceso respondería por este nodo")
-    f = open(log, "wb")
-    proc = subprocess.Popen([nodo, "run", *args, "--rpc-port", str(rpc_puerto), "--port", str(p2p_puerto),
-                             "--no-prometheus", "--no-mdns"], stdout=f, stderr=subprocess.STDOUT)
+    # El hijo hereda su propia copia del descriptor: el padre cierra la suya en cuanto lo lanza.
+    with open(log, "wb") as f:
+        proc = subprocess.Popen([nodo, "run", *args, "--rpc-port", str(rpc_puerto), "--port", str(p2p_puerto),
+                                 "--no-prometheus", "--no-mdns"], stdout=f, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{rpc_puerto}"
     for _ in range(180):
         if proc.poll() is not None:
@@ -99,10 +106,20 @@ def arrancar(nodo, args, rpc_puerto, p2p_puerto, log):
         except Exception:
             time.sleep(0.5)
             continue
-        anunciado = re.search(r"Local node identity is: (\S+)", open(log, errors="replace").read())
-        if not anunciado or anunciado.group(1) != par:
+        # El log puede ir por detrás del RPC: se espera a que anuncie su identidad. Sólo es un fallo que
+        # anuncie OTRA (responde otro nodo) o que no la anuncie nunca.
+        for _ in range(40):
+            with open(log, errors="replace") as fl:
+                anunciado = re.search(r"Local node identity is: (\S+)", fl.read())
+            if anunciado:
+                break
+            time.sleep(0.25)
+        if not anunciado:
             apagar(proc)
-            raise Falla(f"en {url} responde {par}, que no es el nodo arrancado; mira {log}")
+            raise Falla(f"el nodo no anunció su identidad en el log en 10 s; mira {log}")
+        if anunciado.group(1) != par:
+            apagar(proc)
+            raise Falla(f"en {url} responde {par}, que no es el nodo arrancado ({anunciado.group(1)}); mira {log}")
         return proc, url
     apagar(proc)
     raise Falla(f"el nodo no abrió su RPC en 90 s; mira {log}")
@@ -232,13 +249,20 @@ def diferencias(top, referencia):
     return out
 
 
-def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw):
+def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw, esperado=None, sin_mayoria=False):
+    """esperado: la génesis que el generador produce con las entradas declaradas; si se da, la del fichero
+    tiene que ser idéntica. sin_mayoria: aplica la guarda de mayoría a la génesis del fichero."""
     with open(ruta_spec) as f:
         spec = json.load(f)
     with open(ruta_wasm, "rb") as f:
         wasm = f.read()
     mainnet = gen.preset(nodo, "mainnet_genesis")
     genesis = comprobar_fichero(spec, wasm, mainnet, gen.jueces_de(nodo, firmador))
+    if esperado is not None and genesis != esperado:
+        raise Falla("la génesis del fichero no es la que el generador produce con esas entradas: "
+                    "se editó después de generarla, o las entradas no son las mismas")
+    if sin_mayoria:
+        gen.sin_mayoria(genesis)
     tmp = tempfile.mkdtemp(prefix="origin-verificar-")
     p = q = r = None
     try:
@@ -297,14 +321,14 @@ def verificar(nodo, firmador, ruta_wasm, ruta_spec, ruta_raw):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--nodo", required=True)
-    ap.add_argument("--firmador", required=True)
-    ap.add_argument("--wasm", required=True)
+    gen.anadir_entradas(ap)
     ap.add_argument("spec")
     ap.add_argument("--raw", required=True, help="dónde escribir el chain spec raw, sólo si todo cuadra")
     a = ap.parse_args(argv)
     try:
-        h = verificar(a.nodo, a.firmador, a.wasm, a.spec, a.raw)
+        esperado, _ = gen.genesis_de(a)
+        h = verificar(a.nodo, a.firmador, a.wasm, a.spec, a.raw, esperado=esperado,
+                      sin_mayoria=not a.permitir_mayoria)
     except (Falla, gen.Rechazo) as e:
         print(f"❌ {e}")
         return 1
