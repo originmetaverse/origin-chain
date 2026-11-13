@@ -97,12 +97,12 @@ def foto(url, n, autor):
 
 
 def llaves_de_sesion(nodo, keystore, tmp):
-    """Cinco juegos (aura sr25519, grandpa ed25519), generados por el nodo en el keystore temporal."""
+    """Siete juegos (aura sr25519, grandpa ed25519), generados por el nodo en el keystore temporal."""
     p, url = arrancar(nodo, ["--dev", "--tmp", "--keystore-path", keystore, "--rpc-methods", "unsafe"],
                       9957, 30557, os.path.join(tmp, "llaves.log"))
     try:
         juegos = []
-        for _ in range(5):
+        for _ in range(7):
             b = bytes.fromhex(rpc(url, "author_rotateKeys")[2:])
             if len(b) != 64:
                 falla(f"author_rotateKeys devolvió {len(b)} bytes, no 64 (aura + grandpa)")
@@ -120,13 +120,16 @@ def ensayo(sin_pool):
     keystore, base = os.path.join(tmp, "keystore"), os.path.join(tmp, "base")
     validador = None
     try:
-        (aura, grandpa), (cuenta, _), (sudo, _), (reserva, _), (grifo, _) = llaves_de_sesion(nodo, keystore, tmp)
+        juegos = llaves_de_sesion(nodo, keystore, tmp)
+        (aura, grandpa), (cuenta, _), (sudo, _), (reserva, _), (grifo, _) = juegos[:5]
+        # El reparto del voto (David, 13-nov): dos hermanas con 1M cada una y 300M de la reserva al tesoro.
+        reparto = [("Hermana A", juegos[5][0], 1_000_000 * OGC), ("Hermana B", juegos[6][0], 1_000_000 * OGC)]
         autor, llave_aura = cuenta.hex(), aura.hex()
         print(f"1 · llaves nuevas: validador {gen.a_ss58(cuenta)[:12]}… (aura {gen.a_ss58(aura)[:12]}…), "
               f"sudo {gen.a_ss58(sudo)[:12]}…, reserva {gen.a_ss58(reserva)[:12]}…, grifo {gen.a_ss58(grifo)[:12]}…")
 
         genesis = gen.transformar(gen.preset(nodo, "mainnet_genesis"), gen.jueces_de(nodo, TOOL), sudo, reserva,
-                                  grifo, [(cuenta, aura, grandpa)])
+                                  grifo, [(cuenta, aura, grandpa)], 10_000_000 * OGC, reparto, 300_000_000 * OGC)
         if sin_pool:
             sal = genesis["balances"]["balances"]
             pool = next(x for x in sal if gen.a_bytes(x[0]) == gen.ECOSY)
@@ -162,7 +165,13 @@ def ensayo(sin_pool):
         esperado_pool = 0 if sin_pool else gen.POOL
         if cero["ecosy"] != esperado_pool:
             falla(f"bloque 0: el pool og/ecosy tiene {cero['ecosy'] / OGC} OGC, no {esperado_pool / OGC}")
-        print(f"4 · bloque 0: pool og/ecosy con {cero['ecosy'] / OGC:,.0f} OGC")
+        hermanas = [libre(url, c.hex(), cero["hash"]) for _, c, _ in reparto]
+        if hermanas != [v for _, _, v in reparto]:
+            falla(f"bloque 0: las hermanas tienen {[h / OGC for h in hermanas]} OGC, no 1M cada una")
+        if cero["gvtry"] != (249_000_000 + 300_000_000) * OGC:
+            falla(f"bloque 0: el tesoro tiene {cero['gvtry'] / OGC:,.0f} OGC, no 549M")
+        print(f"4 · bloque 0: pool og/ecosy con {cero['ecosy'] / OGC:,.0f} OGC; las dos hermanas con 1M cada una "
+              f"y el tesoro con {cero['gvtry'] / OGC:,.0f} OGC (300M de la reserva)")
 
         n = B - A
         delta = {k: fb[k] - fa[k] for k in ("autor", "gvtry", "subsy", "ecosy", "emitido", "emision_total")}

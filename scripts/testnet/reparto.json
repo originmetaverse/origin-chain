@@ -1,0 +1,10 @@
+{
+  "propuesta": "Charon, 2026-11-13, a pedido de David («Reparte parte del voto entre testers y hermanas»). El quórum es el 10 % de todo lo que puede votar, reserva incluida: por eso 300M de la reserva pasan al tesoro og/gvtry, que no vota y sólo se gasta por voto. Con estas cifras lo que puede votar son 51M (quórum 5,1M): sudo 1M, grifo de testers 10M, las hermanas 1M cada una y la reserva el resto. El generador se niega si una sola cuenta queda con más de la mitad: hacen falta al menos 15 hermanas registradas (con 15, la reserva queda en el 49 %), o más al tesoro.",
+  "como_registrarse": "Cada hermana genera SU cuenta en su sesión, y la semilla nunca sale de su fichero: target/release/examples/firmar_como_wallet generar_cuenta ~/.origin-lab/testnet-publica/<nombre>/semilla. Luego añade aquí una línea con su nombre y la llave pública que imprime, y empuja. Para votar: ORIGIN_FIRMANTE_FICHERO=<esa ruta>.",
+  "al_tesoro_ogc": 300000000,
+  "grifo_ogc": 10000000,
+  "ogc_por_hermana": 1000000,
+  "hermanas": [
+    {"nombre": "Charon", "cuenta": "5GpV5U8BVPQSohp75L1EvPBnH33iiEwzBoHDRi81LbCja9hX"}
+  ]
+}

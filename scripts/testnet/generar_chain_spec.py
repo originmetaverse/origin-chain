@@ -22,6 +22,11 @@ cada llave:
     contarían como «puede votar» y el quórum (el 10 % de lo que puede votar) sería inalcanzable;
   - el GRIFO, la llave caliente que reparte OGC de prueba, recibe sólo --grifo-saldo (1M por defecto),
     sacado de la reserva. Así quien roba el grifo no se lleva el gobierno de la testnet;
+  - con --reparto (scripts/testnet/reparto.json), parte del voto va a las hermanas que se registran, el grifo
+    de los testers crece y parte de la reserva pasa al tesoro og/gvtry, que no vota y sólo se gasta por voto.
+    El quórum es el 10 % de TODO lo que puede votar, reserva incluida: regalar OGC no basta, hay que sacarlo
+    de la reserva. Se niega si una sola cuenta queda con más de la mitad del voto (salvo
+    --permitir-mayoria, para un ensayo). David, 13-nov: «Reparte parte del voto entre testers y hermanas»;
   - la cuenta de pallet-revive nace con su depósito existencial, sacado de la reserva. Si no, revive lo
     acuña al construir la génesis y el total sería 1 000 000 000,001 OGC (medido en el E2E de L-18);
   - los cinco validadores placeholder se cambian por los de verdad.
@@ -202,14 +207,24 @@ class Jueces:
 
 # --- la transformación -------------------------------------------------------------------------
 
-def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=GRIFO_SALDO):
+def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=GRIFO_SALDO, reparto=(),
+                al_tesoro=0):
     """mainnet: el preset mainnet_genesis (dict). validadores: [(cuenta, aura, grandpa)] en bytes.
-    Devuelve la génesis de la testnet pública, o lanza Rechazo."""
+    reparto: [(nombre, cuenta, plancks)], las hermanas que votan. al_tesoro: plancks de la reserva que pasan
+    al vault og/gvtry, que no vota. Devuelve la génesis de la testnet pública, o lanza Rechazo."""
     if not validadores:
         raise Rechazo("hace falta al menos un validador")
     llaves = [("sudo", sudo), ("reserva", reserva), ("grifo", grifo)]
     for i, (c, a, g) in enumerate(validadores):
         llaves += [(f"validador {i} cuenta", c), (f"validador {i} aura", a), (f"validador {i} grandpa", g)]
+    nombres = set()
+    for nombre, c, v in reparto:
+        if not nombre or nombre in nombres:
+            raise Rechazo(f"el reparto repite o deja vacío el nombre «{nombre}»")
+        if v <= 0:
+            raise Rechazo(f"el reparto da {v / OGC} OGC a {nombre}")
+        nombres.add(nombre)
+        llaves.append((f"la cuenta de {nombre}", c))
     vistas = {}
     for que, b in llaves:
         if b[:4] == b"modl":
@@ -233,11 +248,19 @@ def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=
         saldos[destino[b]] = saldos.get(destino[b], 0) + int(v)
     if saldos.get(ECOSY) != POOL:
         raise Rechazo(f"el pool og/ecosy tiene {saldos.get(ECOSY, 0) / OGC} OGC, no 400 000 000")
-    # El grifo y la cuenta de revive salen de la reserva: así nadie acuña en la génesis.
-    if not 0 < grifo_saldo < saldos[reserva] - DEPOSITO_EXISTENCIAL:
-        raise Rechazo(f"el grifo no puede tener {grifo_saldo / OGC} OGC")
-    saldos[reserva] -= grifo_saldo + DEPOSITO_EXISTENCIAL
+    # El grifo, el reparto, lo que va al tesoro y la cuenta de revive salen de la reserva: así nadie acuña
+    # en la génesis, y la reserva conserva lo que sobre.
+    repartido = sum(v for _, _, v in reparto)
+    if grifo_saldo <= 0 or al_tesoro < 0:
+        raise Rechazo(f"el grifo no puede tener {grifo_saldo / OGC} OGC ni el tesoro recibir {al_tesoro / OGC}")
+    if grifo_saldo + repartido + al_tesoro + DEPOSITO_EXISTENCIAL >= saldos[reserva]:
+        raise Rechazo(f"el grifo ({grifo_saldo / OGC}), el reparto ({repartido / OGC}) y el tesoro "
+                      f"({al_tesoro / OGC}) no caben en la reserva ({saldos[reserva] / OGC} OGC)")
+    saldos[reserva] -= grifo_saldo + repartido + al_tesoro + DEPOSITO_EXISTENCIAL
     saldos[grifo] = grifo_saldo
+    saldos[GVTRY] += al_tesoro
+    for _, c, v in reparto:
+        saldos[c] = v
     saldos[REVIVE] = DEPOSITO_EXISTENCIAL
 
     out = copy.deepcopy(mainnet)
@@ -273,6 +296,30 @@ def reparto_del_voto(genesis):
     return {b: v / votable for b, v in saldos.items() if b not in NO_VOTAN}, -(-votable // 10)
 
 
+def sin_mayoria(genesis):
+    """Rechazo si una sola cuenta tiene más de la mitad de lo que puede votar: entonces el DAO de la testnet
+    sería esa cuenta (David, 13-nov: «Reparte parte del voto entre testers y hermanas»)."""
+    fracciones, _ = reparto_del_voto(genesis)
+    b, f = max(fracciones.items(), key=lambda x: x[1])
+    if f > 0.5:
+        raise Rechazo(f"{a_ss58(b)} tiene el {f:.1%} de lo que puede votar: el DAO de la testnet sería esa cuenta. "
+                      f"Reparte (--reparto) o pásalo al tesoro, o di --permitir-mayoria")
+
+
+def leer_reparto(ruta):
+    """El fichero del reparto: las hermanas que votan, cuánto va a cada una, al grifo y al tesoro.
+    Devuelve (reparto [(nombre, cuenta, plancks)], grifo en plancks, al tesoro en plancks)."""
+    try:
+        with open(ruta) as f:
+            d = json.load(f)
+        por_hermana = int(d["ogc_por_hermana"]) * OGC
+        reparto = [(h["nombre"], a_bytes(h["cuenta"]), int(h.get("ogc", d["ogc_por_hermana"])) * OGC)
+                   for h in d["hermanas"]]
+        return reparto, int(d["grifo_ogc"]) * OGC, int(d["al_tesoro_ogc"]) * OGC
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Rechazo(f"el reparto {ruta} no se puede leer: {e}")
+
+
 def chain_spec(genesis, wasm, nombre, id_, protocolo, bootnodes):
     for b in bootnodes:
         if not BOOTNODE.match(b):
@@ -300,7 +347,8 @@ def preset(nodo, nombre):
 def prohibidas_de(nodo, firmador):
     salida = subprocess.run([firmador, "llaves_de_desarrollo"], capture_output=True, text=True, check=True).stdout
     del_firmador = llaves_del_firmador(salida)
-    constantes = constantes_de_desarrollo(open(FUENTE).read())
+    with open(FUENTE) as f:
+        constantes = constantes_de_desarrollo(f.read())
     # Control positivo: si el firmador no trae las constantes del runtime, el instrumento está roto.
     if not constantes or not constantes <= del_firmador:
         raise Rechazo("la lista del firmador no trae las llaves de desarrollo del runtime: instrumento roto")
@@ -349,11 +397,18 @@ def main(argv=None):
     ap.add_argument("--id", default="origin_chain_testnet")
     ap.add_argument("--protocolo", default="ogct")
     ap.add_argument("--bootnode", action="append", default=[])
+    ap.add_argument("--reparto", help="fichero JSON con las hermanas que votan, el grifo y lo que va al tesoro "
+                                      "(scripts/testnet/reparto.json); manda sobre --grifo-saldo")
+    ap.add_argument("--permitir-mayoria", action="store_true",
+                    help="deja que una sola cuenta tenga más de la mitad del voto (sólo para un ensayo)")
     a = ap.parse_args(argv)
     try:
+        reparto, grifo_saldo, al_tesoro = leer_reparto(a.reparto) if a.reparto else ((), a.grifo_saldo * OGC, 0)
         genesis = transformar(preset(a.nodo, "mainnet_genesis"), jueces_de(a.nodo, a.firmador), a_bytes(a.sudo),
                               a_bytes(a.reserva), a_bytes(a.grifo), [validador(v) for v in a.validador],
-                              a.grifo_saldo * OGC)
+                              grifo_saldo, reparto, al_tesoro)
+        if not a.permitir_mayoria:
+            sin_mayoria(genesis)
         spec = chain_spec(genesis, open(a.wasm, "rb").read(), a.nombre, a.id, a.protocolo, a.bootnode)
     except Rechazo as e:
         print(f"❌ {e}", file=sys.stderr)
@@ -362,9 +417,11 @@ def main(argv=None):
         print("⚠ sin --bootnode: los nodos de una testnet pública no tendrían cómo encontrarse. Sólo vale para "
               "un ensayo.", file=sys.stderr)
     fracciones, quorum = reparto_del_voto(genesis)
-    for b, f in sorted(fracciones.items(), key=lambda x: -x[1]):
-        if f >= 0.001:
-            print(f"   voto: {a_ss58(b)[:12]}… {f:.1%} de lo que puede votar", file=sys.stderr)
+    grupos = {"reserva": a_bytes(a.reserva), "grifo (testers)": a_bytes(a.grifo), "sudo": a_bytes(a.sudo)}
+    for que, b in grupos.items():
+        print(f"   voto: {que} {fracciones.get(b, 0):.1%} de lo que puede votar", file=sys.stderr)
+    print(f"   voto: {len(reparto)} hermanas {sum(fracciones.get(c, 0) for _, c, _ in reparto):.1%} entre todas",
+          file=sys.stderr)
     print(f"   quórum: {quorum / OGC:,.0f} OGC", file=sys.stderr)
     print(json.dumps(spec, indent=2))
     return 0

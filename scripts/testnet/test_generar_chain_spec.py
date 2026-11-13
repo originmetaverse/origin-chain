@@ -85,7 +85,7 @@ class LaGenesisDeLaTestnet(unittest.TestCase):
         self.assertLess(gen.GRIFO_SALDO, quorum, "solo, el grifo no alcanza el quórum")
 
     def test_un_grifo_mayor_que_la_reserva_se_rechaza(self):
-        with self.assertRaisesRegex(gen.Rechazo, "grifo no puede"):
+        with self.assertRaisesRegex(gen.Rechazo, "no caben en la reserva"):
             transformar(grifo_saldo=350 * M)
 
     def test_no_toca_la_genesis_de_entrada(self):
@@ -116,7 +116,8 @@ class LasLlavesDeDesarrolloNoEntran(unittest.TestCase):
 
     def test_las_constantes_de_la_fuente_real_incluyen_a_alice(self):
         # Control positivo sobre el fichero de verdad: si el regex dejara de casar, esto lo dice.
-        constantes = gen.constantes_de_desarrollo(open(gen.FUENTE).read())
+        with open(gen.FUENTE) as f:
+            constantes = gen.constantes_de_desarrollo(f.read())
         self.assertIn(ALICE, constantes)
         self.assertGreaterEqual(len(constantes), 7)
 
@@ -281,10 +282,10 @@ class ElChainSpec(unittest.TestCase):
 
 
 class ElProgramaPrincipal(unittest.TestCase):
-    def ejecutar(self, sudo):
+    def ejecutar(self, sudo, *extra):
         argv = ["--nodo", "n", "--firmador", "f", "--wasm", os.devnull, "--sudo", sudo,
                 "--reserva", "0x" + RESERVA.hex(), "--grifo", "0x" + GRIFO.hex(),
-                "--validador", f"0x{CUENTA.hex()},0x{CUENTA.hex()},0x{GRANDPA.hex()}"]
+                "--validador", f"0x{CUENTA.hex()},0x{CUENTA.hex()},0x{GRANDPA.hex()}", *extra]
         out, err = io.StringIO(), io.StringIO()
         with patch.object(gen, "preset", return_value=mainnet()), \
                 patch.object(gen, "jueces_de", return_value=JUECES), \
@@ -302,11 +303,89 @@ class ElProgramaPrincipal(unittest.TestCase):
         self.assertEqual((rc, out), (1, ""))
         self.assertIn("hexadecimal", err)
 
-    def test_con_llaves_buenas_escribe_el_chain_spec_y_avisa_sin_bootnodes(self):
+    def test_sin_reparto_se_niega_porque_la_reserva_seria_el_dao(self):
         rc, out, err = self.ejecutar("0x" + SUDO.hex())
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("el DAO de la testnet sería esa cuenta", err)
+
+    def test_con_llaves_buenas_escribe_el_chain_spec_y_avisa_sin_bootnodes(self):
+        rc, out, err = self.ejecutar("0x" + SUDO.hex(), "--permitir-mayoria")
         self.assertEqual(rc, 0)
         self.assertIn('"chainType": "Live"', out)
         self.assertIn("sin --bootnode", err)
+
+
+class ElRepartoDelVoto(unittest.TestCase):
+    """David, 13-nov: «Reparte parte del voto entre testers y hermanas»."""
+
+    def hermanas(self, n):
+        return [(f"hermana {i}", llave(f"hermana {i}"), 1 * M) for i in range(n)]
+
+    def propuesta(self, n, **cambios):
+        a = dict(grifo_saldo=10 * M, reparto=self.hermanas(n), al_tesoro=300 * M)
+        a.update(cambios)
+        return transformar(**a)
+
+    def test_lo_de_las_hermanas_y_el_tesoro_sale_de_la_reserva(self):
+        g = self.propuesta(15)
+        sal = saldos(g)
+        self.assertEqual(sal[RESERVA], 350 * M - 10 * M - 300 * M - 15 * M - gen.DEPOSITO_EXISTENCIAL)
+        self.assertEqual(sal[gen.GVTRY], 249 * M + 300 * M)
+        self.assertTrue(all(sal[c] == 1 * M for _, c, _ in self.hermanas(15)))
+        self.assertEqual(sum(sal.values()), gen.TOTAL)
+
+    def test_lo_que_va_al_tesoro_no_vota(self):
+        fracciones, quorum = gen.reparto_del_voto(self.propuesta(15))
+        self.assertNotIn(gen.GVTRY, fracciones)
+        self.assertEqual(quorum, 5_100_000 * gen.OGC, "51M pueden votar: sudo 1 + reserva 25 + grifo 10 + 15")
+
+    def test_el_quorum_se_redondea_hacia_arriba_como_en_el_runtime(self):
+        # configs.rs usa div_ceil(10). Lo que va a una hermana sale de la reserva y no cambia lo que puede
+        # votar; lo que NO va al tesoro, sí: con un planck menos al tesoro pueden votar 51M y un planck, y el
+        # quórum es 5,1M y un planck, no 5,1M.
+        _, quorum = gen.reparto_del_voto(self.propuesta(15, al_tesoro=300 * M - 1))
+        self.assertEqual(quorum, 5_100_000 * gen.OGC + 1)
+
+    def test_con_15_hermanas_nadie_tiene_la_mayoria(self):
+        gen.sin_mayoria(self.propuesta(15))
+
+    def test_con_14_la_reserva_aun_manda_y_se_niega(self):
+        with self.assertRaisesRegex(gen.Rechazo, "el DAO de la testnet sería esa cuenta"):
+            gen.sin_mayoria(self.propuesta(14))
+
+    def test_sin_reparto_la_reserva_tiene_casi_todo_y_se_niega(self):
+        with self.assertRaisesRegex(gen.Rechazo, "el DAO de la testnet sería esa cuenta"):
+            gen.sin_mayoria(transformar())
+
+    def test_la_cuenta_de_una_hermana_pasa_por_los_jueces(self):
+        casos = {"de desarrollo": (ALICE, "es una llave de desarrollo"),
+                 "de orden pequeño": (ORDEN_8, "orden pequeño"),
+                 "de baja entropía": (b"HERMANA" + b"\0" * 25, "bytes distintos")}
+        for que, (cuenta, error) in casos.items():
+            with self.subTest(que), self.assertRaisesRegex(gen.Rechazo, error):
+                self.propuesta(0, reparto=[("Mala", cuenta, M)])
+
+    def test_una_hermana_no_puede_repetir_otra_llave(self):
+        with self.assertRaisesRegex(gen.Rechazo, "repite"):
+            self.propuesta(0, reparto=[("Copia", SUDO, M)])
+        with self.assertRaisesRegex(gen.Rechazo, "repite o deja vacío"):
+            self.propuesta(0, reparto=[("Una", llave("a"), M), ("Una", llave("b"), M)])
+
+    def test_un_reparto_que_no_cabe_en_la_reserva_se_rechaza(self):
+        with self.assertRaisesRegex(gen.Rechazo, "no caben en la reserva"):
+            self.propuesta(0, al_tesoro=340 * M)
+
+    def test_el_fichero_del_repo_se_lee_y_sus_cuentas_son_validas(self):
+        reparto, grifo, tesoro = gen.leer_reparto(os.path.join(os.path.dirname(gen.__file__), "reparto.json"))
+        self.assertEqual((grifo, tesoro), (10 * M, 300 * M))
+        self.assertIn("Charon", [n for n, _, _ in reparto])
+        for nombre, cuenta, ogc in reparto:
+            self.assertEqual(ogc, 1 * M, nombre)
+            JUECES.juzgar(nombre, cuenta)
+
+    def test_un_fichero_roto_es_un_rechazo(self):
+        with self.assertRaisesRegex(gen.Rechazo, "no se puede leer"):
+            gen.leer_reparto(os.devnull)
 
 
 class LasDirecciones(unittest.TestCase):

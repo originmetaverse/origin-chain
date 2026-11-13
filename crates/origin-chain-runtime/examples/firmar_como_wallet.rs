@@ -36,6 +36,8 @@
 //!               el código es `codigo_minimo`, el mismo programa que los tests
 //!     <cuenta>: una derivación («//Bob») o 32 bytes en hex.
 //!     ORIGIN_FIRMANTE=//Bob firma como otra cuenta de desarrollo (por defecto //Alice).
+//!     ORIGIN_FIRMANTE_FICHERO=<ruta> firma con la semilla de ese fichero (la de `generar_cuenta`),
+//!     sin que pase por la línea de comandos ni por el entorno.
 //!     spec y tx: los que da `state_getRuntimeVersion`. Por defecto, los de `VERSION`
 //!     compilado. Tras un `set_code` hay que pasarlos: el wallet firma con la versión
 //!     nueva que anuncia el nodo, no con la que se compiló aquí.
@@ -54,6 +56,11 @@
 //!     verifica con MultiSignature::Ed25519 (ed25519-zebra, ZIP-215, que acepta esas llaves): una cuenta
 //!     así la firma cualquiera. No exige estar en la curva, porque una cuenta sr25519 no tiene por qué
 //!     estarlo, y una llave que no se descomprime no verifica ninguna firma ed25519
+//! generar_cuenta <ruta>                  una cuenta sr25519 nueva al azar. La semilla va SÓLO a <ruta>
+//!     (0600, carpeta 0700, nunca pisa una que exista); se imprime sólo la llave pública. Es como se
+//!     registra una hermana en el reparto del voto de la testnet pública (L-18): la semilla nunca pasa
+//!     por el chat, Palace ni git. Límite honesto: cualquier programa del usuario de esta máquina puede
+//!     leer el fichero; vale para OGC de prueba, no para dinero
 //! cuenta "<frase BIP39>" [//derivación]  llave sr25519 y dirección SS58 (42) que verá un wallet
 //!     Substrate (substrate-bip39 → mini-secret → sr25519): vectores para la wallet Origin!
 //! verificar <hex_extrinsic> <genesis_hex>  pasa la firma por el check del runtime nativo
@@ -307,7 +314,13 @@ fn llamada(nombre: &str) -> RuntimeCall {
 
 fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
     // El firmante: //Alice salvo que ORIGIN_FIRMANTE diga otra derivación de desarrollo.
-    let uri = std::env::var("ORIGIN_FIRMANTE").unwrap_or_else(|_| "//Alice".into());
+    let uri = match std::env::var("ORIGIN_FIRMANTE_FICHERO") {
+        Ok(ruta) => std::fs::read_to_string(&ruta)
+            .expect("ORIGIN_FIRMANTE_FICHERO ilegible")
+            .trim()
+            .to_string(),
+        Err(_) => std::env::var("ORIGIN_FIRMANTE").unwrap_or_else(|_| "//Alice".into()),
+    };
     let alice = sr25519::Pair::from_string(&uri, None).expect("ORIGIN_FIRMANTE inválido");
     let tx_ext: TxExtension = (
         frame_system::CheckNonZeroSender::<Runtime>::new(),
@@ -397,6 +410,33 @@ fn main() {
                 }
                 _ => println!("no"),
             }
+        }
+        "generar_cuenta" => {
+            use sp_core::crypto::Ss58Codec;
+            use std::io::Write;
+            use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+            let ruta = std::path::Path::new(args.get(2).expect("generar_cuenta <ruta de la semilla>"));
+            if let Some(dir) = ruta.parent() {
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(dir)
+                    .expect("no se puede crear la carpeta de la semilla");
+            }
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(ruta)
+                .expect("la semilla ya existe o no se puede crear: no se pisa una semilla");
+            let (par, semilla) = sr25519::Pair::generate();
+            writeln!(f, "0x{}", sp_core::hexdisplay::HexDisplay::from(&semilla))
+                .expect("no se pudo escribir la semilla");
+            println!(
+                "sr25519 publica 0x{}",
+                sp_core::hexdisplay::HexDisplay::from(&par.public().0)
+            );
+            println!("ss58 (42)       {}", par.public().to_ss58check());
         }
         "codigo_minimo" => {
             let c = codigo_minimo();
