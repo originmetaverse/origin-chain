@@ -68,9 +68,10 @@ extern crate alloc;
 #[frame_support::pallet]
 pub mod pallet {
     use frame_support::pallet_prelude::*;
-    use frame_support::traits::fungible::{Inspect, Mutate};
-    use frame_support::traits::tokens::{Fortitude, Preservation};
-    use frame_support::traits::FindAuthor;
+    use frame_support::storage::with_storage_layer;
+    use frame_support::traits::fungible::{Balanced, Credit, Inspect, Mutate};
+    use frame_support::traits::tokens::{Fortitude, Precision, Preservation};
+    use frame_support::traits::{FindAuthor, Imbalance};
     use frame_support::PalletId;
     use frame_system::pallet_prelude::*;
     use sp_runtime::traits::AccountIdConversion;
@@ -84,14 +85,14 @@ pub mod pallet {
     #[pallet::config]
     pub trait Config: frame_system::Config {
         /// Runtime event type.
-        type RuntimeEvent: From<Event<Self>>
-            + IsType<<Self as frame_system::Config>::RuntimeEvent>;
+        type RuntimeEvent: From<Event<Self>> + IsType<<Self as frame_system::Config>::RuntimeEvent>;
 
         /// Currency de la que se LIBERA (transfer desde el pool Ecosystem). El
-        /// bound `Mutate` da `transfer`; el pallet JAMÁS llama `mint_into` — el
+        /// reparto usa créditos existentes (`Balanced`) y notifica transferencias
+        /// (`Mutate`). El pallet JAMÁS llama `mint_into` — el
         /// techo duro de 1B se preserva porque la emisión mueve OGC existentes,
         /// no acuña nuevos (David 2026-07-03, Opción A).
-        type Currency: Mutate<Self::AccountId, Balance = u128>;
+        type Currency: Mutate<Self::AccountId, Balance = u128> + Balanced<Self::AccountId>;
 
         /// Cómo encontrar el autor del bloque. En el runtime se cablea con la
         /// FindAuthor de Aura (pallet_session::FindAccountFromAuthorIndex).
@@ -187,6 +188,12 @@ pub mod pallet {
             /// Nuevo estado: `true` = emisión pausada, `false` = activa.
             paused: bool,
         },
+        /// No se pudo entregar o devolver el reparto sin perder saldo. Todo el
+        /// movimiento se revierte y el saldo queda en el pool para otro bloque.
+        BlockRewardDeferred {
+            /// Reparto intentado (nunca superior a `BlockReward`).
+            reward: u128,
+        },
     }
 
     /// Errores del pallet.
@@ -234,42 +241,34 @@ pub mod pallet {
                     Preservation::Expendable,
                     Fortitude::Polite,
                 );
-                let reward = T::BlockReward::get().min(available);
+                // Si queda un resto inferior a ED después del reward, no se
+                // destruye como polvo: conservar ED y terminar en otro bloque.
+                let (reward, preservation) = if available <= T::BlockReward::get() {
+                    (available, Preservation::Expendable)
+                } else {
+                    (
+                        T::BlockReward::get().min(T::Currency::reducible_balance(
+                            &pool,
+                            Preservation::Preserve,
+                            Fortitude::Polite,
+                        )),
+                        Preservation::Preserve,
+                    )
+                };
                 if reward > 0 {
-                    let author_amount =
-                        reward.saturating_mul(T::AuthorShareBps::get() as u128) / 10_000;
-                    let treasury_amount =
-                        reward.saturating_mul(T::TreasuryShareBps::get() as u128) / 10_000;
-                    // El residual evita pérdida por redondeo de bps.
-                    let subsidy_amount = reward
-                        .saturating_sub(author_amount)
-                        .saturating_sub(treasury_amount);
-
-                    // transfer NO cambia el total issuance (redistribuye OGC
-                    // existentes del pool). Una fracción no entregable (e.g.
-                    // destino bajo ED) se QUEDA en el pool — no se pierde ni se
-                    // acuña. TotalEmitted y el evento registran SOLO lo movido.
-                    let author_moved = T::Currency::transfer(
-                        &pool,
-                        &author,
-                        author_amount,
-                        Preservation::Expendable,
-                    )
-                    .unwrap_or_default();
-                    let treasury_moved = T::Currency::transfer(
-                        &pool,
-                        &Self::treasury_account(),
-                        treasury_amount,
-                        Preservation::Expendable,
-                    )
-                    .unwrap_or_default();
-                    let subsidy_moved = T::Currency::transfer(
-                        &pool,
-                        &Self::subsidy_account(),
-                        subsidy_amount,
-                        Preservation::Expendable,
-                    )
-                    .unwrap_or_default();
+                    // Un solo retiro evita reapear la fuente entre las tres
+                    // fracciones. Un crédito que no se entregue vuelve al pool;
+                    // si esa devolución tampoco cabe, se revierte TODO.
+                    let (author_moved, treasury_moved, subsidy_moved) =
+                        match with_storage_layer(|| {
+                            Self::release(&pool, &author, reward, preservation)
+                        }) {
+                            Ok(moved) => moved,
+                            Err(_) => {
+                                Self::deposit_event(Event::BlockRewardDeferred { reward });
+                                (0, 0, 0)
+                            }
+                        };
 
                     let released = author_moved
                         .saturating_add(treasury_moved)
@@ -293,9 +292,9 @@ pub mod pallet {
                     });
                 }
             }
-            // Placeholder de weight (pendiente benchmarking real, leftover FIX-2):
-            // reads = EmissionPaused + pool balance + DepletionAnnounced; los 3
-            // transfers dominan (read+write ×2 cuentas c/u) + TotalEmitted.
+            // Estimación heredada, NO medida para la resolución de créditos y
+            // su rollback. Requiere benchmark del hook en el banco de referencia
+            // antes de activar este cambio; los pesos del extrinsic no lo cubren.
             T::DbWeight::get().reads_writes(3, 6)
         }
     }
@@ -322,6 +321,63 @@ pub mod pallet {
     }
 
     impl<T: Config> Pallet<T> {
+        fn release(
+            pool: &T::AccountId,
+            author: &T::AccountId,
+            reward: u128,
+            preservation: Preservation,
+        ) -> Result<(u128, u128, u128), DispatchError> {
+            let issuance = T::Currency::total_issuance();
+            let before = T::Currency::balance(pool);
+            let credit = T::Currency::withdraw(
+                pool,
+                reward,
+                Precision::Exact,
+                preservation,
+                Fortitude::Polite,
+            )?;
+            let (a, rest) =
+                credit.split(reward.saturating_mul(T::AuthorShareBps::get() as u128) / 10_000);
+            let (t, s) =
+                rest.split(reward.saturating_mul(T::TreasuryShareBps::get() as u128) / 10_000);
+            let mut returned = Credit::<T::AccountId, T::Currency>::zero();
+            let mut deliver = |who: &T::AccountId, c: Credit<T::AccountId, T::Currency>| {
+                let amount = c.peek();
+                if who == pool {
+                    returned.subsume(c);
+                    return 0;
+                }
+                match T::Currency::resolve(who, c) {
+                    Ok(()) => {
+                        if amount > 0 {
+                            T::Currency::done_transfer(pool, who, amount);
+                        }
+                        amount
+                    }
+                    Err(c) => {
+                        returned.subsume(c);
+                        0
+                    }
+                }
+            };
+            let moved = (
+                deliver(author, a),
+                deliver(&Self::treasury_account(), t),
+                deliver(&Self::subsidy_account(), s),
+            );
+            if returned.peek() > 0 {
+                T::Currency::resolve(pool, returned)
+                    .map_err(|_| DispatchError::Other("emission: no cabe devolver el reparto"))?;
+            }
+            ensure!(
+                T::Currency::total_issuance() == issuance
+                    && before.checked_sub(T::Currency::balance(pool))
+                        == Some(moved.0 + moved.1 + moved.2),
+                DispatchError::Other("emission: reparto no conservativo")
+            );
+            Ok(moved)
+        }
+
         /// Cuenta del pool Ecosystem (40% = 400M en génesis) — la fuente FINITA
         /// de la que se liberan las recompensas de bloque (techo duro 1B).
         pub fn ecosystem_account() -> T::AccountId {

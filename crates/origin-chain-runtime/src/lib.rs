@@ -45,6 +45,8 @@
 mod temis_spec22_tests;
 #[cfg(test)]
 mod temis_fee_tests;
+#[cfg(test)]
+mod temis_emission_tests;
 
 extern crate alloc;
 use alloc::vec::Vec;
@@ -1077,7 +1079,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 23,
+    spec_version: 24,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1238,7 +1240,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 23);
+        assert_eq!(RUNTIME_VERSION, 24);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 
