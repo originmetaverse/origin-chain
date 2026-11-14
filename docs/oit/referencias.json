@@ -1,0 +1,135 @@
+{
+  "inventory_version": "origin-oit/referencias/v1-draft-1",
+  "status": "draft_provenance_inventory_not_accepted_golden_corpus",
+  "date": "2026-11-14",
+  "author": "Eunomia",
+  "contract_candidate": "origin-oit/bytes/v1",
+  "web_repository": "Origin_Metaverse/origin-metaverse-web",
+  "web_sources": {
+    "apps/web/lib/wallet/keygen.ts": {
+      "commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+      "sha256": "739dcd3bbb1927539ce8601a6f8cb9a064ee100a050b6746d296987de4f916fe"
+    },
+    "apps/web/tests/keygen.test.ts": {
+      "commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+      "sha256": "da84e93fec8a45d8fc3bba82ea61bb355abc8551249ab5700536e2fd61345e61"
+    },
+    "apps/web/package.json": {
+      "commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+      "sha256": "c7fb59e0bb300af04d9650d246277c4eb64a181dbb3bb691196a1e5911de56dc"
+    },
+    "pnpm-lock.yaml": {
+      "commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+      "sha256": "d16eb9de6ddfed08792094c85b8fcd7c1f4ef17b96d069c1d2aad54baa094b6f"
+    }
+  },
+  "web_versions": {
+    "@scure/bip39": "1.6.0",
+    "@noble/hashes": "1.8.0",
+    "@noble/curves": "1.9.7"
+  },
+  "installed_reference_read_only": {
+    "package": "@scure/bip39",
+    "version": "1.6.0",
+    "file": "index.js",
+    "sha256": "235de6962eb13f08c4f720a95f59ebd9ceccefbbce3360fc4d147552d9c054ac",
+    "normalization_lines": [
+      49,
+      59
+    ],
+    "seed_lines": [
+      143,
+      168
+    ],
+    "execution_performed": false
+  },
+  "chain_repository": "Origin_Metaverse/arkhe-origin-chain",
+  "chain_base_commit": "523d00a30efcbd53002e3e0a81ecc486c4556616",
+  "chain_lock_sha256": "05231006b81f564565bd6f83dafad8776dc93d36b058554dee4e1ca013c0b329",
+  "chain_files": {
+    "crates/origin-chain-agent-identity/src/lib.rs": "a6a0676ab9ba84898138464511df3ffd6c3948c1d6e261e59424d7d6d7938829",
+    "crates/origin-chain-runtime/examples/firmar_como_wallet.rs": "f133b75358c3dbaf64ecca1f8e4569cc287932af22b47f423c76fc4e72d1e0b9"
+  },
+  "historical_derivation_observed": {
+    "generation_words": 24,
+    "validator_word_counts_from_reference_source": [
+      12,
+      15,
+      18,
+      21,
+      24
+    ],
+    "language": "english",
+    "preprocess": "ECMAScript trim, then NFKD in reference library; no internal whitespace collapsing",
+    "bip39_passphrase": "",
+    "bip39_seed_bytes": 64,
+    "kdf": "HKDF-SHA512",
+    "hkdf_salt_hex": "",
+    "hkdf_info_utf8": "origin-bang/ed25519/v1",
+    "hkdf_info_hex": "6f726967696e2d62616e672f656432353531392f7631",
+    "hkdf_output_bytes": 32,
+    "key_scheme": "Ed25519",
+    "portal_address": "0x + lowercase hex(public_key[32])",
+    "hd_path": null
+  },
+  "portal_candidates": [
+    {
+      "id": "irhis-1",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "bip39_passphrase": "",
+      "reported_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "evidence_status": "input_pinned_in_historical_test_not_independently_recomputed",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "irhis-2",
+      "mnemonic_public_test_only": null,
+      "bip39_passphrase": "",
+      "reported_portal_address": "0x7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f",
+      "evidence_status": "incomplete_literal_input",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "irhis-3",
+      "mnemonic_public_test_only": null,
+      "bip39_passphrase": "",
+      "reported_portal_address": "0x4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7",
+      "evidence_status": "incomplete_literal_input",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "irhis-4",
+      "mnemonic_public_test_only": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
+      "bip39_passphrase": "",
+      "reported_portal_address": "0xe49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6",
+      "evidence_status": "input_expanded_from_unambiguous_shorthand_not_independently_recomputed",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    }
+  ],
+  "sr25519_reported_references": {
+    "source": "drawer_wing_irhis_diary_81eef1a8ea814cc25f17b860",
+    "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+    "results": [
+      {
+        "derivation": "",
+        "public_key_hex": "46ebddef8cd9bb167dc30878d7113b7e168e6f0646beffd77d69d39bad76b47a",
+        "ss58": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+      },
+      {
+        "derivation": "//Alice",
+        "public_key_hex": "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+        "ss58": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
+      }
+    ],
+    "recomputed_here": false,
+    "historical_measurement_commit_and_lock": "not_reported_in_cited_diary",
+    "oracle": "crates/origin-chain-runtime/examples/firmar_como_wallet.rs cuenta"
+  },
+  "pending": {
+    "irhis_complete_literals_request": "request:46ea39e59a5e92ad",
+    "charon_ratification": null,
+    "temis_corpus_acceptance": null,
+    "independent_ed25519_derivation_reference": null,
+    "rust_oracle_recomputation": null
+  }
+}
