@@ -1,39 +1,62 @@
 {
-  "status": "candidate_independent_reference_verified_not_wrapper_acceptance",
+  "status": "candidate_historical_references_verified_not_wrapper_acceptance",
   "date": "2026-11-14",
   "author": "Eunomia",
   "chain_base_commit": "d57c0ce6e773a3558c1e97904b54d96cb5940b92",
   "python": "3.14.7",
   "python_unicode_data": "16.0.0",
   "openssl": "OpenSSL 3.6.4 25 Aug 2026 (Library: OpenSSL 3.6.4 25 Aug 2026)",
-  "reference_script_sha256": "779df6ae438f07a2d0910ca70b295c267381cfced8ed590397dab3ff5eea82c4",
-  "corpus_sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8",
-  "execution_order": "all_mutants_before_original",
+  "reference_script_sha256": "138e8dfa120416256ea6bfc9274c16deb0778a7d4114b8fdd276c0cdecbebf62",
+  "portal_script_sha256": "b4221f4a00f99663c31c4fd716e7bd2cf19c3737ef376284da0feac85092c970",
+  "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
+  "execution_order": "all_seven_mutants_before_both_original_references",
   "mutants": [
     {
+      "reference": "python",
       "name": "entropia-en-vez-de-frase",
       "exit_code": 1,
       "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
     },
     {
+      "reference": "python",
       "name": "passphrase-no-vacia",
       "exit_code": 1,
       "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
     },
     {
+      "reference": "python",
       "name": "info-distinta",
       "exit_code": 1,
       "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
     },
     {
+      "reference": "python",
       "name": "sal-no-vacia",
       "exit_code": 1,
       "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
+    },
+    {
+      "reference": "portal",
+      "name": "solo-24",
+      "exit_code": 1,
+      "assertion": "Error: AssertionError: sintetico-entropia-cero-12-palabras: entrada válida rechazada"
+    },
+    {
+      "reference": "portal",
+      "name": "colapsar-espacios",
+      "exit_code": 1,
+      "assertion": "Error: AssertionError: doble-espacio-ascii: aceptación distinta"
+    },
+    {
+      "reference": "portal",
+      "name": "trim-ampliado-nel",
+      "exit_code": 1,
+      "assertion": "Error: AssertionError: extremos-nel: aceptación distinta"
     }
   ],
-  "original_runs": 2,
-  "reproducible_output": true,
-  "result": {
+  "original_runs_per_reference": 2,
+  "reproducible_outputs": true,
+  "python_result": {
     "cases": [
       {
         "id": "irhis-1",
@@ -46,17 +69,153 @@
       {
         "id": "irhis-1-espacios-ascii",
         "public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61"
+      },
+      {
+        "id": "sintetico-entropia-cero-12-palabras",
+        "public_key_hex": "0f22e550335190adc742047690968a69ca7037307794a644240b4935197fa0ee"
+      },
+      {
+        "id": "sintetico-entropia-cero-15-palabras",
+        "public_key_hex": "5badda5806fa2b4b0b28d6e04f75b5b1b6a9332dc637329281b7e0d63961e6b7"
+      },
+      {
+        "id": "sintetico-entropia-cero-18-palabras",
+        "public_key_hex": "160f1d7926dc4f9f0452f3445606fafaa803586da07f02dbb9a58e64b6dfb536"
+      },
+      {
+        "id": "sintetico-entropia-cero-21-palabras",
+        "public_key_hex": "b460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e"
       }
     ],
-    "corpus_sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8",
+    "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
     "rfc8032_public_keys": 2,
     "status": "candidate_reference_checks_passed_not_product_acceptance"
   },
+  "portal_result": {
+    "status": "historical_node_reference_not_real_wrapper_acceptance",
+    "node": "v25.8.2",
+    "unicode": "17.0",
+    "source_commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+    "source_sha256": "739dcd3bbb1927539ce8601a6f8cb9a064ee100a050b6746d296987de4f916fe",
+    "lock_sha256": "d16eb9de6ddfed08792094c85b8fcd7c1f4ef17b96d069c1d2aad54baa094b6f",
+    "packages": {
+      "@scure/bip39": {
+        "version": "1.6.0",
+        "entry_sha256": "235de6962eb13f08c4f720a95f59ebd9ceccefbbce3360fc4d147552d9c054ac"
+      },
+      "@noble/hashes": {
+        "version": "1.8.0",
+        "entry_sha256": "02750cc9bc8f1a7716148021e3f602db0b662542e902d8c1b1107d4cdcd604dc"
+      },
+      "@noble/curves": {
+        "version": "1.9.7",
+        "entry_sha256": "33df162c066fcaef63f82118d296dcbb49ab94dc729e76c9dc5dea67f6f1da09"
+      },
+      "typescript": {
+        "version": "5.9.3",
+        "entry_sha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675"
+      }
+    },
+    "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
+    "derivations": [
+      {
+        "id": "irhis-1",
+        "address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61"
+      },
+      {
+        "id": "irhis-4",
+        "address": "0xe49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6"
+      },
+      {
+        "id": "irhis-1-espacios-ascii",
+        "address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61"
+      },
+      {
+        "id": "sintetico-entropia-cero-12-palabras",
+        "address": "0x0f22e550335190adc742047690968a69ca7037307794a644240b4935197fa0ee"
+      },
+      {
+        "id": "sintetico-entropia-cero-15-palabras",
+        "address": "0x5badda5806fa2b4b0b28d6e04f75b5b1b6a9332dc637329281b7e0d63961e6b7"
+      },
+      {
+        "id": "sintetico-entropia-cero-18-palabras",
+        "address": "0x160f1d7926dc4f9f0452f3445606fafaa803586da07f02dbb9a58e64b6dfb536"
+      },
+      {
+        "id": "sintetico-entropia-cero-21-palabras",
+        "address": "0xb460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e"
+      }
+    ],
+    "import_cases": [
+      {
+        "id": "extremos-ascii-blancos",
+        "accepted": true
+      },
+      {
+        "id": "extremos-bom",
+        "accepted": true
+      },
+      {
+        "id": "separador-nbsp",
+        "accepted": true
+      },
+      {
+        "id": "separador-narrow-nbsp",
+        "accepted": true
+      },
+      {
+        "id": "separador-ideografico",
+        "accepted": true
+      },
+      {
+        "id": "letras-fullwidth",
+        "accepted": true
+      },
+      {
+        "id": "doble-espacio-ascii",
+        "accepted": false
+      },
+      {
+        "id": "tab-interior",
+        "accepted": false
+      },
+      {
+        "id": "salto-interior",
+        "accepted": false
+      },
+      {
+        "id": "mayusculas",
+        "accepted": false
+      },
+      {
+        "id": "checksum-invalido-24",
+        "accepted": false
+      },
+      {
+        "id": "palabra-ajena",
+        "accepted": false
+      },
+      {
+        "id": "extremos-nel",
+        "accepted": false
+      },
+      {
+        "id": "extremos-zero-width-space",
+        "accepted": false
+      },
+      {
+        "id": "bom-interior",
+        "accepted": false
+      }
+    ]
+  },
   "limits": [
-    "Only public complete Irhis entries1/4 and ASCII edge-space variant",
-    "No BIP39 validation, general Unicode normalization/trim or signature validation tested",
-    "No sr25519 oracle run",
-    "No Rust, WASM-browser or installed-TS wrapper tested",
+    "Historical keygen.ts transpiled in memory under Node; not an installed TS wrapper or browser WASM",
+    "Only the 15 enumerated normalization/rejection cases; not a complete Unicode proof",
+    "Python derives the seven complete public test cases but does not implement BIP39 validation",
+    "Irhis inputs2/3 remain incomplete",
+    "No sr25519 oracle, DID or action payload execution",
     "Not Charon ratification or Temis corpus acceptance"
   ]
 }

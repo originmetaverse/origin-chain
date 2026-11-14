@@ -1,5 +1,5 @@
 {
-  "schema": "origin-oit/corpus-historico/v1-candidate-1",
+  "schema": "origin-oit/corpus-historico/v1-candidate-2",
   "status": "partial_candidate_not_accepted",
   "profile": "historical-portal-ed25519-empty-passphrase",
   "contract_candidate": "origin-oit/bytes/v1",
@@ -30,6 +30,42 @@
       "expected_public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
       "expected_source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "sintetico-entropia-cero-12-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "entropy_public_test_hex": "00000000000000000000000000000000",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "0f22e550335190adc742047690968a69ca7037307794a644240b4935197fa0ee",
+      "expected_portal_address": "0x0f22e550335190adc742047690968a69ca7037307794a644240b4935197fa0ee",
+      "expected_source": "scure1.6.0 entropyToMnemonic(entropia_cero), keygen.ts fijado en source_web_commit; verificado aparte por referencia Python/OpenSSL"
+    },
+    {
+      "id": "sintetico-entropia-cero-15-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon address",
+      "entropy_public_test_hex": "0000000000000000000000000000000000000000",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "5badda5806fa2b4b0b28d6e04f75b5b1b6a9332dc637329281b7e0d63961e6b7",
+      "expected_portal_address": "0x5badda5806fa2b4b0b28d6e04f75b5b1b6a9332dc637329281b7e0d63961e6b7",
+      "expected_source": "scure1.6.0 entropyToMnemonic(entropia_cero), keygen.ts fijado en source_web_commit; verificado aparte por referencia Python/OpenSSL"
+    },
+    {
+      "id": "sintetico-entropia-cero-18-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon agent",
+      "entropy_public_test_hex": "000000000000000000000000000000000000000000000000",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "160f1d7926dc4f9f0452f3445606fafaa803586da07f02dbb9a58e64b6dfb536",
+      "expected_portal_address": "0x160f1d7926dc4f9f0452f3445606fafaa803586da07f02dbb9a58e64b6dfb536",
+      "expected_source": "scure1.6.0 entropyToMnemonic(entropia_cero), keygen.ts fijado en source_web_commit; verificado aparte por referencia Python/OpenSSL"
+    },
+    {
+      "id": "sintetico-entropia-cero-21-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon admit",
+      "entropy_public_test_hex": "00000000000000000000000000000000000000000000000000000000",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "b460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e",
+      "expected_portal_address": "0xb460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e",
+      "expected_source": "scure1.6.0 entropyToMnemonic(entropia_cero), keygen.ts fijado en source_web_commit; verificado aparte por referencia Python/OpenSSL"
     }
   ],
   "exclusions": [
@@ -37,5 +73,116 @@
     "sr25519 oracle pending",
     "DID and signed payloads pending",
     "real wrappers and Temis acceptance pending"
+  ],
+  "previous_candidate": {
+    "commit": "d617f5f21e3fa82631b28f1183139a69defbeebf",
+    "sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8"
+  },
+  "import_cases": [
+    {
+      "id": "extremos-ascii-blancos",
+      "mnemonic_public_test_only": " \t\r\nabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art\r\n\t ",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "extremos-bom",
+      "mnemonic_public_test_only": "﻿abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art﻿",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "separador-nbsp",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "separador-narrow-nbsp",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "separador-ideografico",
+      "mnemonic_public_test_only": "abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　art",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "letras-fullwidth",
+      "mnemonic_public_test_only": "ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｒｔ",
+      "expected_valid": true,
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_effect": "same_historical_public_key"
+    },
+    {
+      "id": "doble-espacio-ascii",
+      "mnemonic_public_test_only": "abandon  abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "tab-interior",
+      "mnemonic_public_test_only": "abandon\tabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "salto-interior",
+      "mnemonic_public_test_only": "abandon\nabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "mayusculas",
+      "mnemonic_public_test_only": "ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ART",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "checksum-invalido-24",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "palabra-ajena",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon notaword",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "extremos-nel",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "extremos-zero-width-space",
+      "mnemonic_public_test_only": "​abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art​",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    },
+    {
+      "id": "bom-interior",
+      "mnemonic_public_test_only": "abandon﻿abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "expected_valid": false,
+      "expected_portal_address": null,
+      "expected_effect": "throw_before_keypair_return"
+    }
   ]
 }

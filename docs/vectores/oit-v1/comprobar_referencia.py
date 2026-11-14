@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Referencia independiente del corpus OIT histórico; no es una API de Wallet.
 
-Sólo acepta las dos frases PÚBLICAS de prueba enumeradas aquí. No carga código
+Sólo acepta las frases PÚBLICAS de prueba enumeradas aquí. No carga código
 del portal ni de origin-oit, no descarga dependencias y no imprime semillas.
 PBKDF2/HMAC usan la biblioteca estándar; OpenSSL calcula la pública Ed25519.
-Las salidas esperadas son las de Irhis, congeladas en candidatos.json.
+Las salidas esperadas se congelan desde Irhis o la referencia TS fijada.
 """
 
 import argparse
@@ -19,6 +19,12 @@ import unicodedata
 PUBLIC_TEST_MNEMONICS = {
     " ".join(["abandon"] * 23 + ["art"]),
     " ".join(["zoo"] * 23 + ["vote"]),
+    # Entradas sintéticas de entropía cero (128, 160, 192 y 224 bits),
+    # obtenidas con scure1.6.0; no sustituyen las entradas abreviadas de Irhis.
+    " ".join(["abandon"] * 11 + ["about"]),
+    " ".join(["abandon"] * 14 + ["address"]),
+    " ".join(["abandon"] * 17 + ["agent"]),
+    " ".join(["abandon"] * 20 + ["admit"]),
 }
 PKCS8_ED25519_PREFIX = bytes.fromhex("302e020100300506032b657004220420")
 SPKI_ED25519_PREFIX = bytes.fromhex("302a300506032b6570032100")
@@ -57,7 +63,7 @@ def derive_public_test(mnemonic, mutant):
     # No pretende implementar trim ECMAScript ni un validador BIP39 completo.
     text = mnemonic.strip(" ")
     if text not in PUBLIC_TEST_MNEMONICS:
-        raise ValueError("sólo se admiten las dos frases públicas de prueba")
+        raise ValueError("sólo se admiten las frases públicas de prueba enumeradas")
     text = unicodedata.normalize("NFKD", text)
     password = text.encode("utf-8")
     bip39_passphrase = b""

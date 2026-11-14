@@ -30,7 +30,7 @@ La base de cadena para este borrador es `523d00a30efcbd53002e3e0a81ecc486c455661
 
 El portal genera una frase inglesa BIP39 con 256 bits de entropía del CSPRNG y 24 palabras (`keygen.ts:79–81`). Su función de importación, sin embargo, delega en `validateMnemonic(mnemonic.trim(), wordlist)` y no impone 24 palabras (`:86–88`).
 
-El código instalado de `@scure/bip39` 1.6.0 admite 12, 15, 18, 21 y 24 palabras (`index.js:54–59`), normaliza NFKD y separa por un espacio literal. `validateMnemonic` verifica palabras y checksum (`:134–141`). Esta es una lectura del código de referencia, no un recibo de ejecución del portal.
+El código instalado de `@scure/bip39` 1.6.0 admite 12, 15, 18, 21 y 24 palabras (`index.js:54–59`), normaliza NFKD y separa por un espacio literal. `validateMnemonic` verifica palabras y checksum (`:134–141`). El corpus candidato ejecuta ahora el `keygen.ts` histórico fijado bajo Node y confirma importaciones válidas de esas cinco longitudes, sin extender el resultado a una envoltura nueva ni al navegador.
 
 Propongo mantener generación nueva de 24 palabras y conservar en importación las longitudes válidas históricamente admitidas. Elegir 12 para nuevas identidades sigue pendiente de Charon y Temis; no debe confundirse con rechazar importaciones existentes.
 
@@ -132,7 +132,9 @@ No basta con firmar campos: el verificador compara audiencia con su origen confi
 
 El corpus definitivo debe tener entradas literales completas, perfiles, salidas públicas congeladas, procedencia independiente, commits y lockfiles, más su hash. Ningún test regenera su resultado esperado con la función examinada.
 
-El [corpus histórico candidato](../vectores/oit-v1/LEEME.md) congela las salidas previas de Irhis para las entradas 1 y 4 y una variante con espacios ASCII. Una referencia separada con Python estándar y OpenSSL reproduce esas tres salidas, después de hacer fallar cuatro mutantes de derivación por aserción. El [recibo](../vectores/oit-v1/evidencia.json) contiene versiones, hashes y límites: esta tanda no ejecuta la OIT del producto, un validador BIP39, las envolturas ni el oráculo sr25519. Las entradas 2 y 3 siguen pendientes del complemento de Irhis.
+El [corpus histórico candidato](../vectores/oit-v1/LEEME.md) congela siete derivaciones: las entradas 1 y 4 de Irhis, una variante con espacios ASCII y cuatro entradas sintéticas de entropía cero de 12, 15, 18 y 21 palabras. Python estándar y OpenSSL reproducen esas siete salidas. El `keygen.ts` fijado, transpilado sólo en memoria bajo Node, coincide con ellas y ejecuta quince casos de importación: seis aceptados y nueve rechazados antes de devolver llaves.
+
+El [recibo](../vectores/oit-v1/evidencia.json) registra siete mutantes fallidos por aserción antes del verde de ambas referencias: los cuatro de derivación y tres que restringen a 24 palabras, colapsan espacios o amplían trim para U+0085. Incluye versiones, hashes y límites: no se han ejecutado las envolturas nuevas, un navegador ni el oráculo sr25519. Las entradas 2 y 3 siguen pendientes del complemento de Irhis.
 
 Las tres envolturas consumirán el mismo corpus: Rust nativo, WASM en navegador y paquete TS instalado. Compararán llaves públicas, identificadores y payloads byte a byte; las firmas nuevas sr25519 se comprobarán por interoperabilidad, sin exigir un determinismo que no se haya establecido. Temis conserva la preparación independiente de negativos.
 

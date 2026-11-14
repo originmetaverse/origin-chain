@@ -1,5 +1,5 @@
 {
-  "inventory_version": "origin-oit/referencias/v1-draft-2",
+  "inventory_version": "origin-oit/referencias/v1-draft-3",
   "status": "draft_provenance_inventory_not_accepted_golden_corpus",
   "date": "2026-11-14",
   "author": "Eunomia",
@@ -70,7 +70,8 @@
     "hkdf_output_bytes": 32,
     "key_scheme": "Ed25519",
     "portal_address": "0x + lowercase hex(public_key[32])",
-    "hd_path": null
+    "hd_path": null,
+    "validator_word_counts_execution": "confirmed_by_pinned_keygen_under_node_25.8.2_for_synthetic_public_inputs; see docs/vectores/oit-v1/evidencia.json"
   },
   "portal_candidates": [
     {
@@ -140,11 +141,29 @@
       "receipt": "docs/vectores/oit-v1/evidencia.json",
       "remaining": [
         "abbreviated inputs2/3",
-        "general normalization and BIP39 validation",
-        "real wrappers"
-      ]
+        "complete Unicode coverage",
+        "real new wrappers"
+      ],
+      "synthetic_zero_entropy_word_counts": [
+        12,
+        15,
+        18,
+        21
+      ],
+      "historical_node_import_cases": {
+        "accepts": 6,
+        "rejects": 9
+      }
     },
     "rust_oracle_recomputation": null,
     "charon_ratification_request": "request:6b3b3dc6f398269c"
+  },
+  "review_state": {
+    "charon_contract": "pending_request:6b3b3dc6f398269c",
+    "charon_landing": "pending_request:e36750bdf37ab4f4",
+    "temis": "receipt_only_not_reproduced_or_accepted",
+    "temis_receipt": "drawer_wing_eunomia_diary_97bdbfedeec8fb86ca9ccb95",
+    "irhis_complement": "pending_request:46ea39e59a5e92ad",
+    "cargo_turn": "requested_from_Pistis_request:070b35da38bbfd96; no Cargo started"
   }
 }
