@@ -48,6 +48,44 @@ fn saldos(c: &[crate::ChainAccountId; 4]) -> [u128; 4] {
     core::array::from_fn(|i| <crate::Balances as Inspect<_>>::balance(&c[i]))
 }
 
+/// El canal del consumidor (Charon): un indexador o un wallet que reconstruye
+/// los saldos sumando los eventos de Balances del bloque. Lo que mueve el
+/// reparto tiene que verse UNA vez: si un mismo pago sale como `Deposit` y
+/// además como `Transfer`, el indexador lo cuenta dos veces.
+fn movido_segun_los_eventos(c: &[crate::ChainAccountId; 4]) -> [i128; 4] {
+    use pallet_balances::Event as B;
+    let mut d = [0i128; 4];
+    let mut sumar = |quien: &crate::ChainAccountId, cuanto: u128, signo: i128| {
+        if let Some(i) = c.iter().position(|x| x == quien) {
+            d[i] += signo * cuanto as i128;
+        }
+    };
+    for e in crate::System::events() {
+        if let crate::RuntimeEvent::Balances(ev) = e.event {
+            match ev {
+                B::Transfer { from, to, amount } => {
+                    sumar(&from, amount, -1);
+                    sumar(&to, amount, 1);
+                }
+                B::Deposit { who, amount } | B::Minted { who, amount } => sumar(&who, amount, 1),
+                B::Withdraw { who, amount } | B::Burned { who, amount } => sumar(&who, amount, -1),
+                B::DustLost { account, amount } => sumar(&account, amount, -1),
+                _ => {}
+            }
+        }
+    }
+    d
+}
+
+fn cuadran_los_eventos(c: &[crate::ChainAccountId; 4], pre: [u128; 4], post: [u128; 4], que: &str) {
+    let real: [i128; 4] = core::array::from_fn(|i| post[i] as i128 - pre[i] as i128);
+    assert_eq!(
+        movido_segun_los_eventos(c),
+        real,
+        "{que}: los eventos de Balances reconstruyen [pool, autor, tesoro, subsidio]"
+    );
+}
+
 fn remanente(inicial: u128) {
     let c = preparar(inicial);
     let antes = saldos(&c);
@@ -55,10 +93,12 @@ fn remanente(inicial: u128) {
     let cap = crate::configs::EmissionBlockReward::get();
     for n in 1..=3 {
         crate::System::set_block_number(n);
+        crate::System::reset_events();
         let pre = saldos(&c);
         let acumulado = crate::Emission::total_emitted();
         <crate::Emission as Hooks<crate::BlockNumber>>::on_initialize(n);
         let post = saldos(&c);
+        cuadran_los_eventos(&c, pre, post, "remanente");
         let entregado: u128 = (1..4).map(|i| post[i] - pre[i]).sum();
         assert_eq!(
             <crate::Balances as Inspect<_>>::total_issuance(),
@@ -133,6 +173,7 @@ fn miles_de_bloques_agotan_el_pool_sin_acunar_ni_perder_saldo() {
             let emitido = crate::Emission::total_emitted();
             <crate::Emission as Hooks<crate::BlockNumber>>::on_initialize(n);
             let post = saldos(&c);
+            cuadran_los_eventos(&c, pre, post, "miles de bloques");
             let entregado: u128 = (1..4).map(|i| post[i] - pre[i]).sum();
             assert_eq!(
                 <crate::Balances as Inspect<_>>::total_issuance(),
@@ -207,6 +248,7 @@ fn si_no_cabe_devolver_una_fraccion_se_revierte_todo_el_reparto() {
         );
         assert_eq!(<crate::Balances as Inspect<_>>::total_issuance(), issuance);
         assert_eq!(crate::Emission::total_emitted(), 0);
+        cuadran_los_eventos(&c, antes, saldos(&c), "revertido");
         assert!(!crate::System::events().iter().any(|e| matches!(
             e.event,
             crate::RuntimeEvent::Balances(pallet_balances::Event::Transfer { .. })
@@ -229,7 +271,9 @@ fn las_fracciones_no_entregables_vuelven_al_pool_y_se_pueden_reintentar() {
         }
         let antes = saldos(&c);
         let issuance = <crate::Balances as Inspect<_>>::total_issuance();
+        crate::System::reset_events();
         <crate::Emission as Hooks<crate::BlockNumber>>::on_initialize(1);
+        cuadran_los_eventos(&c, antes, saldos(&c), "devolución parcial");
         let a = 4 * ed * crate::configs::EmissionAuthorShareBps::get() as u128 / 10_000;
         let t = 4 * ed * crate::configs::EmissionTreasuryShareBps::get() as u128 / 10_000;
         assert!(
@@ -248,7 +292,10 @@ fn las_fracciones_no_entregables_vuelven_al_pool_y_se_pueden_reintentar() {
             <crate::Balances as Mutate<_>>::set_balance(cuenta, ed);
         }
         let issuance = <crate::Balances as Inspect<_>>::total_issuance();
+        let pre = saldos(&c);
+        crate::System::reset_events();
         <crate::Emission as Hooks<crate::BlockNumber>>::on_initialize(3);
+        cuadran_los_eventos(&c, pre, saldos(&c), "reintento");
         assert_eq!(saldos(&c)[0], 0);
         assert_eq!(crate::Emission::total_emitted(), 4 * ed);
         assert_eq!(<crate::Balances as Inspect<_>>::total_issuance(), issuance);
@@ -256,7 +303,7 @@ fn las_fracciones_no_entregables_vuelven_al_pool_y_se_pueden_reintentar() {
 }
 
 #[test]
-fn las_transferencias_y_el_evento_registran_lo_entregado() {
+fn los_eventos_de_balances_registran_lo_entregado_una_sola_vez() {
     estado().execute_with(|| {
         let c = preparar(100 * crate::configs::OGC);
         let antes = saldos(&c);
@@ -275,21 +322,38 @@ fn las_transferencias_y_el_evento_registran_lo_entregado() {
             [a, t, reward - a - t],
             "se conservan las proporciones configuradas"
         );
-        let transferencias: alloc::vec::Vec<_> = crate::System::events()
+        // Charon: los de `Balanced`, en orden, y ningún `Transfer` que los duplique.
+        use pallet_balances::Event as B;
+        let de_balances: alloc::vec::Vec<_> = crate::System::events()
             .into_iter()
             .filter_map(|e| match e.event {
-                crate::RuntimeEvent::Balances(pallet_balances::Event::Transfer {
-                    from,
-                    to,
-                    amount,
-                }) => Some((from, to, amount)),
+                crate::RuntimeEvent::Balances(ev) => Some(ev),
                 _ => None,
             })
             .collect();
-        assert_eq!(transferencias.len(), 3);
-        for i in 1..4 {
-            assert!(transferencias.contains(&(c[0].clone(), c[i].clone(), despues[i] - antes[i])));
-        }
+        assert_eq!(
+            de_balances,
+            alloc::vec![
+                B::Withdraw {
+                    who: c[0].clone(),
+                    amount: reward
+                },
+                B::Deposit {
+                    who: c[1].clone(),
+                    amount: a
+                },
+                B::Deposit {
+                    who: c[2].clone(),
+                    amount: t
+                },
+                B::Deposit {
+                    who: c[3].clone(),
+                    amount: reward - a - t
+                },
+            ],
+            "un retiro del pool y un depósito por destinatario"
+        );
+        cuadran_los_eventos(&c, antes, despues, "reparto normal");
         crate::System::assert_has_event(crate::RuntimeEvent::Emission(
             origin_chain_emission::Event::BlockRewardReleased {
                 author: c[1].clone(),

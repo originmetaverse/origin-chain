@@ -87,9 +87,9 @@ pub mod pallet {
         /// Runtime event type.
         type RuntimeEvent: From<Event<Self>> + IsType<<Self as frame_system::Config>::RuntimeEvent>;
 
-        /// Currency de la que se LIBERA (transfer desde el pool Ecosystem). El
-        /// reparto usa créditos existentes (`Balanced`) y notifica transferencias
-        /// (`Mutate`). El pallet JAMÁS llama `mint_into` — el
+        /// Currency de la que se LIBERA (desde el pool Ecosystem). El reparto
+        /// retira un crédito existente y lo resuelve en los destinatarios
+        /// (`Balanced`). El pallet JAMÁS llama `mint_into` — el
         /// techo duro de 1B se preserva porque la emisión mueve OGC existentes,
         /// no acuña nuevos (David 2026-07-03, Opción A).
         type Currency: Mutate<Self::AccountId, Balance = u128> + Balanced<Self::AccountId>;
@@ -341,19 +341,21 @@ pub mod pallet {
             let (t, s) =
                 rest.split(reward.saturating_mul(T::TreasuryShareBps::get() as u128) / 10_000);
             let mut returned = Credit::<T::AccountId, T::Currency>::zero();
+            // Los eventos son los de `Balanced`: un `Withdraw` del pool y un
+            // `Deposit` por destinatario (y otro al pool si algo vuelve), como el
+            // reparto de comisiones de FRAME. NO se añade un `Transfer`: un
+            // indexador que suma los eventos de Balances contaría dos veces cada
+            // pago (Charon, 14-nov, medido con el runtime real).
             let mut deliver = |who: &T::AccountId, c: Credit<T::AccountId, T::Currency>| {
                 let amount = c.peek();
-                if who == pool {
+                // Lo que se pagaría al propio pool no es emisión; un crédito
+                // vacío no se resuelve, para no dejar un `Deposit` de 0.
+                if amount == 0 || who == pool {
                     returned.subsume(c);
                     return 0;
                 }
                 match T::Currency::resolve(who, c) {
-                    Ok(()) => {
-                        if amount > 0 {
-                            T::Currency::done_transfer(pool, who, amount);
-                        }
-                        amount
-                    }
+                    Ok(()) => amount,
                     Err(c) => {
                         returned.subsume(c);
                         0
