@@ -17,7 +17,7 @@ cada llave:
   - el pool og/ecosy (400M) y el vault og/gvtry (250M menos el float) se quedan como están. Son las cuentas
     sin llave de las que liberan la emisión y el tesoro: con el pool fondeado, el autor de cada bloque cobra
     (eso es lo que le faltaba a la testnet de la casa, que corre la génesis de desarrollo);
-  - el float operacional del placeholder FNDT pasa a la llave de sudo, para que pueda pagar sus comisiones;
+  - el resto del float operacional de FNDT, después de financiar revive, pasa a la llave de sudo;
   - lo de SALE, TEAM y LIQD (350M), placeholders sin llave, pasa a la RESERVA, una llave fría. Sin llave
     contarían como «puede votar» y el quórum (el 10 % de lo que puede votar) sería inalcanzable;
   - el GRIFO, la llave caliente que reparte OGC de prueba, recibe sólo --grifo-saldo (1M por defecto),
@@ -27,8 +27,8 @@ cada llave:
     El quórum es el 10 % de TODO lo que puede votar, reserva incluida: regalar OGC no basta, hay que sacarlo
     de la reserva. Se niega si una sola cuenta queda con más de la mitad del voto (salvo
     --permitir-mayoria, para un ensayo). David, 13-nov: «Reparte parte del voto entre testers y hermanas»;
-  - la cuenta de pallet-revive nace con su depósito existencial, sacado de la reserva. Si no, revive lo
-    acuña al construir la génesis y el total sería 1 000 000 000,001 OGC (medido en el E2E de L-18);
+  - conserva la cuenta de pallet-revive con el depósito existencial que mainnet financia desde FNDT
+    (L-19). No vuelve a descontarlo de la reserva. Se niega ante un preset anterior sin esa financiación;
   - los cinco validadores placeholder se cambian por los de verdad.
 Lo demás (fees, staking, revive, el multiplicador) queda igual que en mainnet. La cuenta og/cntrs, que paga
 los depósitos de los contratos (spec 23), nace sin fondos, como en mainnet: sudo la fondea antes de aprobar
@@ -207,6 +207,22 @@ class Jueces:
 
 # --- la transformación -------------------------------------------------------------------------
 
+def saldos_de_mainnet(mainnet):
+    """El preset L-19 debe traer revive financiado una sola vez dentro del 1B."""
+    saldos = {}
+    for direccion, valor in mainnet["balances"]["balances"]:
+        b = a_bytes(direccion)
+        if b in saldos:
+            raise Rechazo("la génesis de mainnet repite una cuenta de balances")
+        saldos[b] = int(valor)
+    total = sum(saldos.values())
+    if total != TOTAL:
+        raise Rechazo(f"la génesis de mainnet suma {total / OGC} OGC, no 1 000 000 000")
+    if saldos.get(REVIVE) != DEPOSITO_EXISTENCIAL:
+        raise Rechazo("la génesis de mainnet debe prefinanciar revive con exactamente su depósito existencial (L-19)")
+    return saldos
+
+
 def comprobar_roles(llaves):
     vistas = {}
     for que, b in llaves:
@@ -240,33 +256,27 @@ def transformar(mainnet, jueces, sudo, reserva, grifo, validadores, grifo_saldo=
     for que, b in llaves:
         jueces.juzgar(que, b, es_grandpa=que.endswith(" grandpa"))
 
-    destino = {ECOSY: ECOSY, GVTRY: GVTRY, FNDT: sudo, SALE: reserva, TEAM: reserva, LIQD: reserva}
-    entrada = mainnet["balances"]["balances"]
-    total = sum(int(v) for _, v in entrada)
-    if total != TOTAL:
-        raise Rechazo(f"la génesis de mainnet suma {total / OGC} OGC, no 1 000 000 000")
+    destino = {ECOSY: ECOSY, GVTRY: GVTRY, REVIVE: REVIVE,
+               FNDT: sudo, SALE: reserva, TEAM: reserva, LIQD: reserva}
     saldos = {}
-    for direccion, v in entrada:
-        b = a_bytes(direccion)
+    for b, v in saldos_de_mainnet(mainnet).items():
         if b not in destino:
-            raise Rechazo(f"la génesis de mainnet trae una cuenta que este script no conoce: {direccion}")
-        saldos[destino[b]] = saldos.get(destino[b], 0) + int(v)
+            raise Rechazo(f"la génesis de mainnet trae una cuenta que este script no conoce: {a_ss58(b)}")
+        saldos[destino[b]] = saldos.get(destino[b], 0) + v
     if saldos.get(ECOSY) != POOL:
         raise Rechazo(f"el pool og/ecosy tiene {saldos.get(ECOSY, 0) / OGC} OGC, no 400 000 000")
-    # El grifo, el reparto, lo que va al tesoro y la cuenta de revive salen de la reserva: así nadie acuña
-    # en la génesis, y la reserva conserva lo que sobre.
+    # El ED de revive ya sale de FNDT en mainnet; sólo grifo/reparto/tesoro salen de la reserva.
     repartido = sum(v for _, _, v in reparto)
     if grifo_saldo <= 0 or al_tesoro < 0:
         raise Rechazo(f"el grifo no puede tener {grifo_saldo / OGC} OGC ni el tesoro recibir {al_tesoro / OGC}")
-    if grifo_saldo + repartido + al_tesoro + DEPOSITO_EXISTENCIAL >= saldos[reserva]:
+    if grifo_saldo + repartido + al_tesoro >= saldos[reserva]:
         raise Rechazo(f"el grifo ({grifo_saldo / OGC}), el reparto ({repartido / OGC}) y el tesoro "
                       f"({al_tesoro / OGC}) no caben en la reserva ({saldos[reserva] / OGC} OGC)")
-    saldos[reserva] -= grifo_saldo + repartido + al_tesoro + DEPOSITO_EXISTENCIAL
+    saldos[reserva] -= grifo_saldo + repartido + al_tesoro
     saldos[grifo] = grifo_saldo
     saldos[GVTRY] += al_tesoro
     for _, c, v in reparto:
         saldos[c] = v
-    saldos[REVIVE] = DEPOSITO_EXISTENCIAL
 
     out = copy.deepcopy(mainnet)
     out["balances"]["balances"] = [[a_ss58(b), v] for b, v in saldos.items()]
@@ -309,7 +319,7 @@ def comprobar(genesis, mainnet, jueces):
             raise Rechazo(f"sobrevive una cuenta placeholder de mainnet: {a_ss58(b)}")
         if b[:4] != b"modl":
             jueces.juzgar("una llave de la génesis", b, es_grandpa=b in grandpas, entrada=False)
-    origen = {a_bytes(a): int(v) for a, v in mainnet["balances"]["balances"]}
+    origen = saldos_de_mainnet(mainnet)
     fijos = {ECOSY: POOL, sudo: origen[FNDT], REVIVE: DEPOSITO_EXISTENCIAL}
     for b, valor in fijos.items():
         if saldos.get(b) != valor:

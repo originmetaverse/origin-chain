@@ -25,8 +25,8 @@ WASM de verdad hace con él. Sale con código 1 en el primer fallo, sin escribir
      runtime API) son los pedidos;
   5. compara TODO el storage del bloque 0 con el de una génesis de referencia: la de mainnet, construida con
      el mismo WASM. Sólo puede diferir donde cambian las llaves (las cuentas, sudo, session, aura, grandpa y
-     el conjunto de validadores) y la emisión total (la de mainnet nace con 0,001 OGC acuñados por
-     pallet-revive; la de la testnet, con 1 000 000 000 exactos). Lo demás (fees, staking, revive, el
+     el conjunto de validadores). Mainnet y testnet deben tener emisión idéntica, 1 000 000 000 exactos
+     desde el arreglo L-19. Lo demás (fees, staking, revive, el
      multiplicador, lo que sea) tiene que ser idéntico;
   6. saca el raw (todo el storage del bloque 0), arranca otro nodo con él y exige el MISMO hash de génesis.
      El raw es el que se reparte: fija la génesis sin volver a ejecutar el GenesisBuilder en cada máquina (L-15).
@@ -44,8 +44,7 @@ from rv17_tesoro import twox128, xxh64  # noqa: E402
 
 # Dónde puede diferir la testnet de la génesis de mainnet construida con el mismo WASM, y por qué.
 PUEDEN_DIFERIR = {
-    ("System", "Account"): "las cuentas con llave de verdad, el grifo y la cuenta de revive",
-    ("Balances", "TotalIssuance"): "mainnet nace con 0,001 OGC acuñados por pallet-revive",
+    ("System", "Account"): "las cuentas con llave de verdad, el grifo y el reparto",
     ("Sudo", "Key"): "la llave de sudo",
     ("Session", "Validators"): "los validadores",
     ("Session", "QueuedKeys"): "los validadores",

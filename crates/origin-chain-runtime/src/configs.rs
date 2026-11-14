@@ -542,8 +542,8 @@ parameter_types! {
     /// contrario). El génesis de mainnet SÍ rutea el 25% de la Foundation aquí:
     /// `genesis_config_presets.rs` asigna `FOUNDATION_ALLOCATION −
     /// SUDO_OPERATIONAL_FLOAT` = **249.000.000 OGC** a esta cuenta, y solo
-    /// 1.000.000 al placeholder `FNDT`, que es el sudo_key interim y necesita
-    /// ese flotante porque el `OriginFeeAdapter` le cobra sus propios extrinsics
+    /// 1.000.000 menos el ED de revive al placeholder `FNDT`, que es el sudo_key
+    /// interim y necesita ese flotante porque el `OriginFeeAdapter` le cobra sus propios extrinsics
     /// Root. La nota anterior («hoy va a FNDT — follow-up») envejeció y habría
     /// hecho creer que la Fundación custodia el tesoro. No lo custodia: vive en
     /// una cuenta sin llave privada desde el bloque 0.

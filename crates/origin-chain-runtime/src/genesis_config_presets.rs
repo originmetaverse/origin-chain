@@ -44,6 +44,7 @@ use crate::{
 };
 use alloc::vec;
 use alloc::vec::Vec;
+use frame_support::traits::fungible::Inspect;
 use origin_chain_types::{HardwareTier, SubscriptionTier};
 use sp_genesis_builder::PresetId;
 use sp_runtime::traits::AccountIdConversion;
@@ -78,7 +79,8 @@ pub const EXCHANGE_LIQUIDITY_ALLOCATION: Balance = 50_000_000_u128 * Ogc::ONE;
 /// extrinsics Root durante el interim pre-sunset (set de keys reales, seed del
 /// council, transición a governance) — el `OriginFeeAdapter` cobra al firmante,
 /// así que un sudo_key con balance 0 quedaría inoperante desde el bloque 0.
-/// `vault + float == FOUNDATION_ALLOCATION` ⇒ la suma 1B no cambia. Monto exacto
+/// El ED de revive sale de este float (L-19): `vault + FNDT + revive == FOUNDATION_ALLOCATION`.
+/// La suma 1B no cambia. Monto exacto
 /// ratificado por David pre-launch Q1 2027.
 pub const SUDO_OPERATIONAL_FLOAT: Balance = 1_000_000_u128 * Ogc::ONE;
 
@@ -391,6 +393,14 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
     // extrinsics Root pre-sunset (el OriginFeeAdapter cobra al firmante; un sudo_key
     // con balance 0 quedaría inoperante). `vault + float == FOUNDATION_ALLOCATION`.
     let vault_allocation: Balance = FOUNDATION_ALLOCATION - SUDO_OPERATIONAL_FLOAT;
+    // L-19: revive 0.10.1 acuña su ED en génesis si su cuenta no existe.
+    // Lo financiamos dentro del reparto, desde el float, antes de construir storage.
+    let revive_account = pallet_revive::Pallet::<crate::Runtime>::account_id();
+    let revive_ed = crate::Balances::minimum_balance();
+    let sudo_float = SUDO_OPERATIONAL_FLOAT
+        .checked_sub(revive_ed)
+        .filter(|resto| *resto >= revive_ed)
+        .expect("el float debe cubrir el ED de revive y conservar viva la cuenta de sudo");
 
     // 5 initial validators canonical Pi 5 placeholders (Dream House Studios + universities).
     let validators = vec![
@@ -406,7 +416,8 @@ pub fn mainnet_genesis_config_genesis() -> RuntimeGenesisConfig {
         vec![
             (ecosystem_pool, ECOSYSTEM_ALLOCATION),
             (governance_vault, vault_allocation), // grueso del 25% → vault og/gvtry (DAO-governed)
-            (foundation_treasury.clone(), SUDO_OPERATIONAL_FLOAT), // float fees del sudo_key (FNDT)
+            (foundation_treasury.clone(), sudo_float), // float menos el ED de revive
+            (revive_account, revive_ed),
             (public_sale, PUBLIC_SALE_ALLOCATION),
             (founding_team, FOUNDING_TEAM_ALLOCATION),
             (exchange_liquidity, EXCHANGE_LIQUIDITY_ALLOCATION),
@@ -563,7 +574,10 @@ mod tests {
             .find(|(acc, _)| *acc == sudo_key)
             .map(|(_, bal)| *bal)
             .expect("el sudo_key debe estar endowed (si no, queda inoperante)");
-        assert_eq!(sudo_balance, SUDO_OPERATIONAL_FLOAT);
+        assert_eq!(
+            sudo_balance,
+            SUDO_OPERATIONAL_FLOAT - crate::Balances::minimum_balance()
+        );
         assert!(
             sudo_balance > 0,
             "sudo_key con balance 0 = no paga fees = inoperante"
@@ -579,6 +593,64 @@ mod tests {
             total, GENESIS_SUPPLY,
             "el split vault/float preserva la suma 1B"
         );
+    }
+
+    #[test]
+    fn mainnet_estado_construido_tiene_emision_exacta_de_mil_millones() {
+        use frame_support::traits::fungible::Inspect;
+        let json = get_preset(&PresetId::from(PRESET_MAINNET_GENESIS)).expect("preset mainnet");
+        sp_io::TestExternalities::new_empty().execute_with(|| {
+            frame_support::genesis_builder_helper::build_state::<RuntimeGenesisConfig>(json)
+                .expect("mainnet construye estado");
+            assert_eq!(
+                crate::Balances::total_issuance(),
+                GENESIS_SUPPLY,
+                "construir la génesis no puede acuñar el ED de revive fuera del reparto"
+            );
+            assert_eq!(
+                crate::Balances::balance(&pallet_revive::Pallet::<crate::Runtime>::account_id()),
+                crate::Balances::minimum_balance(),
+                "revive nace con su ED financiado dentro del 1B"
+            );
+        });
+    }
+
+    #[test]
+    fn mainnet_financia_revive_una_sola_vez_desde_el_float() {
+        use frame_support::traits::fungible::Inspect;
+        let cfg = mainnet_genesis_config_genesis();
+        let revive = pallet_revive::Pallet::<crate::Runtime>::account_id();
+        let ed = crate::Balances::minimum_balance();
+        let entradas: Vec<_> = cfg
+            .balances
+            .balances
+            .iter()
+            .filter(|(a, _)| *a == revive)
+            .collect();
+        assert_eq!(
+            entradas.len(),
+            1,
+            "una única entrada de revive en el preset"
+        );
+        assert_eq!(entradas[0].1, ed);
+        let sudo = cfg.sudo.key.expect("sudo mainnet");
+        let float = cfg
+            .balances
+            .balances
+            .iter()
+            .find(|(a, _)| *a == sudo)
+            .expect("float")
+            .1;
+        assert_eq!(float + ed, SUDO_OPERATIONAL_FLOAT);
+        let vault: ChainAccountId = GovernanceTreasuryPalletId::get().into_account_truncating();
+        let vault_balance = cfg
+            .balances
+            .balances
+            .iter()
+            .find(|(a, _)| *a == vault)
+            .expect("vault")
+            .1;
+        assert_eq!(vault_balance + float + ed, FOUNDATION_ALLOCATION);
     }
 
     #[test]
@@ -761,12 +833,8 @@ mod tests {
         });
 
         for (preset, votable, quorum) in [
-            // 1B + ED emitidos; no votan el pool (400M) ni el vault (249M).
-            (
-                PRESET_MAINNET_GENESIS,
-                351_000_000 * ogc + ed,
-                35_100_000 * ogc + ed / 10,
-            ),
+            // 1B exacto: el ED de revive ya está dentro del float; ambos votan.
+            (PRESET_MAINNET_GENESIS, 351_000_000 * ogc, 35_100_000 * ogc),
             // 100M de Alice + el ED de revive.
             (
                 PRESET_DEVELOPMENT,

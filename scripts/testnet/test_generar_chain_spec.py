@@ -45,8 +45,10 @@ def mainnet():
     lugar = gen.a_ss58(b"\xca\xfe" + b"\0" * 30)
     return {
         "balances": {"balances": [
-            [gen.a_ss58(gen.ECOSY), 400 * M], [gen.a_ss58(gen.GVTRY), 249 * M], [gen.a_ss58(gen.FNDT), 1 * M],
+            [gen.a_ss58(gen.ECOSY), 400 * M], [gen.a_ss58(gen.GVTRY), 249 * M],
+            [gen.a_ss58(gen.FNDT), M - gen.DEPOSITO_EXISTENCIAL],
             [gen.a_ss58(gen.SALE), 150 * M], [gen.a_ss58(gen.TEAM), 150 * M], [gen.a_ss58(gen.LIQD), 50 * M],
+            [gen.a_ss58(gen.REVIVE), gen.DEPOSITO_EXISTENCIAL],
         ], "devAccounts": None},
         "sudo": {"key": gen.a_ss58(gen.FNDT)},
         "session": {"keys": [[lugar, lugar, {"aura": lugar, "grandpa": lugar}]], "nonAuthorityKeys": []},
@@ -66,11 +68,24 @@ def saldos(genesis):
 
 
 class LaGenesisDeLaTestnet(unittest.TestCase):
+    def test_conserva_el_ed_ya_financiado_desde_fndt_sin_cobrarlo_a_la_reserva(self):
+        # L-19: el preset nuevo financia revive desde FNDT; el generador no vuelve a pagarlo.
+        m = mainnet()
+        try:
+            g = transformar(mainnet=m)
+        except gen.Rechazo as e:
+            self.fail(f"el generador debe admitir el preset L-19 con revive prefinanciado: {e}")
+        sal = saldos(g)
+        self.assertEqual(sal[SUDO], M - gen.DEPOSITO_EXISTENCIAL)
+        self.assertEqual(sal[RESERVA], 350 * M - gen.GRIFO_SALDO)
+        self.assertEqual(sal[gen.REVIVE], gen.DEPOSITO_EXISTENCIAL)
+        self.assertEqual(sum(sal.values()), gen.TOTAL)
+
     def test_conserva_el_pool_y_el_vault_y_pone_las_llaves_de_verdad(self):
         g = transformar()
         self.assertEqual(saldos(g), {
-            gen.ECOSY: 400 * M, gen.GVTRY: 249 * M, SUDO: 1 * M, GRIFO: gen.GRIFO_SALDO,
-            RESERVA: 350 * M - gen.GRIFO_SALDO - gen.DEPOSITO_EXISTENCIAL, gen.REVIVE: gen.DEPOSITO_EXISTENCIAL,
+            gen.ECOSY: 400 * M, gen.GVTRY: 249 * M, SUDO: M - gen.DEPOSITO_EXISTENCIAL, GRIFO: gen.GRIFO_SALDO,
+            RESERVA: 350 * M - gen.GRIFO_SALDO, gen.REVIVE: gen.DEPOSITO_EXISTENCIAL,
         })
         self.assertEqual(sum(saldos(g).values()), gen.TOTAL)
         self.assertEqual(gen.a_bytes(g["sudo"]["key"]), SUDO)
@@ -207,6 +222,32 @@ class LasLlavesNoSeRepiten(unittest.TestCase):
 
 
 class SiLaGenesisDeMainnetCambiaSeNiega(unittest.TestCase):
+    def test_sin_revive_o_con_otro_saldo_se_niega_aunque_el_total_se_conserve(self):
+        for saldo in (None, 0, gen.DEPOSITO_EXISTENCIAL - 1, gen.DEPOSITO_EXISTENCIAL + 1):
+            with self.subTest(saldo=saldo):
+                m = mainnet()
+                entrada = m["balances"]["balances"]
+                fndt = next(a for a in entrada if gen.a_bytes(a[0]) == gen.FNDT)
+                revive = next(a for a in entrada if gen.a_bytes(a[0]) == gen.REVIVE)
+                fndt[1] += revive[1] - (saldo or 0)
+                if saldo is None:
+                    entrada.remove(revive)
+                else:
+                    revive[1] = saldo
+                self.assertEqual(sum(v for _, v in entrada), gen.TOTAL)
+                with self.assertRaisesRegex(gen.Rechazo, "prefinanciar revive"):
+                    transformar(mainnet=m)
+
+    def test_revive_duplicado_no_se_fusiona_aunque_el_total_se_conserve(self):
+        m = mainnet()
+        entrada = m["balances"]["balances"]
+        revive = next(a for a in entrada if gen.a_bytes(a[0]) == gen.REVIVE)
+        revive[1] -= 1
+        entrada.append([revive[0], 1])
+        self.assertEqual(sum(v for _, v in entrada), gen.TOTAL)
+        with self.assertRaisesRegex(gen.Rechazo, "mainnet repite una cuenta"):
+            transformar(mainnet=m)
+
     def test_si_no_suma_mil_millones(self):
         m = mainnet()
         m["balances"]["balances"][3][1] += 1
@@ -329,7 +370,7 @@ class ElRepartoDelVoto(unittest.TestCase):
     def test_lo_de_las_hermanas_y_el_tesoro_sale_de_la_reserva(self):
         g = self.propuesta(15)
         sal = saldos(g)
-        self.assertEqual(sal[RESERVA], 350 * M - 10 * M - 300 * M - 15 * M - gen.DEPOSITO_EXISTENCIAL)
+        self.assertEqual(sal[RESERVA], 350 * M - 10 * M - 300 * M - 15 * M)
         self.assertEqual(sal[gen.GVTRY], 249 * M + 300 * M)
         self.assertTrue(all(sal[c] == 1 * M for _, c, _ in self.hermanas(15)))
         self.assertEqual(sum(sal.values()), gen.TOTAL)

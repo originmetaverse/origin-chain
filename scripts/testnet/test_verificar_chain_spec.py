@@ -89,7 +89,8 @@ class GuardasDelFichero(unittest.TestCase):
 
 
 class FronterasDeLosFicheros(unittest.TestCase):
-    def ejecutar(self, cambiar_spec=False, cambiar_raw=False, raw_incorrecto=False, salida_previa=False):
+    def ejecutar(self, cambiar_spec=False, cambiar_raw=False, raw_incorrecto=False, salida_previa=False,
+                 emision_referencia_distinta=False):
         # Sólo se dobla el proceso/RPC y la construcción de storage del nodo. Los
         # pasos de comprobar fichero, diferencias, :code y exportación son reales.
         with tempfile.TemporaryDirectory(prefix="origin-auditoria-") as d:
@@ -127,12 +128,20 @@ class FronterasDeLosFicheros(unittest.TestCase):
                 self.assertEqual(metodo, "chain_getBlockHash")
                 return "0xotro" if url == "nodo-2" and raw_incorrecto else "0xverificado"
 
+            def storage(url, _hash):
+                estado = dict(top)
+                clave = "0x" + ver.twox128("Balances") + ver.twox128("TotalIssuance")
+                valor = gen.TOTAL + (gen.DEPOSITO_EXISTENCIAL
+                                     if emision_referencia_distinta and url == "nodo-1" else 0)
+                estado[clave] = "0x" + valor.to_bytes(16, "little").hex()
+                return estado
+
             with patch.object(gen, "preset", return_value=datos.mainnet()), \
                     patch.object(gen, "jueces_de", return_value=datos.JUECES), \
                     patch.object(ver, "arrancar", side_effect=arrancar), \
                     patch.object(ver, "apagar"), \
                     patch.object(ver, "comprobar_estado", return_value="0xverificado"), \
-                    patch.object(ver, "storage", return_value=top), \
+                    patch.object(ver, "storage", side_effect=storage), \
                     patch.object(ver, "rpc", side_effect=rpc), \
                     patch("urllib.request.urlopen", side_effect=AssertionError("HTTP prohibido")), \
                     patch("subprocess.Popen", side_effect=AssertionError("procesos prohibidos")), \
@@ -164,6 +173,11 @@ class FronterasDeLosFicheros(unittest.TestCase):
     def test_un_hash_raw_distinto_conserva_una_entrega_anterior(self):
         salida, _, _ = self.ejecutar(raw_incorrecto=True, salida_previa=True)
         self.assertIsNone(salida)
+
+    def test_la_emision_de_mainnet_y_testnet_debe_coincidir_exactamente(self):
+        salida, arrancados, _ = self.ejecutar(emision_referencia_distinta=True)
+        self.assertIsNone(salida, "no se exporta raw si mainnet todavía acuña un ED de más")
+        self.assertEqual(len(arrancados), 2, "se rechaza antes de arrancar el raw")
 
     def test_sin_interferencias_exporta_la_genesis_comprobada(self):
         salida, _, observados = self.ejecutar()
