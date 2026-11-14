@@ -1,0 +1,41 @@
+{
+  "schema": "origin-oit/corpus-historico/v1-candidate-1",
+  "status": "partial_candidate_not_accepted",
+  "profile": "historical-portal-ed25519-empty-passphrase",
+  "contract_candidate": "origin-oit/bytes/v1",
+  "source_web_commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
+  "source_web_lock_sha256": "d16eb9de6ddfed08792094c85b8fcd7c1f4ef17b96d069c1d2aad54baa094b6f",
+  "public_test_inputs_only": true,
+  "cases": [
+    {
+      "id": "irhis-1",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "irhis-4",
+      "mnemonic_public_test_only": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "e49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6",
+      "expected_portal_address": "0xe49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6",
+      "expected_source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    },
+    {
+      "id": "irhis-1-espacios-ascii",
+      "mnemonic_public_test_only": "  abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art  ",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
+      "expected_source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+    }
+  ],
+  "exclusions": [
+    "abbreviated Irhis inputs 2 and 3",
+    "sr25519 oracle pending",
+    "DID and signed payloads pending",
+    "real wrappers and Temis acceptance pending"
+  ]
+}

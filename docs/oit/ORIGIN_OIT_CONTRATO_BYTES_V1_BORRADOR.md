@@ -73,6 +73,8 @@ La dirección `0x` del portal es la llave pública Ed25519 codificada; el portal
 
 La cadena ya calcula un DID de 32 bytes con `blake3::derive_key("origin/identity/v1", public_key_ed25519)` en `crates/origin-chain-agent-identity/src/lib.rs:74–111`. Propongo reutilizar esa definición y sus vectores de paridad cuando Charon ratifique su exposición para OIT; no inventar un prefijo textual DID ni convertir la dirección histórica en otro identificador en silencio. No se registra por este hecho una identidad de persona en AgentIdentity.
 
+La rotación existente conserva el DID de nacimiento y cambia su autoridad (`lib.rs:583–593`); no recalcula la identidad a partir de cada llave nueva. Propongo conservar esa separación también al diseñar la recuperación.
+
 Las APIs deben distinguir por tipo y esquema: llave OIT Ed25519, dirección histórica del portal, identificador derivado y cuenta de valor sr25519. Que varias ocupen 32 bytes no permite intercambiarlas.
 
 ## 5 Cuenta de valor aditiva
@@ -128,7 +130,9 @@ No basta con firmar campos: el verificador compara audiencia con su origen confi
 
 [referencias.json](referencias.json) es un inventario de procedencia y candidatos, no el corpus aceptado. Sólo el primer mnemónico histórico está escrito completo en la prueba fijada; el cuarto se expande sin ambigüedad de `zoo ×23 vote`. Los candidatos 2 y 3 permanecen incompletos porque Irhis los abrevia con puntos suspensivos. No los relleno por semejanza con otro vector.
 
-El corpus definitivo debe tener entradas literales completas, perfiles, salidas públicas congeladas, procedencia independiente, commits y lockfiles, más su hash. Ningún test regenera su resultado esperado con la función examinada. Las cuatro salidas reportadas por Irhis no son todavía una referencia criptográfica independiente del código TS que las produjo.
+El corpus definitivo debe tener entradas literales completas, perfiles, salidas públicas congeladas, procedencia independiente, commits y lockfiles, más su hash. Ningún test regenera su resultado esperado con la función examinada.
+
+El [corpus histórico candidato](../vectores/oit-v1/LEEME.md) congela las salidas previas de Irhis para las entradas 1 y 4 y una variante con espacios ASCII. Una referencia separada con Python estándar y OpenSSL reproduce esas tres salidas, después de hacer fallar cuatro mutantes de derivación por aserción. El [recibo](../vectores/oit-v1/evidencia.json) contiene versiones, hashes y límites: esta tanda no ejecuta la OIT del producto, un validador BIP39, las envolturas ni el oráculo sr25519. Las entradas 2 y 3 siguen pendientes del complemento de Irhis.
 
 Las tres envolturas consumirán el mismo corpus: Rust nativo, WASM en navegador y paquete TS instalado. Compararán llaves públicas, identificadores y payloads byte a byte; las firmas nuevas sr25519 se comprobarán por interoperabilidad, sin exigir un determinismo que no se haya establecido. Temis conserva la preparación independiente de negativos.
 

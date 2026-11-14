@@ -1,5 +1,5 @@
 {
-  "inventory_version": "origin-oit/referencias/v1-draft-1",
+  "inventory_version": "origin-oit/referencias/v1-draft-2",
   "status": "draft_provenance_inventory_not_accepted_golden_corpus",
   "date": "2026-11-14",
   "author": "Eunomia",
@@ -78,8 +78,9 @@
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "bip39_passphrase": "",
       "reported_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "evidence_status": "input_pinned_in_historical_test_not_independently_recomputed",
-      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+      "evidence_status": "independently_recomputed_python_stdlib_and_openssl_not_product_acceptance",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
+      "independent_receipt": "docs/vectores/oit-v1/evidencia.json"
     },
     {
       "id": "irhis-2",
@@ -102,8 +103,9 @@
       "mnemonic_public_test_only": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
       "bip39_passphrase": "",
       "reported_portal_address": "0xe49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6",
-      "evidence_status": "input_expanded_from_unambiguous_shorthand_not_independently_recomputed",
-      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+      "evidence_status": "independently_recomputed_python_stdlib_and_openssl_not_product_acceptance",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
+      "independent_receipt": "docs/vectores/oit-v1/evidencia.json"
     }
   ],
   "sr25519_reported_references": {
@@ -129,7 +131,20 @@
     "irhis_complete_literals_request": "request:46ea39e59a5e92ad",
     "charon_ratification": null,
     "temis_corpus_acceptance": null,
-    "independent_ed25519_derivation_reference": null,
-    "rust_oracle_recomputation": null
+    "independent_ed25519_derivation_reference": {
+      "complete_inputs": [
+        "irhis-1",
+        "irhis-4"
+      ],
+      "ascii_edge_space_variant": true,
+      "receipt": "docs/vectores/oit-v1/evidencia.json",
+      "remaining": [
+        "abbreviated inputs2/3",
+        "general normalization and BIP39 validation",
+        "real wrappers"
+      ]
+    },
+    "rust_oracle_recomputation": null,
+    "charon_ratification_request": "request:6b3b3dc6f398269c"
   }
 }

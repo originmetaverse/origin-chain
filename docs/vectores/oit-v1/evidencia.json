@@ -1,0 +1,62 @@
+{
+  "status": "candidate_independent_reference_verified_not_wrapper_acceptance",
+  "date": "2026-11-14",
+  "author": "Eunomia",
+  "chain_base_commit": "d57c0ce6e773a3558c1e97904b54d96cb5940b92",
+  "python": "3.14.7",
+  "python_unicode_data": "16.0.0",
+  "openssl": "OpenSSL 3.6.4 25 Aug 2026 (Library: OpenSSL 3.6.4 25 Aug 2026)",
+  "reference_script_sha256": "779df6ae438f07a2d0910ca70b295c267381cfced8ed590397dab3ff5eea82c4",
+  "corpus_sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8",
+  "execution_order": "all_mutants_before_original",
+  "mutants": [
+    {
+      "name": "entropia-en-vez-de-frase",
+      "exit_code": 1,
+      "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
+    },
+    {
+      "name": "passphrase-no-vacia",
+      "exit_code": 1,
+      "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
+    },
+    {
+      "name": "info-distinta",
+      "exit_code": 1,
+      "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
+    },
+    {
+      "name": "sal-no-vacia",
+      "exit_code": 1,
+      "assertion": "AssertionError: irhis-1: la pública difiere del esperado congelado"
+    }
+  ],
+  "original_runs": 2,
+  "reproducible_output": true,
+  "result": {
+    "cases": [
+      {
+        "id": "irhis-1",
+        "public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61"
+      },
+      {
+        "id": "irhis-4",
+        "public_key_hex": "e49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6"
+      },
+      {
+        "id": "irhis-1-espacios-ascii",
+        "public_key_hex": "00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61"
+      }
+    ],
+    "corpus_sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8",
+    "rfc8032_public_keys": 2,
+    "status": "candidate_reference_checks_passed_not_product_acceptance"
+  },
+  "limits": [
+    "Only public complete Irhis entries1/4 and ASCII edge-space variant",
+    "No BIP39 validation, general Unicode normalization/trim or signature validation tested",
+    "No sr25519 oracle run",
+    "No Rust, WASM-browser or installed-TS wrapper tested",
+    "Not Charon ratification or Temis corpus acceptance"
+  ]
+}
