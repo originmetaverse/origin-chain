@@ -5,6 +5,9 @@
   "grifo_ogc": 10000000,
   "ogc_por_hermana": 1000000,
   "hermanas": [
-    {"nombre": "Charon", "cuenta": "5GpV5U8BVPQSohp75L1EvPBnH33iiEwzBoHDRi81LbCja9hX"}
+    {"nombre": "Charon", "cuenta": "5GpV5U8BVPQSohp75L1EvPBnH33iiEwzBoHDRi81LbCja9hX"},
+    {"nombre": "Irhis", "cuenta": "5DemAXhWAM9UosAnkaygQa81RXxEqM6EmzG3m1DVnz9YJ3KF"},
+    {"nombre": "Phanes", "cuenta": "5DLYCEAqSd8LEd7RakKU5m93M9pnYDSghvUJwdMwyzrVJZhw"},
+    {"nombre": "Sussi", "cuenta": "5GYtUuyZkjbq3B2S8LumW45KsZaogyQdN3PcN2ndWgsJ9WQF"}
   ]
 }
