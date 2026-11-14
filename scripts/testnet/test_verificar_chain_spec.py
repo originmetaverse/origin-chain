@@ -262,6 +262,27 @@ class ElNodoQueRespondeEsElArrancado(unittest.TestCase):
         with self.assertRaisesRegex(ver.Falla, "no anunció su identidad"):
             self.arrancar("… sin identidad\n")
 
+    def test_si_el_nodo_muere_el_fallo_trae_su_error_aunque_se_borre_el_log(self):
+        """Charon, 14-nov: el E2E borra su carpeta al salir, y «mira <log>» apuntaba a un fichero que ya
+        no existía. El error del nodo tiene que viajar en el propio mensaje."""
+        with tempfile.TemporaryDirectory(prefix="origin-auditoria-") as d:
+            log = Path(d) / "nodo.log"
+            proc = Mock()
+            proc.poll.return_value = 1
+            proc.returncode = 1
+
+            def popen(*args, **kwargs):
+                log.write_text("arranque\nError: Development wasm not available\n")
+                return proc
+
+            with patch.object(ver, "puerto_libre", return_value=True), \
+                    patch.object(ver.subprocess, "Popen", side_effect=popen):
+                with self.assertRaises(ver.Falla) as r:
+                    ver.arrancar("nodo", ["--dev"], 1, 2, str(log))
+        self.assertIn("salió con código 1", str(r.exception))
+        self.assertIn("Error: Development wasm not available", str(r.exception))
+        self.assertEqual(ver.cola(str(log)), "", "sin log no hay cola, y no se rompe")
+
 
 if __name__ == "__main__":
     unittest.main()

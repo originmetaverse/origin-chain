@@ -189,7 +189,8 @@ def ensayo(sin_pool, pool_pequeno=False):
             if cabeza(url) >= B:
                 break
             if validador.poll() is not None:
-                falla("el validador se cayó; mira " + os.path.join(tmp, "validador.log"))
+                falla("el validador se cayó; mira " + os.path.join(tmp, "validador.log")
+                      + ver.cola(os.path.join(tmp, "validador.log")))
             time.sleep(1)
         else:
             falla(f"el validador no llegó al bloque {B} en 4 minutos (va por #{cabeza(url)})")

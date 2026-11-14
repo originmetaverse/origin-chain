@@ -87,6 +87,17 @@ def puerto_libre(puerto):
     return True
 
 
+def cola(log, n=8):
+    """Las últimas líneas del log, dentro del propio mensaje de fallo: la carpeta temporal se borra al
+    salir, y un «mira <log>» apuntaría a un fichero que ya no existe (Charon, 14-nov)."""
+    try:
+        with open(log, "rb") as f:
+            lineas = f.read().decode("utf-8", "replace").splitlines()[-n:]
+    except OSError:
+        return ""
+    return "".join(f"\n   │ {linea}" for linea in lineas)
+
+
 def arrancar(nodo, args, rpc_puerto, p2p_puerto, log):
     """Arranca `nodo run <args>` en esos puertos y devuelve (proceso, url) cuando el RPC que responde es
     el SUYO: su peer id es el que su log anuncia."""
@@ -100,7 +111,7 @@ def arrancar(nodo, args, rpc_puerto, p2p_puerto, log):
     url = f"http://127.0.0.1:{rpc_puerto}"
     for _ in range(180):
         if proc.poll() is not None:
-            raise Falla(f"el nodo salió con código {proc.returncode}; mira {log}")
+            raise Falla(f"el nodo salió con código {proc.returncode}; mira {log}{cola(log)}")
         try:
             par = rpc(url, "system_localPeerId")
         except Exception:
@@ -116,13 +127,13 @@ def arrancar(nodo, args, rpc_puerto, p2p_puerto, log):
             time.sleep(0.25)
         if not anunciado:
             apagar(proc)
-            raise Falla(f"el nodo no anunció su identidad en el log en 10 s; mira {log}")
+            raise Falla(f"el nodo no anunció su identidad en el log en 10 s; mira {log}{cola(log)}")
         if anunciado.group(1) != par:
             apagar(proc)
-            raise Falla(f"en {url} responde {par}, que no es el nodo arrancado ({anunciado.group(1)}); mira {log}")
+            raise Falla(f"en {url} responde {par}, que no es el nodo arrancado ({anunciado.group(1)}); mira {log}{cola(log)}")
         return proc, url
     apagar(proc)
-    raise Falla(f"el nodo no abrió su RPC en 90 s; mira {log}")
+    raise Falla(f"el nodo no abrió su RPC en 90 s; mira {log}{cola(log)}")
 
 
 def apagar(p):
