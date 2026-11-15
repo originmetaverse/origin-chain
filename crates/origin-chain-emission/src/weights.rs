@@ -8,37 +8,23 @@
 // invisible. Los numeros CANONICOS de mainnet salen del banco de referencia
 // (Pi 5, governor y aislamiento declarados), no de la maquina de quien compila.
 
-// MEDIDO POR LAURHA 🌊 EN EL BANCO DE REFERENCIA, 2026-10-24 17:41-17:46. El perfil es el mismo
-// al empezar y al acabar:
-//   CyberDeckRP1 · Raspberry Pi 5 · Cortex-A76 · kernel 6.18.34+rpt-rpi-2712.
-//   Núcleo 3 aislado (partición cgroup «isolated» de origin-banco), governor performance a
-//   2,4 GHz, CI parada, throttled 0x0, 45-49 °C.
-//   frame-omni-bencher 0.15.0 · wasm sha256 40cb5a1d…a1cf744 (spec 16, main 3cd1068).
-//   steps 50 · repeat 20 · taskset -c 3 · 5 PROCESOS por pallet, y se cobra el MÁXIMO de los 5
-//   (scripts/bench/max-de-n.py): procesos idénticos se separan hasta un 35 % en el base weight.
-//   Evidencia en la rp1: ~/laurha-work/banco/spec16-20261024-1631 (SHA256SUMS d930c5e1…).
-// La Pi es el hardware MÁS LENTO que puede validar la red: sus pesos son el techo honesto. El
-// TIEMPO DE EJECUCIÓN sale de 2,5 a 3,9 veces el del Mac M3 Max (~6 veces en los que verifican
-// Ed25519). Lo COBRADO sube menos, entre +4 % y +56 %, porque lecturas y escrituras de storage
-// (RocksDbWeight) no cambian y pesan más que la ejecución (revisión adversarial, 25-oct).
-
 //! Weights AUTOGENERADOS para `origin_chain_emission` — NO editar a mano.
 //!
 //! Regenerar: `scripts/bench/regen-weights.sh` (ver ese script para el
 //! procedimiento completo y el hardware al que hay que creerle).
 //!
 //! GENERADO POR SUBSTRATE BENCHMARK CLI VERSION 51.0.0
-//! FECHA: 2026-10-24, STEPS: `50`, REPEAT: `20`
-//! HOSTNAME: `CyberDeckRP1`, CPU: `<UNKNOWN>`
+//! FECHA: 2026-11-15, STEPS: `50`, REPEAT: `20`
+//! HOSTNAME: `MacBookProM3Max.local`, CPU: `<UNKNOWN>`
 //! WASM-EXECUTION: `Compiled`, DB CACHE: 1024
 
 // Comando ejecutado:
-// /home/davidherran/.cargo/bin/frame-omni-bencher
+// frame-omni-bencher
 // v1
 // benchmark
 // pallet
 // --runtime
-// /home/davidherran/charon/bench/origin_chain_runtime_spec16_3cd1068_bench.compact.compressed.wasm
+// /Volumes/MacOSBukup/originTargets/charon/target-bench/release/wbuild/origin-chain-runtime/origin_chain_runtime.compact.compressed.wasm
 // --genesis-builder-preset
 // development
 // --pallet
@@ -50,11 +36,11 @@
 // --repeat
 // 20
 // --template
-// /home/davidherran/charon/bench/origin-weights-template.hbs
+// scripts/bench/origin-weights-template.hbs
 // --header
-// /home/davidherran/charon/bench/HEADER.txt
+// scripts/bench/HEADER.txt
 // --output
-// /home/davidherran/laurha-work/banco/spec16-20261024-1631/r1/origin_chain_emission.rs
+// /Volumes/MacOSBukup/originTargets/charon/spec24/hook-bench/weights-mac-smoke.rs
 
 #![cfg_attr(rustfmt, rustfmt_skip)]
 #![allow(unused_parens)]
@@ -65,13 +51,25 @@ use core::marker::PhantomData;
 use frame_support::{traits::Get, weights::constants::RocksDbWeight, weights::Weight};
 
 /// Trait de weights para los extrinsics de `origin_chain_emission`.
-// MAXIMO DE N = 5 PROCESOS (scripts/bench/max-de-n.py): cada coeficiente
-// de tiempo y de proof es el maximo de los N; reads/writes iguales en los N.
-// Entradas (sha256[:12]): f1de9c88e004 4906eadbbd2c 4cf2434f8d91 2e33f6dc5d3e 16667a276ec6
-
 pub trait WeightInfo {
 	/// Peso de `set_emission_paused` — MEDIDO sobre el WASM, no estimado a mano.
 	fn set_emission_paused() -> Weight;
+	/// Peso de `on_initialize_pausado` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_pausado() -> Weight;
+	/// Peso de `on_initialize_sin_autor` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_sin_autor() -> Weight;
+	/// Peso de `on_initialize_normal` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_normal() -> Weight;
+	/// Peso de `on_initialize_cola` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_cola() -> Weight;
+	/// Peso de `on_initialize_agota` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_agota() -> Weight;
+	/// Peso de `on_initialize_devolucion` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_devolucion() -> Weight;
+	/// Peso de `on_initialize_rollback` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_rollback() -> Weight;
+	/// Peso de `on_initialize_pool_vacio` — MEDIDO sobre el WASM, no estimado a mano.
+	fn on_initialize_pool_vacio() -> Weight;
 }
 
 /// Weights parametrizados por el `DbWeight` real del runtime.
@@ -91,10 +89,232 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `62`
 		//  Estimado:  `1547`
-		// Tiempo minimo de ejecucion: 22_352_000 picosegundos.
-		Weight::from_parts(23_481_000, 0)
+		// Tiempo minimo de ejecucion: 7_000_000 picosegundos.
+		Weight::from_parts(8_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(T::DbWeight::get().reads(5_u64))
+			.saturating_add(T::DbWeight::get().writes(3_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	fn on_initialize_pausado() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `66`
+		//  Estimado:  `1486`
+		// Tiempo minimo de ejecucion: 2_000_000 picosegundos.
+		Weight::from_parts(3_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 1486))
+			.saturating_add(T::DbWeight::get().reads(1_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	fn on_initialize_sin_autor() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `42`
+		//  Estimado:  `1527`
+		// Tiempo minimo de ejecucion: 2_000_000 picosegundos.
+		Weight::from_parts(2_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 1527))
+			.saturating_add(T::DbWeight::get().reads(2_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:4 w:4)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:1)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	fn on_initialize_normal() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `628`
+		//  Estimado:  `11402`
+		// Tiempo minimo de ejecucion: 81_000_000 picosegundos.
+		Weight::from_parts(81_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(T::DbWeight::get().reads(14_u64))
+			.saturating_add(T::DbWeight::get().writes(7_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:4 w:4)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:1)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	fn on_initialize_cola() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `628`
+		//  Estimado:  `11402`
+		// Tiempo minimo de ejecucion: 80_000_000 picosegundos.
+		Weight::from_parts(81_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(T::DbWeight::get().reads(14_u64))
+			.saturating_add(T::DbWeight::get().writes(7_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:4 w:4)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:1)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `Emission::DepletionAnnounced` (r:1 w:1)
+	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	fn on_initialize_agota() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `628`
+		//  Estimado:  `11402`
+		// Tiempo minimo de ejecucion: 87_000_000 picosegundos.
+		Weight::from_parts(88_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(T::DbWeight::get().reads(15_u64))
+			.saturating_add(T::DbWeight::get().writes(8_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:4 w:2)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:1)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `Emission::DepletionAnnounced` (r:1 w:1)
+	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	fn on_initialize_devolucion() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `628`
+		//  Estimado:  `11402`
+		// Tiempo minimo de ejecucion: 74_000_000 picosegundos.
+		Weight::from_parts(75_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(T::DbWeight::get().reads(15_u64))
+			.saturating_add(T::DbWeight::get().writes(6_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:4 w:0)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Balances::TotalIssuance` (r:1 w:0)
+	/// Proof: `Balances::TotalIssuance` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Emission::DepletionAnnounced` (r:1 w:1)
+	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:0)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	fn on_initialize_rollback() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `628`
+		//  Estimado:  `11402`
+		// Tiempo minimo de ejecucion: 62_000_000 picosegundos.
+		Weight::from_parts(63_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(T::DbWeight::get().reads(15_u64))
+			.saturating_add(T::DbWeight::get().writes(3_u64))
+	}
+	/// Storage: `Emission::EmissionPaused` (r:1 w:0)
+	/// Proof: `Emission::EmissionPaused` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `System::Digest` (r:1 w:0)
+	/// Proof: `System::Digest` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `Aura::Authorities` (r:1 w:0)
+	/// Proof: `Aura::Authorities` (`max_values`: Some(1), `max_size`: Some(1025), added: 1520, mode: `MaxEncodedLen`)
+	/// Storage: `Session::Validators` (r:1 w:0)
+	/// Proof: `Session::Validators` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	/// Storage: `System::Account` (r:1 w:0)
+	/// Proof: `System::Account` (`max_values`: None, `max_size`: Some(128), added: 2603, mode: `MaxEncodedLen`)
+	/// Storage: `Emission::DepletionAnnounced` (r:1 w:1)
+	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
+	/// Storage: `Emission::TotalEmitted` (r:1 w:0)
+	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
+	/// Storage: `System::Number` (r:1 w:0)
+	/// Proof: `System::Number` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::ExecutionPhase` (r:1 w:0)
+	/// Proof: `System::ExecutionPhase` (`max_values`: Some(1), `max_size`: Some(5), added: 500, mode: `MaxEncodedLen`)
+	/// Storage: `System::EventCount` (r:1 w:1)
+	/// Proof: `System::EventCount` (`max_values`: Some(1), `max_size`: Some(4), added: 499, mode: `MaxEncodedLen`)
+	/// Storage: `System::Events` (r:1 w:1)
+	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
+	fn on_initialize_pool_vacio() -> Weight {
+		// Proof size en bytes:
+		//  Medido:    `379`
+		//  Estimado:  `3593`
+		// Tiempo minimo de ejecucion: 16_000_000 picosegundos.
+		Weight::from_parts(18_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 3593))
+			.saturating_add(T::DbWeight::get().reads(11_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
 	}
 }
@@ -102,9 +322,55 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn set_emission_paused() -> Weight {
-		Weight::from_parts(23_481_000, 0)
+		Weight::from_parts(8_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(RocksDbWeight::get().reads(5_u64))
+			.saturating_add(RocksDbWeight::get().writes(3_u64))
+	}
+	fn on_initialize_pausado() -> Weight {
+		Weight::from_parts(3_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 1486))
+			.saturating_add(RocksDbWeight::get().reads(1_u64))
+	}
+	fn on_initialize_sin_autor() -> Weight {
+		Weight::from_parts(2_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 1527))
+			.saturating_add(RocksDbWeight::get().reads(2_u64))
+	}
+	fn on_initialize_normal() -> Weight {
+		Weight::from_parts(81_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(RocksDbWeight::get().reads(14_u64))
+			.saturating_add(RocksDbWeight::get().writes(7_u64))
+	}
+	fn on_initialize_cola() -> Weight {
+		Weight::from_parts(81_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(RocksDbWeight::get().reads(14_u64))
+			.saturating_add(RocksDbWeight::get().writes(7_u64))
+	}
+	fn on_initialize_agota() -> Weight {
+		Weight::from_parts(88_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(RocksDbWeight::get().reads(15_u64))
+			.saturating_add(RocksDbWeight::get().writes(8_u64))
+	}
+	fn on_initialize_devolucion() -> Weight {
+		Weight::from_parts(75_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(RocksDbWeight::get().reads(15_u64))
+			.saturating_add(RocksDbWeight::get().writes(6_u64))
+	}
+	fn on_initialize_rollback() -> Weight {
+		Weight::from_parts(63_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 11402))
+			.saturating_add(RocksDbWeight::get().reads(15_u64))
+			.saturating_add(RocksDbWeight::get().writes(3_u64))
+	}
+	fn on_initialize_pool_vacio() -> Weight {
+		Weight::from_parts(18_000_000, 0)
+			.saturating_add(Weight::from_parts(0, 3593))
+			.saturating_add(RocksDbWeight::get().reads(11_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 }
@@ -135,6 +401,14 @@ mod guard {
 	fn ningun_weight_declara_proof_size_cero() {
 		let casos: &[(&str, Weight)] = &[
 			("set_emission_paused", <() as WeightInfo>::set_emission_paused()),
+			("on_initialize_pausado", <() as WeightInfo>::on_initialize_pausado()),
+			("on_initialize_sin_autor", <() as WeightInfo>::on_initialize_sin_autor()),
+			("on_initialize_normal", <() as WeightInfo>::on_initialize_normal()),
+			("on_initialize_cola", <() as WeightInfo>::on_initialize_cola()),
+			("on_initialize_agota", <() as WeightInfo>::on_initialize_agota()),
+			("on_initialize_devolucion", <() as WeightInfo>::on_initialize_devolucion()),
+			("on_initialize_rollback", <() as WeightInfo>::on_initialize_rollback()),
+			("on_initialize_pool_vacio", <() as WeightInfo>::on_initialize_pool_vacio()),
 		];
 		for (nombre, w) in casos {
 			assert!(

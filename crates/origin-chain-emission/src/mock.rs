@@ -36,16 +36,40 @@ impl frame_system::Config for Test {
 impl pallet_balances::Config for Test {
     type AccountStore = System;
     type Balance = u128;
+    /// 10 y no el 1 del preludio: con un ED de 1, ninguna parte del reparto puede quedarse por
+    /// debajo del ED sin ser 0, y los caminos de devolución y de rollback del hook no existirían
+    /// en el mock (sí en el runtime, con un ED de 0,001 OGC). Lo exigen sus benchmarks.
+    type ExistentialDeposit = frame_support::traits::ConstU128<10>;
 }
 
-/// FindAuthor de prueba: devuelve siempre ALICE como autor del bloque.
+/// El pre-digest que deja el mock para decir «este bloque no tiene autor».
+pub const SIN_AUTOR: sp_runtime::ConsensusEngineId = *b"nadi";
+
+/// FindAuthor de prueba: ALICE es la autora del bloque, salvo que el digest traiga
+/// [`SIN_AUTOR`] (lo que pone el benchmark del camino sin autor).
 pub struct MockFindAuthor;
 impl FindAuthor<AccountId32> for MockFindAuthor {
-    fn find_author<'a, I>(_digests: I) -> Option<AccountId32>
+    fn find_author<'a, I>(digests: I) -> Option<AccountId32>
     where
         I: 'a + IntoIterator<Item = (sp_runtime::ConsensusEngineId, &'a [u8])>,
     {
+        if digests.into_iter().any(|(id, _)| id == SIN_AUTOR) {
+            return None;
+        }
         Some(AccountId32::new([1u8; 32]))
+    }
+}
+
+/// El ayudante de benchmarks del mock: la autora es ALICE, y «sin autor» es [`SIN_AUTOR`].
+#[cfg(feature = "runtime-benchmarks")]
+pub struct MockAutor;
+#[cfg(feature = "runtime-benchmarks")]
+impl crate::BenchmarkHelper<AccountId32> for MockAutor {
+    fn preparar_autor() -> AccountId32 {
+        author()
+    }
+    fn sin_autor() {
+        System::deposit_log(sp_runtime::DigestItem::PreRuntime(SIN_AUTOR, Vec::new()));
     }
 }
 
@@ -69,6 +93,8 @@ impl crate::Config for Test {
     type TreasuryPalletId = TreasuryPid;
     type SubsidyPalletId = SubsidyPid;
     type WeightInfo = ();
+    #[cfg(feature = "runtime-benchmarks")]
+    type BenchmarkHelper = MockAutor;
 }
 
 /// Cuenta del pool Ecosystem (fuente finita de la emisión).

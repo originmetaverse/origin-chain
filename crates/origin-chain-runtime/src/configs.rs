@@ -707,6 +707,31 @@ impl origin_chain_emission::Config for Runtime {
     // Pesos medidos en el banco de referencia (la Pi 5, certificados de Laurha): ver la
     // cabecera de su weights.rs.
     type WeightInfo = origin_chain_emission::weights::SubstrateWeight<Runtime>;
+    #[cfg(feature = "runtime-benchmarks")]
+    type BenchmarkHelper = AutorAuraParaBenchmarks;
+}
+
+/// Para los benchmarks del hook de la emisión: el `FindAuthor` real (Aura → Session) sólo encuentra
+/// autor si el bloque trae el pre-digest de Aura. Lo deja con el slot 0, que en la génesis de
+/// benchmarks (un validador) es el validador 0, y devuelve su cuenta. Así el benchmark mide la
+/// liberación con la búsqueda de autor que paga cada bloque de verdad, lecturas incluidas.
+#[cfg(feature = "runtime-benchmarks")]
+pub struct AutorAuraParaBenchmarks;
+#[cfg(feature = "runtime-benchmarks")]
+impl origin_chain_emission::BenchmarkHelper<ChainAccountId> for AutorAuraParaBenchmarks {
+    fn preparar_autor() -> ChainAccountId {
+        use parity_scale_codec::Encode;
+        frame_system::Pallet::<Runtime>::deposit_log(sp_runtime::DigestItem::PreRuntime(
+            sp_consensus_aura::AURA_ENGINE_ID,
+            sp_consensus_aura::Slot::from(0u64).encode(),
+        ));
+        pallet_session::Validators::<Runtime>::get()
+            .first()
+            .cloned()
+            .expect("la génesis de los benchmarks trae al menos un validador")
+    }
+    /// Un bloque de benchmark empieza sin digest: no hay nada que quitar.
+    fn sin_autor() {}
 }
 
 // ============================================================

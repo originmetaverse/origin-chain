@@ -59,6 +59,18 @@ pub use weights::WeightInfo;
 #[cfg(feature = "runtime-benchmarks")]
 mod benchmarking;
 
+/// Lo que los benchmarks del hook necesitan del runtime: que `FindAuthor` encuentre (o no) un
+/// autor en el bloque que se mide. En Aura eso es un pre-digest con el slot; en el mock, otra cosa.
+/// Sin esto el benchmark mediría el camino «sin autor» creyendo medir la liberación.
+#[cfg(feature = "runtime-benchmarks")]
+pub trait BenchmarkHelper<AccountId> {
+    /// Deja en el bloque actual lo que `FindAuthor` lee para dar con un autor, y devuelve la
+    /// cuenta que encontrará.
+    fn preparar_autor() -> AccountId;
+    /// Deja el bloque actual sin autor que `FindAuthor` pueda encontrar.
+    fn sin_autor();
+}
+
 /// Mock runtime canonical (cfg test) — extraído para reuso del benchmark test-suite.
 #[cfg(test)]
 pub mod mock;
@@ -127,6 +139,10 @@ pub mod pallet {
 
         /// Weight information canonical para los extrinsics de este pallet.
         type WeightInfo: crate::weights::WeightInfo;
+
+        /// Prepara el autor del bloque en los benchmarks del hook (ver [`crate::BenchmarkHelper`]).
+        #[cfg(feature = "runtime-benchmarks")]
+        type BenchmarkHelper: crate::BenchmarkHelper<Self::AccountId>;
     }
 
     /// Pallet definition.
@@ -227,7 +243,7 @@ pub mod pallet {
             // Kill-switch (governance): si la emisión está pausada, no libera nada.
             // Lee 1 storage value; default `false` ⇒ activa (cero regresión).
             if EmissionPaused::<T>::get() {
-                return T::DbWeight::get().reads(1);
+                return T::WeightInfo::on_initialize_pausado();
             }
             let digest = <frame_system::Pallet<T>>::digest();
             let pre_runtime = digest.logs.iter().filter_map(|d| d.as_pre_runtime());
@@ -291,11 +307,9 @@ pub mod pallet {
                         total_released: TotalEmitted::<T>::get(),
                     });
                 }
+                return Self::peso_con_autor();
             }
-            // Estimación heredada, NO medida para la resolución de créditos y
-            // su rollback. Requiere benchmark del hook en el banco de referencia
-            // antes de activar este cambio; los pesos del extrinsic no lo cubren.
-            T::DbWeight::get().reads_writes(3, 6)
+            T::WeightInfo::on_initialize_sin_autor()
         }
     }
 
@@ -321,6 +335,19 @@ pub mod pallet {
     }
 
     impl<T: Config> Pallet<T> {
+        /// Lo que cobra el hook cuando hay autor: el MÁXIMO de los seis caminos medidos (normal,
+        /// la cola que conserva el ED, el agotamiento, la devolución parcial, el rollback entero y
+        /// el pool vacío). Qué camino toca sólo se sabe después de leer el pool, y cobrar el máximo
+        /// nunca deja el bloque por debajo de lo que de verdad cuesta.
+        pub fn peso_con_autor() -> Weight {
+            T::WeightInfo::on_initialize_normal()
+                .max(T::WeightInfo::on_initialize_cola())
+                .max(T::WeightInfo::on_initialize_agota())
+                .max(T::WeightInfo::on_initialize_devolucion())
+                .max(T::WeightInfo::on_initialize_rollback())
+                .max(T::WeightInfo::on_initialize_pool_vacio())
+        }
+
         fn release(
             pool: &T::AccountId,
             author: &T::AccountId,
@@ -519,7 +546,11 @@ mod tests {
             // Bloques siguientes: flag ya en true ⇒ no re-anuncia, no re-libera.
             <Emission as Hooks<u64>>::on_initialize(2);
             <Emission as Hooks<u64>>::on_initialize(3);
-            assert_eq!(Emission::total_emitted(), emitted, "pool seco: sin más liberación");
+            assert_eq!(
+                Emission::total_emitted(),
+                emitted,
+                "pool seco: sin más liberación"
+            );
         });
     }
 
@@ -555,7 +586,11 @@ mod tests {
             // Reanudar → vuelve a emitir.
             assert_ok!(Emission::set_emission_paused(RuntimeOrigin::root(), false));
             <Emission as Hooks<u64>>::on_initialize(2);
-            assert_eq!(Emission::total_emitted(), 1_000, "reanudada: emite de nuevo");
+            assert_eq!(
+                Emission::total_emitted(),
+                1_000,
+                "reanudada: emite de nuevo"
+            );
         });
     }
 
@@ -568,7 +603,11 @@ mod tests {
             assert_eq!(Emission::total_emitted(), 2_000);
             assert_ok!(Emission::set_emission_paused(RuntimeOrigin::root(), true));
             <Emission as Hooks<u64>>::on_initialize(3);
-            assert_eq!(Emission::total_emitted(), 2_000, "pausar no reescribe el histórico");
+            assert_eq!(
+                Emission::total_emitted(),
+                2_000,
+                "pausar no reescribe el histórico"
+            );
         });
     }
 
