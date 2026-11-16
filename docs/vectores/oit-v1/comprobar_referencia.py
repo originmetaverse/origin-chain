@@ -19,6 +19,8 @@ import unicodedata
 PUBLIC_TEST_MNEMONICS = {
     " ".join(["abandon"] * 23 + ["art"]),
     " ".join(["zoo"] * 23 + ["vote"]),
+    "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+    "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
     # Entradas sintéticas de entropía cero (128, 160, 192 y 224 bits),
     # obtenidas con scure1.6.0; no sustituyen las entradas abreviadas de Irhis.
     " ".join(["abandon"] * 11 + ["about"]),

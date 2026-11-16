@@ -1,15 +1,16 @@
 {
-  "status": "candidate_historical_references_verified_not_wrapper_acceptance",
-  "date": "2026-11-14",
+  "status": "candidate_references_conditional_contract_not_product_acceptance",
+  "date": "2026-11-15",
   "author": "Eunomia",
-  "chain_base_commit": "d57c0ce6e773a3558c1e97904b54d96cb5940b92",
+  "chain_base_commit": "4fa3e0e40108378937efa3d9fb293956ae0da118",
   "python": "3.14.7",
   "python_unicode_data": "16.0.0",
   "openssl": "OpenSSL 3.6.4 25 Aug 2026 (Library: OpenSSL 3.6.4 25 Aug 2026)",
-  "reference_script_sha256": "138e8dfa120416256ea6bfc9274c16deb0778a7d4114b8fdd276c0cdecbebf62",
-  "portal_script_sha256": "b4221f4a00f99663c31c4fd716e7bd2cf19c3737ef376284da0feac85092c970",
-  "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
-  "execution_order": "all_seven_mutants_before_both_original_references",
+  "reference_script_sha256": "895aa0deebdb2fa82b67f8980eeda020603ff0743f2fce3b509d11d234fff283",
+  "portal_script_sha256": "8cdfbb7e670b3530f6fb358138ec4a506d3f91ae3eb9ab45f1b354eeab8088a4",
+  "value_script_sha256": "6ce636e692dd8a9a36b928e58da7ef0ecc30241cd14564f46249462f23e82a76",
+  "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
+  "execution_order": "all_nine_mutants_before_all_three_original_references",
   "mutants": [
     {
       "reference": "python",
@@ -52,6 +53,18 @@
       "name": "trim-ampliado-nel",
       "exit_code": 1,
       "assertion": "Error: AssertionError: extremos-nel: aceptación distinta"
+    },
+    {
+      "reference": "value",
+      "name": "saltar-puerta-comun",
+      "exit_code": 1,
+      "assertion": "AssertionError: doble-espacio-ascii: cuenta de valor emitida tras rechazo OIT"
+    },
+    {
+      "reference": "value",
+      "name": "usar-oit-para-valor",
+      "exit_code": 1,
+      "assertion": "AssertionError: irhis-1: cuenta de valor distinta de la congelada"
     }
   ],
   "original_runs_per_reference": 2,
@@ -85,9 +98,17 @@
       {
         "id": "sintetico-entropia-cero-21-palabras",
         "public_key_hex": "b460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e"
+      },
+      {
+        "id": "irhis-2",
+        "public_key_hex": "7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f"
+      },
+      {
+        "id": "irhis-3",
+        "public_key_hex": "4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7"
       }
     ],
-    "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
+    "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
     "rfc8032_public_keys": 2,
     "status": "candidate_reference_checks_passed_not_product_acceptance"
   },
@@ -116,7 +137,7 @@
         "entry_sha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675"
       }
     },
-    "corpus_sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309",
+    "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
     "derivations": [
       {
         "id": "irhis-1",
@@ -145,77 +166,256 @@
       {
         "id": "sintetico-entropia-cero-21-palabras",
         "address": "0xb460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e"
+      },
+      {
+        "id": "irhis-2",
+        "address": "0x7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f"
+      },
+      {
+        "id": "irhis-3",
+        "address": "0x4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7"
       }
     ],
     "import_cases": [
       {
         "id": "extremos-ascii-blancos",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "extremos-bom",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "separador-nbsp",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "separador-narrow-nbsp",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "separador-ideografico",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "letras-fullwidth",
-        "accepted": true
+        "accepted": true,
+        "canonical_public_test_mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
       },
       {
         "id": "doble-espacio-ascii",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "tab-interior",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "salto-interior",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "mayusculas",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "checksum-invalido-24",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "palabra-ajena",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "extremos-nel",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "extremos-zero-width-space",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
       },
       {
         "id": "bom-interior",
-        "accepted": false
+        "accepted": false,
+        "canonical_public_test_mnemonic": null
+      }
+    ]
+  },
+  "value_result": {
+    "binary_sha256": "587c13427cf206965fb69f2561a74ae1eb944cfc84b164cb42fea25e86069ae7",
+    "cargo_invoked": false,
+    "common_gate_cases": [
+      {
+        "id": "extremos-ascii-blancos",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "extremos-bom",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "separador-nbsp",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "separador-narrow-nbsp",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "separador-ideografico",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "letras-fullwidth",
+        "oit_accepted": true,
+        "value_derivation_calls": 1
+      },
+      {
+        "id": "doble-espacio-ascii",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "tab-interior",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "salto-interior",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "mayusculas",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "checksum-invalido-24",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "palabra-ajena",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "extremos-nel",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "extremos-zero-width-space",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      },
+      {
+        "id": "bom-interior",
+        "oit_accepted": false,
+        "value_derivation_calls": 0
+      }
+    ],
+    "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
+    "raw_double_space_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+    "raw_rust_parser_accepts_double_space": true,
+    "status": "existing_oracle_and_reference_gate_not_origin_oit_product",
+    "value_cases": [
+      {
+        "id": "irhis-1",
+        "public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+        "ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+      },
+      {
+        "id": "irhis-4",
+        "public_key_hex": "ac278e15c7356d5478765c9c227d67c68cb5e12e0443d394dffef7f1098b2f7c",
+        "ss58": "5FxRqtCz6oPkgG3fA7WkT6bvpcECwye2kVDD6ifiagBs6ZiW"
+      },
+      {
+        "id": "sintetico-entropia-cero-12-palabras",
+        "public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+        "ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+      },
+      {
+        "id": "sintetico-entropia-cero-15-palabras",
+        "public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+        "ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+      },
+      {
+        "id": "sintetico-entropia-cero-18-palabras",
+        "public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+        "ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+      },
+      {
+        "id": "sintetico-entropia-cero-21-palabras",
+        "public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+        "ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+      },
+      {
+        "id": "irhis-2",
+        "public_key_hex": "5294e5a4859a235bed10b8a38cf5e832f1a2b560c36533a36200fc4cba1ad171",
+        "ss58": "5Dvz1qwrSmKZkD82LgS7mrsgJSQMExLp3eZHHwfm7MqKs3nd"
+      },
+      {
+        "id": "irhis-3",
+        "public_key_hex": "4eab83894737b0e8f94c9e277b95bf1436ab44b2c847ca0bd23ffa6f027a0314",
+        "ss58": "5DqrYQvokrzYkioJSFc6RWd2gnBibZSsKALyXZV3XJ1V8rAv"
+      },
+      {
+        "id": "substrate-dev-base",
+        "public_key_hex": "46ebddef8cd9bb167dc30878d7113b7e168e6f0646beffd77d69d39bad76b47a",
+        "ss58": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+      },
+      {
+        "id": "substrate-dev-alice",
+        "public_key_hex": "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+        "ss58": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
+      },
+      {
+        "id": "ruta-dura-1",
+        "public_key_hex": "b606fc73f57f03cdb4c932d475ab426043e429cecc2ffff0d2672b0df8398c48",
+        "ss58": "5GBNeWRhZc2jXu7D55rBimKYDk8PGk8itRYFTPfC8RJLKG5o"
+      },
+      {
+        "id": "ruta-dura-2",
+        "public_key_hex": "46f136b564e1fad55031404dd84e5cd3fa76bfe7cc7599b39d38fd06663bbc0a",
+        "ss58": "5Dfis6XL8J2P6JHUnUtArnFWndn62SydeP8ee8sG2ky9nfm9"
+      },
+      {
+        "id": "ruta-vault-polkadot",
+        "public_key_hex": "f606519cb8726753885cd4d0f518804a69a5e0badf36fee70feadd8044081730",
+        "ss58": "5HdHWkvPFBLd57XgZTVN2WFxaHmrswAmhSrTipd75EKww1af"
+      },
+      {
+        "id": "ruta-vault-kusama",
+        "public_key_hex": "64a31235d4bf9b37cfed3afa8aa60754675f9c4915430454d365c05112784d05",
+        "ss58": "5ELf63sLmQmefuWXAwFSHPSnpb2FyEof23QcCDxLz9YQ8dCv"
       }
     ]
   },
   "limits": [
-    "Historical keygen.ts transpiled in memory under Node; not an installed TS wrapper or browser WASM",
-    "Only the 15 enumerated normalization/rejection cases; not a complete Unicode proof",
-    "Python derives the seven complete public test cases but does not implement BIP39 validation",
-    "Irhis inputs2/3 remain incomplete",
-    "No sr25519 oracle, DID or action payload execution",
-    "Not Charon ratification or Temis corpus acceptance"
+    "R1 gate is reference orchestration, not implemented origin-oit",
+    "Historical TS runs under Node, not browser or new wrappers",
+    "Identified prebuilt oracle binary; source/lock reference recorded but no attested reproducible build",
+    "No action signing, transfer, RPC or key export",
+    "Conditional Charon sections2-7; final hash/triple and Temis acceptance pending"
   ]
 }

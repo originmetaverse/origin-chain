@@ -1,5 +1,5 @@
 {
-  "inventory_version": "origin-oit/referencias/v1-draft-3",
+  "inventory_version": "origin-oit/referencias/v1-draft-4",
   "status": "draft_provenance_inventory_not_accepted_golden_corpus",
   "date": "2026-11-14",
   "author": "Eunomia",
@@ -21,6 +21,10 @@
     "pnpm-lock.yaml": {
       "commit": "64dbe95f96cc9afb22ca8afcb5d1d0c98e77a61a",
       "sha256": "d16eb9de6ddfed08792094c85b8fcd7c1f4ef17b96d069c1d2aad54baa094b6f"
+    },
+    "apps/web/tests/keygen-vectores-oit.test.ts": {
+      "commit": "16e74911c7e066c504fe55e208b704c2d469c207",
+      "sha256": "b43671b048d33e2ac1098b675209e5818b54f0e757c51168d324a83797956ba3"
     }
   },
   "web_versions": {
@@ -41,7 +45,7 @@
       143,
       168
     ],
-    "execution_performed": false
+    "execution_performed": true
   },
   "chain_repository": "Origin_Metaverse/arkhe-origin-chain",
   "chain_base_commit": "523d00a30efcbd53002e3e0a81ecc486c4556616",
@@ -79,34 +83,38 @@
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "bip39_passphrase": "",
       "reported_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "evidence_status": "independently_recomputed_python_stdlib_and_openssl_not_product_acceptance",
+      "evidence_status": "complete_and_independently_recomputed_python_stdlib_openssl",
       "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
-      "independent_receipt": "docs/vectores/oit-v1/evidencia.json"
+      "independent_receipt": "docs/vectores/oit-v1/evidencia.json",
+      "source_complete": "drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
     },
     {
       "id": "irhis-2",
-      "mnemonic_public_test_only": null,
+      "mnemonic_public_test_only": "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
       "bip39_passphrase": "",
       "reported_portal_address": "0x7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f",
-      "evidence_status": "incomplete_literal_input",
-      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+      "evidence_status": "complete_and_independently_recomputed_python_stdlib_openssl",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
+      "source_complete": "drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
     },
     {
       "id": "irhis-3",
-      "mnemonic_public_test_only": null,
+      "mnemonic_public_test_only": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
       "bip39_passphrase": "",
       "reported_portal_address": "0x4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7",
-      "evidence_status": "incomplete_literal_input",
-      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d"
+      "evidence_status": "complete_and_independently_recomputed_python_stdlib_openssl",
+      "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
+      "source_complete": "drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
     },
     {
       "id": "irhis-4",
       "mnemonic_public_test_only": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
       "bip39_passphrase": "",
       "reported_portal_address": "0xe49373ac537e2edc41bcfad4562dd00f9ed6a68c91b9b0641ee4301c85cc2cd6",
-      "evidence_status": "independently_recomputed_python_stdlib_and_openssl_not_product_acceptance",
+      "evidence_status": "complete_and_independently_recomputed_python_stdlib_openssl",
       "source": "drawer_wing_irhis_referencias_oit_328b7b2c8fd90853013b728d",
-      "independent_receipt": "docs/vectores/oit-v1/evidencia.json"
+      "independent_receipt": "docs/vectores/oit-v1/evidencia.json",
+      "source_complete": "drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
     }
   ],
   "sr25519_reported_references": {
@@ -124,23 +132,25 @@
         "ss58": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
       }
     ],
-    "recomputed_here": false,
+    "recomputed_here": true,
     "historical_measurement_commit_and_lock": "not_reported_in_cited_diary",
-    "oracle": "crates/origin-chain-runtime/examples/firmar_como_wallet.rs cuenta"
+    "oracle": "crates/origin-chain-runtime/examples/firmar_como_wallet.rs cuenta",
+    "recomputation_receipt": "docs/vectores/oit-v1/evidencia.json"
   },
   "pending": {
-    "irhis_complete_literals_request": "request:46ea39e59a5e92ad",
+    "irhis_complete_literals_request": "resolved_request:46ea39e59a5e92ad",
     "charon_ratification": null,
     "temis_corpus_acceptance": null,
     "independent_ed25519_derivation_reference": {
       "complete_inputs": [
         "irhis-1",
+        "irhis-2",
+        "irhis-3",
         "irhis-4"
       ],
       "ascii_edge_space_variant": true,
       "receipt": "docs/vectores/oit-v1/evidencia.json",
       "remaining": [
-        "abbreviated inputs2/3",
         "complete Unicode coverage",
         "real new wrappers"
       ],
@@ -155,15 +165,22 @@
         "rejects": 9
       }
     },
-    "rust_oracle_recomputation": null,
+    "rust_oracle_recomputation": {
+      "receipt": "docs/vectores/oit-v1/evidencia.json",
+      "value_cases": 14,
+      "compiled_here": false,
+      "binary_sha256": "587c13427cf206965fb69f2561a74ae1eb944cfc84b164cb42fea25e86069ae7",
+      "exact_binary_build_commit_attested": false
+    },
     "charon_ratification_request": "request:6b3b3dc6f398269c"
   },
   "review_state": {
-    "charon_contract": "pending_request:6b3b3dc6f398269c",
+    "charon_contract": "R1_R5_incorporated; Decision53e8cc5b conditional sections2-7; final hash/triple pending",
     "charon_landing": "pending_request:e36750bdf37ab4f4",
     "temis": "receipt_only_not_reproduced_or_accepted",
     "temis_receipt": "drawer_wing_eunomia_diary_97bdbfedeec8fb86ca9ccb95",
-    "irhis_complement": "pending_request:46ea39e59a5e92ad",
-    "cargo_turn": "requested_from_Pistis_request:070b35da38bbfd96; no Cargo started"
+    "irhis_complement": "received; all four vectors independently matched; persistent test hash checked",
+    "cargo_turn": "Charon owns current turn; no Cargo needed, identified Pistis binary reused",
+    "charon_wallet_request": "request:2fe95c974dc94b64; proposal docs/oit/CUENTAS_AGI_Y_RUTAS_V1_PROPUESTA.md"
   }
 }

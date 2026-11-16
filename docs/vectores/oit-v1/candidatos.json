@@ -1,5 +1,5 @@
 {
-  "schema": "origin-oit/corpus-historico/v1-candidate-2",
+  "schema": "origin-oit/corpus-historico/v1-candidate-3",
   "status": "partial_candidate_not_accepted",
   "profile": "historical-portal-ed25519-empty-passphrase",
   "contract_candidate": "origin-oit/bytes/v1",
@@ -66,17 +66,32 @@
       "expected_public_key_hex": "b460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e",
       "expected_portal_address": "0xb460dc1f92cc4aa25addbba353b6b1fc8e7ed4fe2f05b3f30b442501696c246e",
       "expected_source": "scure1.6.0 entropyToMnemonic(entropia_cero), keygen.ts fijado en source_web_commit; verificado aparte por referencia Python/OpenSSL"
+    },
+    {
+      "id": "irhis-2",
+      "mnemonic_public_test_only": "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f",
+      "expected_portal_address": "0x7a70dd8dce38aba2bf3ac4017b70cf7e06fa583ff1ffb871e041d92e2d80749f",
+      "expected_source": "Origin_Metaverse/origin-metaverse-web@16e74911c7e066c504fe55e208b704c2d469c207:apps/web/tests/keygen-vectores-oit.test.ts; drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
+    },
+    {
+      "id": "irhis-3",
+      "mnemonic_public_test_only": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+      "bip39_passphrase": "",
+      "expected_public_key_hex": "4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7",
+      "expected_portal_address": "0x4d0ec2a7ce2daea597cccede1033a87e7cb21e853aa0b248cfc8ecfa1bdfefd7",
+      "expected_source": "Origin_Metaverse/origin-metaverse-web@16e74911c7e066c504fe55e208b704c2d469c207:apps/web/tests/keygen-vectores-oit.test.ts; drawer_wing_irhis_referencias_oit_a28c39b6bcdfff13be714ee5"
     }
   ],
   "exclusions": [
-    "abbreviated Irhis inputs 2 and 3",
-    "sr25519 oracle pending",
-    "DID and signed payloads pending",
-    "real wrappers and Temis acceptance pending"
+    "new Rust/WASM/TS wrappers and Temis acceptance pending",
+    "DID execution and new action schemas pending",
+    "sr25519 measurements use identified prebuilt oracle; no reproducible build attestation"
   ],
   "previous_candidate": {
-    "commit": "d617f5f21e3fa82631b28f1183139a69defbeebf",
-    "sha256": "a3d517ff9bcf687bda140481fb47caf2e8c0a8001ef2b93bb9949434512aa8f8"
+    "commit": "e5a6f272259b1a70938052422a35c4f1d20c2e9f",
+    "sha256": "923564a599dc1a045636fb1754b522c7b18997758518d4de7e5f276e0e189309"
   },
   "import_cases": [
     {
@@ -84,105 +99,378 @@
       "mnemonic_public_test_only": " \t\r\nabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art\r\n\t ",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "extremos-bom",
       "mnemonic_public_test_only": "﻿abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art﻿",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "separador-nbsp",
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "separador-narrow-nbsp",
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "separador-ideografico",
       "mnemonic_public_test_only": "abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　abandon　art",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "letras-fullwidth",
       "mnemonic_public_test_only": "ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｂａｎｄｏｎ ａｒｔ",
       "expected_valid": true,
       "expected_portal_address": "0x00b624fe6a1a3a31afcdfdc31432e40d5c2084fb887ac28dcbc44afce6552c61",
-      "expected_effect": "same_historical_public_key"
+      "expected_effect": "same_historical_public_key",
+      "common_gate_required": {
+        "emit_oit_key": true,
+        "derive_value_account": true
+      }
     },
     {
       "id": "doble-espacio-ascii",
       "mnemonic_public_test_only": "abandon  abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "tab-interior",
       "mnemonic_public_test_only": "abandon\tabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "salto-interior",
       "mnemonic_public_test_only": "abandon\nabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "mayusculas",
       "mnemonic_public_test_only": "ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ABANDON ART",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "checksum-invalido-24",
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "palabra-ajena",
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon notaword",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "extremos-nel",
       "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "extremos-zero-width-space",
       "mnemonic_public_test_only": "​abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art​",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
     },
     {
       "id": "bom-interior",
       "mnemonic_public_test_only": "abandon﻿abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
       "expected_valid": false,
       "expected_portal_address": null,
-      "expected_effect": "throw_before_keypair_return"
+      "expected_effect": "throw_before_keypair_return",
+      "common_gate_required": {
+        "emit_oit_key": false,
+        "derive_value_account": false
+      }
+    }
+  ],
+  "source_web_persistent_test": {
+    "commit": "16e74911c7e066c504fe55e208b704c2d469c207",
+    "path": "apps/web/tests/keygen-vectores-oit.test.ts",
+    "sha256": "b43671b048d33e2ac1098b675209e5818b54f0e757c51168d324a83797956ba3"
+  },
+  "value_cases": [
+    {
+      "id": "irhis-1",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "derivation": "",
+      "expected_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "irhis-4",
+      "mnemonic_public_test_only": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
+      "derivation": "",
+      "expected_public_key_hex": "ac278e15c7356d5478765c9c227d67c68cb5e12e0443d394dffef7f1098b2f7c",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5FxRqtCz6oPkgG3fA7WkT6bvpcECwye2kVDD6ifiagBs6ZiW",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "sintetico-entropia-cero-12-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "derivation": "",
+      "expected_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "sintetico-entropia-cero-15-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon address",
+      "derivation": "",
+      "expected_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "sintetico-entropia-cero-18-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon agent",
+      "derivation": "",
+      "expected_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "sintetico-entropia-cero-21-palabras",
+      "mnemonic_public_test_only": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon admit",
+      "derivation": "",
+      "expected_public_key_hex": "66933bd1f37070ef87bd1198af3dacceb095237f803f3d32b173e6b425ed7972",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "irhis-2",
+      "mnemonic_public_test_only": "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+      "derivation": "",
+      "expected_public_key_hex": "5294e5a4859a235bed10b8a38cf5e832f1a2b560c36533a36200fc4cba1ad171",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5Dvz1qwrSmKZkD82LgS7mrsgJSQMExLp3eZHHwfm7MqKs3nd",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "irhis-3",
+      "mnemonic_public_test_only": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+      "derivation": "",
+      "expected_public_key_hex": "4eab83894737b0e8f94c9e277b95bf1436ab44b2c847ca0bd23ffa6f027a0314",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5DqrYQvokrzYkioJSFc6RWd2gnBibZSsKALyXZV3XJ1V8rAv",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "substrate-dev-base",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "",
+      "expected_public_key_hex": "46ebddef8cd9bb167dc30878d7113b7e168e6f0646beffd77d69d39bad76b47a",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "substrate-dev-alice",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "//Alice",
+      "expected_public_key_hex": "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "ruta-dura-1",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "//1",
+      "expected_public_key_hex": "b606fc73f57f03cdb4c932d475ab426043e429cecc2ffff0d2672b0df8398c48",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5GBNeWRhZc2jXu7D55rBimKYDk8PGk8itRYFTPfC8RJLKG5o",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "ruta-dura-2",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "//2",
+      "expected_public_key_hex": "46f136b564e1fad55031404dd84e5cd3fa76bfe7cc7599b39d38fd06663bbc0a",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5Dfis6XL8J2P6JHUnUtArnFWndn62SydeP8ee8sG2ky9nfm9",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "ruta-vault-polkadot",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "//polkadot",
+      "expected_public_key_hex": "f606519cb8726753885cd4d0f518804a69a5e0badf36fee70feadd8044081730",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5HdHWkvPFBLd57XgZTVN2WFxaHmrswAmhSrTipd75EKww1af",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    },
+    {
+      "id": "ruta-vault-kusama",
+      "mnemonic_public_test_only": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+      "derivation": "//kusama",
+      "expected_public_key_hex": "64a31235d4bf9b37cfed3afa8aa60754675f9c4915430454d365c05112784d05",
+      "expected_ss58_prefix": 42,
+      "expected_ss58": "5ELf63sLmQmefuWXAwFSHPSnpb2FyEof23QcCDxLz9YQ8dCv",
+      "expected_source": "existing Rust firmar_como_wallet binary, fingerprint in oracle_reference"
+    }
+  ],
+  "oracle_reference": {
+    "binary_sha256": "587c13427cf206965fb69f2561a74ae1eb944cfc84b164cb42fea25e86069ae7",
+    "source_commit": "d57c0ce6e773a3558c1e97904b54d96cb5940b92",
+    "source_path": "crates/origin-chain-runtime/examples/firmar_como_wallet.rs",
+    "source_sha256": "f133b75358c3dbaf64ecca1f8e4569cc287932af22b47f423c76fc4e72d1e0b9",
+    "reference_lock_sha256": "05231006b81f564565bd6f83dafad8776dc93d36b058554dee4e1ca013c0b329",
+    "binary_provenance": "Pistis drawer_wing_eunomia_diary_611581a93a2149d46efb81b8; Charon c0497955 authorizes reuse",
+    "build_context": "Pistis L19; genesis modified, example source declared unchanged; exact binary build commit not attested",
+    "compiled_here": false
+  },
+  "domain_registry": [
+    {
+      "domain": "origin-bang/auth-challenge/v1",
+      "profile": "historical",
+      "separator_hex": "0a"
+    },
+    {
+      "domain": "origin-invitaciones/crear/v1",
+      "profile": "historical",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-invitaciones/canjear/v1",
+      "profile": "historical",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-invitaciones/revocar/v1",
+      "profile": "historical",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-chain/agent-key-rotate/v1",
+      "profile": "historical",
+      "separator_hex": null
+    },
+    {
+      "domain": "origin-oit/entrar/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-oit/emparejar/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-oit/recuperar-solicitud/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-oit/recuperar-voto/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00"
+    },
+    {
+      "domain": "origin-oit/recuperar-cancelacion/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00"
+    }
+  ],
+  "domain_rejection_cases": [
+    {
+      "domain": "origin-bang/entrar/v2",
+      "reason": "reserved_historical_namespace"
+    },
+    {
+      "domain": "origin-oit/entrar\u0000/v1",
+      "reason": "nul"
+    },
+    {
+      "domain": "origin-oit/entrar\n/v1",
+      "reason": "lf"
+    },
+    {
+      "domain": "origin-oit/entrár/v1",
+      "reason": "non_ascii"
     }
   ]
 }

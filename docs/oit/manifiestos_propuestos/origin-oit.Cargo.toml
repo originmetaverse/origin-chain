@@ -1,0 +1,14 @@
+# Propuesta documental R3; todavía no es miembro del workspace.
+[package]
+name = "origin-oit"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+
+[dependencies]
+origin-identity-core = { path = "../origin-identity-core", default-features = false }
+# Las primitivas existentes de derivación/firma se concretan después del corpus.
+# Prohibido depender del pallet, origin-chain-types, FRAME, sp-runtime o sp-core.

@@ -117,7 +117,11 @@ for (const item of corpus.import_cases) {
     try { keygen.mnemonicToKeypair(item.mnemonic_public_test_only); } catch { rejected = true; }
     expect(rejected, `${item.id}: derivación pese al rechazo del validador`);
   }
-  semantics.push({ id: item.id, accepted: valid });
+  semantics.push({
+    id: item.id,
+    accepted: valid,
+    canonical_public_test_mnemonic: valid ? item.mnemonic_public_test_only.trim().normalize('NFKD') : null,
+  });
 }
 console.log(JSON.stringify({
   status: 'historical_node_reference_not_real_wrapper_acceptance',

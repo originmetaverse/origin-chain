@@ -1,0 +1,13 @@
+# Propuesta documental R3; todavía no es miembro del workspace.
+[package]
+name = "origin-identity-core"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+
+[dependencies]
+blake3 = { workspace = true, default-features = false }
+curve25519-dalek = { workspace = true, default-features = false }
