@@ -713,22 +713,37 @@ impl origin_chain_emission::Config for Runtime {
 
 /// Para los benchmarks del hook de la emisión: el `FindAuthor` real (Aura → Session) sólo encuentra
 /// autor si el bloque trae el pre-digest de Aura. Lo deja con el slot 0, que en la génesis de
-/// benchmarks (un validador) es el validador 0, y devuelve su cuenta. Así el benchmark mide la
-/// liberación con la búsqueda de autor que paga cada bloque de verdad, lecturas incluidas.
+/// benchmarks (un validador en Aura) es el validador 0, y devuelve su cuenta. Así el benchmark mide
+/// la liberación con la búsqueda de autor que paga cada bloque de verdad, lecturas incluidas.
+///
+/// `Session::Validators` es un `Vec` sin cota (su proof es `Measured`): con un validador, el proof
+/// medido sería el de un conjunto de 1. Por eso se rellena hasta `MaxValidators` (32), el tope que
+/// impone la pallet de validadores, conservando al autor en la posición 0 (Temis, 16-nov).
 #[cfg(feature = "runtime-benchmarks")]
 pub struct AutorAuraParaBenchmarks;
 #[cfg(feature = "runtime-benchmarks")]
 impl origin_chain_emission::BenchmarkHelper<ChainAccountId> for AutorAuraParaBenchmarks {
     fn preparar_autor() -> ChainAccountId {
+        use frame_support::traits::Get;
         use parity_scale_codec::Encode;
         frame_system::Pallet::<Runtime>::deposit_log(sp_runtime::DigestItem::PreRuntime(
             sp_consensus_aura::AURA_ENGINE_ID,
             sp_consensus_aura::Slot::from(0u64).encode(),
         ));
-        pallet_session::Validators::<Runtime>::get()
+        let mut validadores = pallet_session::Validators::<Runtime>::get();
+        let autor = validadores
             .first()
             .cloned()
-            .expect("la génesis de los benchmarks trae al menos un validador")
+            .expect("la génesis de los benchmarks trae al menos un validador");
+        let tope: u32 = <Runtime as origin_chain_validators::Config>::MaxValidators::get();
+        let tope = tope as usize;
+        let mut i = 0u32;
+        while validadores.len() < tope {
+            validadores.push(frame_benchmarking::account("validador", i, 0));
+            i += 1;
+        }
+        pallet_session::Validators::<Runtime>::put(validadores);
+        autor
     }
     /// Un bloque de benchmark empieza sin digest: no hay nada que quitar.
     fn sin_autor() {}

@@ -14,7 +14,7 @@
 //! procedimiento completo y el hardware al que hay que creerle).
 //!
 //! GENERADO POR SUBSTRATE BENCHMARK CLI VERSION 51.0.0
-//! FECHA: 2026-11-15, STEPS: `50`, REPEAT: `20`
+//! FECHA: 2026-11-16, STEPS: `50`, REPEAT: `20`
 //! HOSTNAME: `MacBookProM3Max.local`, CPU: `<UNKNOWN>`
 //! WASM-EXECUTION: `Compiled`, DB CACHE: 1024
 
@@ -40,7 +40,7 @@
 // --header
 // scripts/bench/HEADER.txt
 // --output
-// /Volumes/MacOSBukup/originTargets/charon/spec24/hook-bench/weights-mac-smoke.rs
+// /Volumes/MacOSBukup/originTargets/charon/spec24/hook-bench/weights-mac-smoke-2.rs
 
 #![cfg_attr(rustfmt, rustfmt_skip)]
 #![allow(unused_parens)]
@@ -89,8 +89,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `62`
 		//  Estimado:  `1547`
-		// Tiempo minimo de ejecucion: 7_000_000 picosegundos.
-		Weight::from_parts(8_000_000, 0)
+		// Tiempo minimo de ejecucion: 8_000_000 picosegundos.
+		Weight::from_parts(10_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(T::DbWeight::get().reads(5_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -101,8 +101,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `66`
 		//  Estimado:  `1486`
-		// Tiempo minimo de ejecucion: 2_000_000 picosegundos.
-		Weight::from_parts(3_000_000, 0)
+		// Tiempo minimo de ejecucion: 3_000_000 picosegundos.
+		Weight::from_parts(4_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1486))
 			.saturating_add(T::DbWeight::get().reads(1_u64))
 	}
@@ -115,7 +115,7 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		//  Medido:    `42`
 		//  Estimado:  `1527`
 		// Tiempo minimo de ejecucion: 2_000_000 picosegundos.
-		Weight::from_parts(2_000_000, 0)
+		Weight::from_parts(3_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1527))
 			.saturating_add(T::DbWeight::get().reads(2_u64))
 	}
@@ -143,10 +143,10 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
 	fn on_initialize_normal() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `628`
+		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 81_000_000 picosegundos.
-		Weight::from_parts(81_000_000, 0)
+		// Tiempo minimo de ejecucion: 84_000_000 picosegundos.
+		Weight::from_parts(89_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(14_u64))
 			.saturating_add(T::DbWeight::get().writes(7_u64))
@@ -175,10 +175,10 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
 	fn on_initialize_cola() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `628`
+		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 80_000_000 picosegundos.
-		Weight::from_parts(81_000_000, 0)
+		// Tiempo minimo de ejecucion: 82_000_000 picosegundos.
+		Weight::from_parts(85_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(14_u64))
 			.saturating_add(T::DbWeight::get().writes(7_u64))
@@ -209,10 +209,10 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
 	fn on_initialize_agota() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `628`
+		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 87_000_000 picosegundos.
-		Weight::from_parts(88_000_000, 0)
+		// Tiempo minimo de ejecucion: 93_000_000 picosegundos.
+		Weight::from_parts(95_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(8_u64))
@@ -243,10 +243,10 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Emission::DepletionAnnounced` (`max_values`: Some(1), `max_size`: Some(1), added: 496, mode: `MaxEncodedLen`)
 	fn on_initialize_devolucion() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `628`
+		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 74_000_000 picosegundos.
-		Weight::from_parts(75_000_000, 0)
+		// Tiempo minimo de ejecucion: 76_000_000 picosegundos.
+		Weight::from_parts(78_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(6_u64))
@@ -277,10 +277,10 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `Emission::TotalEmitted` (`max_values`: Some(1), `max_size`: Some(16), added: 511, mode: `MaxEncodedLen`)
 	fn on_initialize_rollback() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `628`
+		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 62_000_000 picosegundos.
-		Weight::from_parts(63_000_000, 0)
+		// Tiempo minimo de ejecucion: 65_000_000 picosegundos.
+		Weight::from_parts(66_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -309,9 +309,9 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 	/// Proof: `System::Events` (`max_values`: Some(1), `max_size`: None, mode: `Measured`)
 	fn on_initialize_pool_vacio() -> Weight {
 		// Proof size en bytes:
-		//  Medido:    `379`
+		//  Medido:    `1372`
 		//  Estimado:  `3593`
-		// Tiempo minimo de ejecucion: 16_000_000 picosegundos.
+		// Tiempo minimo de ejecucion: 17_000_000 picosegundos.
 		Weight::from_parts(18_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 3593))
 			.saturating_add(T::DbWeight::get().reads(11_u64))
@@ -322,47 +322,47 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn set_emission_paused() -> Weight {
-		Weight::from_parts(8_000_000, 0)
+		Weight::from_parts(10_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(RocksDbWeight::get().reads(5_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn on_initialize_pausado() -> Weight {
-		Weight::from_parts(3_000_000, 0)
+		Weight::from_parts(4_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1486))
 			.saturating_add(RocksDbWeight::get().reads(1_u64))
 	}
 	fn on_initialize_sin_autor() -> Weight {
-		Weight::from_parts(2_000_000, 0)
+		Weight::from_parts(3_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 1527))
 			.saturating_add(RocksDbWeight::get().reads(2_u64))
 	}
 	fn on_initialize_normal() -> Weight {
-		Weight::from_parts(81_000_000, 0)
+		Weight::from_parts(89_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(14_u64))
 			.saturating_add(RocksDbWeight::get().writes(7_u64))
 	}
 	fn on_initialize_cola() -> Weight {
-		Weight::from_parts(81_000_000, 0)
+		Weight::from_parts(85_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(14_u64))
 			.saturating_add(RocksDbWeight::get().writes(7_u64))
 	}
 	fn on_initialize_agota() -> Weight {
-		Weight::from_parts(88_000_000, 0)
+		Weight::from_parts(95_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(8_u64))
 	}
 	fn on_initialize_devolucion() -> Weight {
-		Weight::from_parts(75_000_000, 0)
+		Weight::from_parts(78_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(6_u64))
 	}
 	fn on_initialize_rollback() -> Weight {
-		Weight::from_parts(63_000_000, 0)
+		Weight::from_parts(66_000_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))

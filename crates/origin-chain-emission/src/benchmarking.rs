@@ -42,6 +42,13 @@ fn saldo_pool<T: Config>() -> u128 {
     T::Currency::balance(&pool::<T>())
 }
 
+/// El reparto de `cantidad` en (autor, tesoro, subsidio), como lo hace `release`.
+fn partes<T: Config>(cantidad: u128) -> (u128, u128, u128) {
+    let a = cantidad.saturating_mul(T::AuthorShareBps::get() as u128) / 10_000;
+    let t = cantidad.saturating_mul(T::TreasuryShareBps::get() as u128) / 10_000;
+    (a, t, cantidad - a - t)
+}
+
 /// Deja el pool con `cantidad` exacta (0 = la cuenta no existe), el tesoro y el subsidio sin
 /// crear, el autor con saldo y el agotamiento sin anunciar. Devuelve el autor.
 fn preparar<T: Config>(cantidad: u128) -> T::AccountId {
@@ -178,6 +185,19 @@ mod benchmarks {
     #[benchmark]
     fn on_initialize_devolucion() {
         let inicial = 9 * ed::<T>() / 2;
+        // Las precondiciones del camino, en el runtime que se mide: el pool no cubre una
+        // recompensa (se libera entero y muere), el tesoro y el subsidio no llegan a un ED (vuelven)
+        // y lo que vuelve sí llega (recrea el pool).
+        let (a, t, s) = partes::<T>(inicial);
+        assert!(inicial <= r::<T>(), "devolución: el pool debe agotarse");
+        assert!(
+            t < ed::<T>() && s < ed::<T>(),
+            "devolución: dos partes bajo el ED"
+        );
+        assert!(
+            t + s >= ed::<T>(),
+            "devolución: lo que vuelve recrea el pool"
+        );
         preparar::<T>(inicial);
         let antes = TotalEmitted::<T>::get();
         let n = frame_system::Pallet::<T>::block_number();
@@ -187,14 +207,19 @@ mod benchmarks {
             Pallet::<T>::on_initialize(n);
         }
 
-        let vuelto = saldo_pool::<T>();
-        let liberado = TotalEmitted::<T>::get() - antes;
-        assert!(
-            vuelto >= ed::<T>(),
-            "devolución: lo devuelto recrea el pool"
+        // Importes EXACTOS: una trayectoria que conservara el ED del pool (retirar menos y repartir
+        // otra cosa) también conserva y también deja el pool vivo, y pasaría unas postcondiciones
+        // laxas (Temis, 16-nov). Con los importes exactos, no.
+        assert_eq!(
+            TotalEmitted::<T>::get() - antes,
+            a,
+            "devolución: llega al autor su parte, exacta"
         );
-        assert!(liberado > 0, "devolución: algo llega al autor");
-        assert_eq!(liberado + vuelto, inicial, "devolución: conserva");
+        assert_eq!(
+            saldo_pool::<T>(),
+            t + s,
+            "devolución: el pool renace con lo devuelto, exacto"
+        );
         assert!(DepletionAnnounced::<T>::get());
     }
 
@@ -203,6 +228,18 @@ mod benchmarks {
     #[benchmark]
     fn on_initialize_rollback() {
         let inicial = 3 * ed::<T>();
+        // Precondiciones: el pool se agota y muere, el tesoro y el subsidio no llegan a un ED, y lo
+        // que vuelve tampoco, así que no cabe en el pool muerto y todo se revierte.
+        let (_, t, s) = partes::<T>(inicial);
+        assert!(inicial <= r::<T>(), "rollback: el pool debe agotarse");
+        assert!(
+            t < ed::<T>() && s < ed::<T>(),
+            "rollback: dos partes bajo el ED"
+        );
+        assert!(
+            t + s < ed::<T>(),
+            "rollback: lo que vuelve no recrea el pool"
+        );
         preparar::<T>(inicial);
         let antes = TotalEmitted::<T>::get();
         let n = frame_system::Pallet::<T>::block_number();
