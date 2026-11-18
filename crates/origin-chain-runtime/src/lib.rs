@@ -47,6 +47,8 @@ mod temis_spec22_tests;
 mod temis_fee_tests;
 #[cfg(test)]
 mod temis_emission_tests;
+#[cfg(test)]
+mod l20_tests;
 
 extern crate alloc;
 use alloc::vec::Vec;
@@ -629,6 +631,26 @@ mod runtime {
 // - `pallet_transaction_payment_rpc_runtime_api::TransactionPaymentApi` — fee queries
 // - `sp_genesis_builder::GenesisBuilder` — genesis spec building canonical
 
+/// Cotiza una plantilla V4 en la misma ruta de fees que la inclusión.
+fn quote_wallet_fee(
+    extrinsic: &UncheckedExtrinsic,
+) -> Result<origin_chain_fees::FeeOutcome, sp_runtime::transaction_validity::TransactionValidityError>
+{
+    use frame_support::dispatch::GetDispatchInfo;
+    use parity_scale_codec::Encode;
+    use sp_runtime::transaction_validity::InvalidTransaction;
+
+    let generic::Preamble::Signed(MultiAddress::Id(who), _, extensions) = &extrinsic.preamble
+    else {
+        return Err(InvalidTransaction::BadSigner.into());
+    };
+    let len = u32::try_from(extrinsic.encoded_size())
+        .map_err(|_| InvalidTransaction::ExhaustsResources)?;
+    let tip = extensions.7.tip();
+    let fee = TransactionPayment::compute_fee(len, &extrinsic.get_dispatch_info(), tip);
+    configs::OriginTransactionFees::quote::<Runtime>(who, &extrinsic.function, fee, tip)
+}
+
 impl_runtime_apis! {
     impl sp_api::Core<Block> for Runtime {
         fn version() -> sp_version::RuntimeVersion {
@@ -835,6 +857,14 @@ impl_runtime_apis! {
     // sin storage mutation.
     //
     // Phase 2.4 COMPLETE 7/7 OCAFB canonical post-v0.0.23 🎉
+
+    impl origin_chain_fees::EffectiveFeesApi<Block, UncheckedExtrinsic> for Runtime {
+        fn quote_effective_fee(extrinsic: UncheckedExtrinsic) -> Result<
+            origin_chain_fees::FeeOutcome, sp_runtime::transaction_validity::TransactionValidityError,
+        > {
+            quote_wallet_fee(&extrinsic)
+        }
+    }
 
     impl origin_chain_fees::FeesApi<Block> for Runtime {
         fn query_fee_for_action(
@@ -1079,7 +1109,7 @@ pub const VERSION: sp_version::RuntimeVersion = sp_version::RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("origin-chain"),
     impl_name: alloc::borrow::Cow::Borrowed("origin-chain-charon"),
     authoring_version: 1,
-    spec_version: 24,
+    spec_version: 25,
     impl_version: 1,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 1,
@@ -1240,7 +1270,7 @@ mod tests {
     /// mismo commit en que la version subio a 12.
     #[test]
     fn spec_version_vigente_y_transaction_version_intacta() {
-        assert_eq!(RUNTIME_VERSION, 24);
+        assert_eq!(RUNTIME_VERSION, 25);
         assert_eq!(TRANSACTION_VERSION, 1);
     }
 

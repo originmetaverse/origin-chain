@@ -2,6 +2,7 @@
 """Construye el WASM del runtime y se niega a entregar uno viejo.
 
     python3 scripts/testnet/construir_wasm.py <carpeta-de-salida>
+    python3 scripts/testnet/construir_wasm.py --verificar-raw <wasm> <inicio-del-build-epoch>
 
 Por qué existe (Charon, 14-nov): sin `--features wasm-build`, el build.rs del runtime no hace nada a
 propósito y en `wbuild/` queda el WASM de la última vez, con su fecha antigua. Pasó con la spec 20
@@ -72,12 +73,21 @@ def comprobar(wasms, esperada, desde):
     """La guarda: lanza Viejo si algún WASM no lo escribió esta ejecución o no es de la spec declarada.
     `wasms` = (compact.wasm, compact.compressed.wasm); la versión se lee del primero, sin comprimir."""
     for w in wasms:
-        if os.path.getmtime(w) < desde:
-            raise Viejo(f"{w} no lo escribió este build: es de antes (¿falta --features wasm-build "
-                        "o no corrió el wasm-builder?)")
-    nombre, spec = version_del_wasm(open(wasms[0], "rb").read())
+        escrito_en_el_build(w, desde)
+    return comprobar_version(wasms[0], esperada)
+
+
+def escrito_en_el_build(wasm, desde):
+    if os.path.getmtime(wasm) < desde:
+        raise Viejo(f"{wasm} no lo escribió este build: es de antes (¿falta --features wasm-build "
+                    "o no corrió el wasm-builder?)")
+
+
+def comprobar_version(wasm, esperada):
+    with open(wasm, "rb") as f:
+        nombre, spec = version_del_wasm(f.read())
     if nombre != "origin-chain" or spec != esperada:
-        raise Viejo(f"{wasms[0]} dice {nombre} spec {spec}; lib.rs declara origin-chain spec {esperada}")
+        raise Viejo(f"{wasm} dice {nombre} spec {spec}; lib.rs declara origin-chain spec {esperada}")
     return spec
 
 
@@ -108,11 +118,16 @@ def main(salida):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print(__doc__)
-        sys.exit(2)
     try:
-        main(sys.argv[1])
+        if len(sys.argv) == 4 and sys.argv[1] == "--verificar-raw":
+            wasm, desde = sys.argv[2], float(sys.argv[3])
+            escrito_en_el_build(wasm, desde)
+            print(f"✅ spec {comprobar_version(wasm, spec_declarada())} · {wasm}")
+        elif len(sys.argv) == 2:
+            main(sys.argv[1])
+        else:
+            print(__doc__)
+            sys.exit(2)
     except Viejo as e:
         print(f"❌ {e}")
         sys.exit(1)

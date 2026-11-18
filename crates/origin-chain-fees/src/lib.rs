@@ -94,6 +94,17 @@ pub use unified::{
 /// - `query_fee_batch(actions) -> Vec<u64>` (bulk pricing canonical)
 /// - `query_subsidy_eligible(account, action) -> bool` (subsidy check canonical)
 sp_api::decl_runtime_apis! {
+    /// Cotización de Origin Wallet en el estado del bloque consultado.
+    pub trait EffectiveFeesApi<Extrinsic> where Extrinsic: parity_scale_codec::Codec {
+        /// Recibe una plantilla de extrinsic firmado con llamada, cuenta, nonce, era y tip.
+        /// La firma puede ser un placeholder del mismo tipo. La cotización usa su longitud
+        /// codificada y peso completos. No valida la firma ni reserva saldo o cupo.
+        fn quote_effective_fee(extrinsic: Extrinsic) -> Result<
+            crate::FeeOutcome,
+            sp_runtime::transaction_validity::TransactionValidityError,
+        >;
+    }
+
     /// Fees runtime API canonical canonical (OCAFB-7).
     pub trait FeesApi {
         /// Query fee canonical para `(action, base, hw, sub)` sin storage write.
@@ -163,11 +174,56 @@ pub mod pallet {
     /// StorageVersion en código (FIX-2 lifecycle, audit V1-H2/V2-CA2).
     /// v1: FIX-6 Stage 2a añade `TierProfiles` (ValueQuery con default —
     /// no requiere migración de datos, bump por higiene de lifecycle).
-    const STORAGE_VERSION: StorageVersion = StorageVersion::new(1);
+    const STORAGE_VERSION: StorageVersion = StorageVersion::new(2);
 
     #[pallet::pallet]
     #[pallet::storage_version(STORAGE_VERSION)]
     pub struct Pallet<T>(_);
+
+    #[derive(Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, Copy)]
+    pub struct SubsidyPolicy<BlockNumber> {
+        pub version: u32,
+        pub quota: u32,
+        pub window_blocks: BlockNumber,
+        pub anchor: BlockNumber,
+    }
+
+    #[derive(Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, TypeInfo, Clone, Copy)]
+    pub struct SubsidyUsage<BlockNumber> {
+        pub version: u32,
+        pub window: BlockNumber,
+        pub used: u32,
+    }
+
+    #[pallet::storage]
+    pub type FreeSubsidyPolicy<T: Config> = StorageValue<_, SubsidyPolicy<BlockNumberFor<T>>>;
+
+    #[pallet::storage]
+    pub type FreeSubsidyUsage<T: Config> =
+        StorageMap<_, Blake2_128Concat, T::AccountId, SubsidyUsage<BlockNumberFor<T>>>;
+
+    #[pallet::hooks]
+    impl<T: Config> Hooks<BlockNumberFor<T>> for Pallet<T> {
+        fn on_runtime_upgrade() -> Weight {
+            use sp_runtime::traits::{One, Saturating};
+
+            // El paso de v0 a v1 añadió perfiles sin migración del marcador.
+            let previous = Self::on_chain_storage_version();
+            if previous != StorageVersion::new(0) && previous != StorageVersion::new(1) {
+                return T::DbWeight::get().reads(1);
+            }
+            // Executive todavía expone el número del padre durante este hook.
+            let anchor = frame_system::Pallet::<T>::block_number().saturating_add(One::one());
+            if !frame_support::storage::unhashed::exists(&FreeSubsidyPolicy::<T>::hashed_key()) {
+                Self::install_initial_policy(anchor);
+                STORAGE_VERSION.put::<Self>();
+                T::DbWeight::get().reads_writes(3, 2)
+            } else {
+                // Conserva cualquier estado inesperado para diagnóstico.
+                T::DbWeight::get().reads(3)
+            }
+        }
+    }
 
     /// PHASE 2.4 canonical: per-account fee history canonical.
     ///
@@ -273,6 +329,7 @@ pub mod pallet {
     #[pallet::genesis_build]
     impl<T: Config> BuildGenesisConfig for GenesisConfig<T> {
         fn build(&self) {
+            Pallet::<T>::install_initial_policy(Default::default());
             for (who, hw, sub) in &self.initial_profiles {
                 TierProfiles::<T>::insert(who, TierProfile { hw: *hw, sub: *sub });
             }
@@ -311,6 +368,12 @@ pub mod pallet {
             /// Fracción cubierta por el subsidy pool `og/subsy`.
             pool_covered: u128,
         },
+        SubsidyPolicySet {
+            version: u32,
+            quota: u32,
+            window_blocks: BlockNumberFor<T>,
+            anchor: BlockNumberFor<T>,
+        },
     }
 
     /// Pallet errors.
@@ -319,6 +382,8 @@ pub mod pallet {
         /// El `TierProfile` propuesto es inválido (reservado para validación
         /// futura cuando `set_tier_profile` migre a attestation-driven).
         InvalidTierProfile,
+        InvalidSubsidyPolicy,
+        SubsidyPolicyVersionExhausted,
     }
 
     /// Dispatchables.
@@ -354,6 +419,42 @@ pub mod pallet {
             Self::deposit_event(Event::TierProfileSet { who, hw, sub });
             Ok(())
         }
+
+        /// Cada cambio real abre una ventana global nueva en el bloque del cambio.
+        #[pallet::call_index(1)]
+        #[pallet::weight(Weight::from_parts(25_000_000, 3_600).saturating_add(T::DbWeight::get().reads_writes(2, 1)))]
+        pub fn set_subsidy_policy(
+            origin: OriginFor<T>,
+            quota: u32,
+            window_blocks: BlockNumberFor<T>,
+        ) -> DispatchResult {
+            use sp_runtime::traits::Zero;
+
+            ensure_root(origin)?;
+            ensure!(!window_blocks.is_zero(), Error::<T>::InvalidSubsidyPolicy);
+            let old = Self::read_subsidy_policy().map_err(|_| Error::<T>::InvalidSubsidyPolicy)?;
+            if old.quota == quota && old.window_blocks == window_blocks {
+                return Ok(());
+            }
+            let version = old
+                .version
+                .checked_add(1)
+                .ok_or(Error::<T>::SubsidyPolicyVersionExhausted)?;
+            let anchor = frame_system::Pallet::<T>::block_number();
+            FreeSubsidyPolicy::<T>::put(SubsidyPolicy {
+                version,
+                quota,
+                window_blocks,
+                anchor,
+            });
+            Self::deposit_event(Event::SubsidyPolicySet {
+                version,
+                quota,
+                window_blocks,
+                anchor,
+            });
+            Ok(())
+        }
     }
 
     /// Pure helper canonical para Runtime API v0.0.23 consumer + tests.
@@ -361,6 +462,68 @@ pub mod pallet {
     /// Read-only query canonical sin storage mutation. Wraps vendor `compute_fee`
     /// para namespace consistency canonical Runtime API `FeesApi.query_fee_for_action`.
     impl<T: Config> Pallet<T> {
+        fn install_initial_policy(anchor: BlockNumberFor<T>) {
+            FreeSubsidyPolicy::<T>::put(SubsidyPolicy {
+                version: 1,
+                quota: 100,
+                window_blocks: 14_400u32.into(),
+                anchor,
+            });
+        }
+
+        pub(crate) fn read_subsidy_policy() -> Result<SubsidyPolicy<BlockNumberFor<T>>, ()> {
+            use parity_scale_codec::DecodeAll;
+            use sp_runtime::traits::Zero;
+
+            let raw =
+                frame_support::storage::unhashed::get_raw(&FreeSubsidyPolicy::<T>::hashed_key())
+                    .ok_or(())?;
+            let policy =
+                SubsidyPolicy::<BlockNumberFor<T>>::decode_all(&mut &raw[..]).map_err(|_| ())?;
+            if policy.version == 0 || policy.window_blocks.is_zero() {
+                return Err(());
+            }
+            Ok(policy)
+        }
+
+        /// Devuelve la próxima escritura, si queda cupo. Una lectura inválida falla cerrada.
+        pub(crate) fn next_subsidy_use(
+            who: &T::AccountId,
+        ) -> Result<Option<SubsidyUsage<BlockNumberFor<T>>>, ()> {
+            use parity_scale_codec::DecodeAll;
+            use sp_runtime::traits::CheckedSub;
+
+            let policy = Self::read_subsidy_policy()?;
+            let now = frame_system::Pallet::<T>::block_number();
+            let window = now.checked_sub(&policy.anchor).ok_or(())? / policy.window_blocks;
+            if policy.quota == 0 {
+                return Ok(None);
+            }
+            let mut used = 0;
+            if let Some(raw) = frame_support::storage::unhashed::get_raw(
+                &FreeSubsidyUsage::<T>::hashed_key_for(who),
+            ) {
+                let old =
+                    SubsidyUsage::<BlockNumberFor<T>>::decode_all(&mut &raw[..]).map_err(|_| ())?;
+                if old.version == 0 || old.version > policy.version || old.used == 0 {
+                    return Err(());
+                }
+                if old.version == policy.version {
+                    if old.window > window || old.used > policy.quota {
+                        return Err(());
+                    }
+                    if old.window == window {
+                        used = old.used;
+                    }
+                }
+            }
+            Ok((used < policy.quota).then(|| SubsidyUsage {
+                version: policy.version,
+                window,
+                used: used + 1,
+            }))
+        }
+
         /// Query fee canonical sin charge (read-only, no storage write).
         ///
         /// Consumed canonical por:
@@ -381,9 +544,17 @@ pub mod pallet {
         /// `Desktop + Free` si no hay perfil). Alinea la estimación off-chain con
         /// el tier que el `OriginFeeAdapter` realmente cobra (FIX-6 Stage 2a) —
         /// nunca caller-supplied, cierra el tier-guessing del cliente.
-        pub fn query_fee_for_account(action: ChainAction, base: u64, account: &T::AccountId) -> u64 {
-            let profile = TierProfiles::<T>::get(account);
-            crate::compute_fee(base, profile.hw, profile.sub, action)
+        pub fn query_fee_for_account(
+            action: ChainAction,
+            base: u64,
+            account: &T::AccountId,
+        ) -> u64 {
+            match crate::unified::quote_for_action::<T>(account, action, base.into()) {
+                Ok(crate::FeeOutcome::Charge { user, .. }) => {
+                    u64::try_from(user).unwrap_or(u64::MAX)
+                }
+                Ok(crate::FeeOutcome::Blocked) | Err(_) => u64::MAX,
+            }
         }
 
         /// FIX-6 Stage 2a: cuenta del subsidy pool `og/subsy` (determinística,

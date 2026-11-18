@@ -95,10 +95,13 @@ impl origin_chain_fees::Config for Test {
 /// Returns new `sp_io::TestExternalities` con frame_system genesis configurado
 /// y block_number set to 1 (events requieren block_number > 0).
 pub fn new_test_ext() -> sp_io::TestExternalities {
-    let mut ext: sp_io::TestExternalities = frame_system::GenesisConfig::<Test>::default()
+    let mut storage = frame_system::GenesisConfig::<Test>::default()
         .build_storage()
-        .expect("genesis canonical builds")
-        .into();
+        .expect("genesis canonical builds");
+    crate::GenesisConfig::<Test>::default()
+        .assimilate_storage(&mut storage)
+        .expect("fees genesis builds");
+    let mut ext: sp_io::TestExternalities = storage.into();
     ext.execute_with(|| {
         System::set_block_number(1);
     });

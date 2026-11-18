@@ -11,6 +11,7 @@
 //! F=target/debug/examples/firmar_como_wallet
 //!
 //! firmar <llamada> <nonce> <genesis_hex> [spec tx]   extrinsic firmado por //Alice, en hex
+//! plantilla_cotizacion <llamada> <cuenta_hex> <nonce> [tip]   V4 sr25519 sin firma real
 //!     llamadas: remark · finalize_override (propuesta 0x09…09) · uphold0 (peso 0)
 //!               set_code:<ruta.wasm> (sudo de //Alice, ensayo de upgrade sin fork)
 //!               tesoro:<monto>[:<etiqueta>] (RV17: propuesta de tesoro de //Alice que paga
@@ -134,6 +135,12 @@ fn llamada(nombre: &str) -> RuntimeCall {
     let id = origin_chain_governance::ProposalId([9u8; 32]);
     match nombre {
         "mapear" => RuntimeCall::Revive(pallet_revive::Call::map_account {}),
+        "cupo_sin_tope_ensayo" => sudo(RuntimeCall::Fees(
+            origin_chain_fees::Call::set_subsidy_policy {
+                quota: u32::MAX,
+                window_blocks: 14_400,
+            },
+        )),
         "subir_codigo" => RuntimeCall::Revive(pallet_revive::Call::upload_code {
             code: codigo_minimo(),
             storage_deposit_limit: DEPOSITO_CONTRATO,
@@ -176,6 +183,13 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 code_hash: H256::from_slice(&hex(&otra["retirar_codigo:".len()..])),
             })
         }
+        otra if otra.starts_with("llamar_l20:") => RuntimeCall::Revive(pallet_revive::Call::call {
+            dest: sp_core::H160::from_slice(&hex(&otra["llamar_l20:".len()..])),
+            value: 0,
+            gas_limit: frame_support::weights::Weight::from_parts(5_000_000_000, 128 * 1024),
+            storage_deposit_limit: 0,
+            data: vec![],
+        }),
         otra if otra.starts_with("llamar:") => RuntimeCall::Revive(pallet_revive::Call::call {
             dest: sp_core::H160::from_slice(&hex(&otra["llamar:".len()..])),
             value: 0,
@@ -312,6 +326,21 @@ fn llamada(nombre: &str) -> RuntimeCall {
     }
 }
 
+fn extensiones(nonce: u32, tip: u128) -> TxExtension {
+    (
+        frame_system::CheckNonZeroSender::<Runtime>::new(),
+        frame_system::CheckSpecVersion::<Runtime>::new(),
+        frame_system::CheckTxVersion::<Runtime>::new(),
+        frame_system::CheckGenesis::<Runtime>::new(),
+        frame_system::CheckEra::<Runtime>::from(Era::Immortal),
+        frame_system::CheckNonce::<Runtime>::from(nonce),
+        frame_system::CheckWeight::<Runtime>::new(),
+        pallet_transaction_payment::ChargeTransactionPayment::<Runtime>::from(tip),
+        frame_metadata_hash_extension::CheckMetadataHash::<Runtime>::new(false),
+        frame_system::WeightReclaim::<Runtime>::new(),
+    )
+}
+
 fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
     // El firmante: //Alice salvo que ORIGIN_FIRMANTE diga otra derivación de desarrollo.
     let uri = match std::env::var("ORIGIN_FIRMANTE_FICHERO") {
@@ -322,18 +351,7 @@ fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> U
         Err(_) => std::env::var("ORIGIN_FIRMANTE").unwrap_or_else(|_| "//Alice".into()),
     };
     let alice = sr25519::Pair::from_string(&uri, None).expect("ORIGIN_FIRMANTE inválido");
-    let tx_ext: TxExtension = (
-        frame_system::CheckNonZeroSender::<Runtime>::new(),
-        frame_system::CheckSpecVersion::<Runtime>::new(),
-        frame_system::CheckTxVersion::<Runtime>::new(),
-        frame_system::CheckGenesis::<Runtime>::new(),
-        frame_system::CheckEra::<Runtime>::from(Era::Immortal),
-        frame_system::CheckNonce::<Runtime>::from(nonce),
-        frame_system::CheckWeight::<Runtime>::new(),
-        pallet_transaction_payment::ChargeTransactionPayment::<Runtime>::from(0),
-        frame_metadata_hash_extension::CheckMetadataHash::<Runtime>::new(false),
-        frame_system::WeightReclaim::<Runtime>::new(),
-    );
+    let tx_ext = extensiones(nonce, 0);
     // Lo que pone el wallet: la versión que anuncia el RPC, no la que crea el storage.
     let implicito = ((), spec, tx, genesis, genesis, (), (), (), None, ());
     let payload = SignedPayload::<RuntimeCall, TxExtension>::from_raw(call, tx_ext, implicito);
@@ -351,6 +369,18 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let modo = args.get(1).map(String::as_str).unwrap_or("");
     match modo {
+        "plantilla_cotizacion" => {
+            let cuenta = <[u8; 32]>::try_from(hex(&args[3])).expect("cuenta de 32 bytes");
+            let nonce = args[4].parse().expect("nonce");
+            let tip = args.get(5).map_or(0, |arg| arg.parse().expect("tip"));
+            let xt = UncheckedExtrinsic::new_signed(
+                llamada(&args[2]),
+                MultiAddress::Id(cuenta.into()),
+                MultiSignature::Sr25519(sr25519::Signature::from_raw([0; 64])),
+                extensiones(nonce, tip),
+            );
+            println!("{}", sp_core::bytes::to_hex(&xt.encode(), false));
+        }
         "firmar" => {
             let nonce: u32 = args[3].parse().expect("nonce");
             let genesis = H256::from_slice(&hex(&args[4]));

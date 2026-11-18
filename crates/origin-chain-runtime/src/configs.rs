@@ -41,6 +41,7 @@ use crate::{
 use frame_support::derive_impl;
 use frame_support::parameter_types;
 use frame_support::traits::{ConstBool, ConstU32, ConstU64, VariantCountOf};
+use frame_support::weights::Weight;
 use frame_system::EnsureSigned;
 use sp_runtime::Perbill;
 
@@ -264,6 +265,22 @@ impl origin_chain_fees::ClassifyChainAction<crate::RuntimeCall> for OriginCallCl
     }
 }
 
+pub(crate) type OriginTransactionFees =
+    origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
+
+/// Peso de la extensión de pago con presupuesto provisional para el cupo L-20.
+pub struct OriginPaymentWeight;
+impl pallet_transaction_payment::WeightInfo for OriginPaymentWeight {
+    fn charge_transaction_payment() -> Weight {
+        type Base = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
+        // L-20: política, altura y uso en validate/prepare, escritura en prepare.
+        // Presupuesto provisional para ensayos, pendiente de medición Pi 5.
+        <Base as pallet_transaction_payment::WeightInfo>::charge_transaction_payment()
+            .saturating_add(Weight::from_parts(50_000_000, 8_000))
+            .saturating_add(<Runtime as frame_system::Config>::DbWeight::get().reads_writes(6, 1))
+    }
+}
+
 impl pallet_transaction_payment::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     /// FIX-6 Stage 2a (cierra V2-CA3): `OriginFeeAdapter` reemplaza al
@@ -275,8 +292,7 @@ impl pallet_transaction_payment::Config for Runtime {
     /// transacción. `OU = ()` deliberado: burn matrix CHN-2 ratificada = gas
     /// fees 100% burn de los créditos efectivamente retirados. Si el pool no
     /// alcanza, el faltante no se cobra al firmante ni se acuña.
-    type OnChargeTransaction =
-        origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
+    type OnChargeTransaction = OriginTransactionFees;
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
     /// Calibrado (David 2026-07-03): un transfer simple ≈ 1 MILLI_OGC. NUNCA
     /// `IdentityFee` — con 18 decimales el fee base era polvo (~10^-10 OGC) y
@@ -285,7 +301,7 @@ impl pallet_transaction_payment::Config for Runtime {
     type LengthToFee = frame_support::weights::ConstantMultiplier<Balance, LengthFeeFactor>;
     /// NUNCA `()` aquí: colapsa `NextFeeMultiplier` a 0 (ver `FeeMultiplierOne`).
     type FeeMultiplierUpdate = pallet_transaction_payment::ConstFeeMultiplier<FeeMultiplierOne>;
-    type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
+    type WeightInfo = OriginPaymentWeight;
 }
 
 // ============================================================

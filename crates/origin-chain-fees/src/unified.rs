@@ -51,7 +51,7 @@
 use core::marker::PhantomData;
 
 use frame_support::traits::fungible::{Balanced, Credit, Debt};
-use frame_support::traits::tokens::{Fortitude, Precision, Preservation, WithdrawConsequence};
+use frame_support::traits::tokens::{Fortitude, Precision, Preservation};
 use frame_support::traits::{Imbalance, OnUnbalanced};
 use frame_support::unsigned::TransactionValidityError;
 use pallet_transaction_payment::OnChargeTransaction;
@@ -65,11 +65,21 @@ use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 /// la acción (Inmutable #37 enforcement en el tx-pool — la tx ni entra).
 /// 37 = guiño al Inmutable que enforcea.
 pub const ENTITLEMENT_BLOCKED_TX_CODE: u8 = 37;
+const SUBSIDY_STATE_INVALID_TX_CODE: u8 = 38;
 
 /// Outcome tipado del fee unificado — reemplaza el sentinel in-band
 /// `u64::MAX` del vendor `compute_fee` (riesgo flagged por el audit V2/V3:
 /// un consumer naïf intentaría cobrar `u64::MAX`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    parity_scale_codec::Encode,
+    parity_scale_codec::Decode,
+    scale_info::TypeInfo,
+)]
 pub enum FeeOutcome {
     /// Cobrar: `user` al firmante + `pool` cubierto por el subsidy pool
     /// `og/subsy` (= `net × subsidy_bp/10_000`, sobre el costo base — ortogonal
@@ -115,29 +125,87 @@ pub fn unified_fee(
     sub: SubscriptionTier,
     action: ChainAction,
 ) -> FeeOutcome {
-    let subsidy_bp = subsidy_basis_points(hw, action) as u128;
-    let sub_mult = sub.multiplier_basis_points() as u128;
-
-    // El subsidio del pool SIEMPRE sobre el costo base (ortogonal a la
-    // suscripción). saturating_mul antes de dividir para preservar precisión.
-    let pool = net.saturating_mul(subsidy_bp) / 10_000;
-
-    // Paso 1 OCAFB-5: subsidio 100% — Inmutable #16 strong (precedencia
-    // constitucional sobre el entitlement comercial; ver doc del módulo).
-    if subsidy_bp >= 10_000 {
-        return FeeOutcome::Charge { user: 0, pool };
-    }
-    // Paso 2 OCAFB-5: entitlement bloqueado — Inmutable #37/#18.
-    if !entitlement_unlocked(sub, action) {
+    let subsidy_bp = subsidy_basis_points(hw, action);
+    if subsidy_bp < 10_000 && !entitlement_unlocked(sub, action) {
         return FeeOutcome::Blocked;
     }
-    // Paso 3 OCAFB-5: lo que paga el usuario (fórmula vendor Mathi, byte-fiel).
+    let (user, pool) = fee_parts(net, subsidy_bp, sub.multiplier_basis_points());
+    FeeOutcome::Charge { user, pool }
+}
+
+fn fee_parts(net: u128, subsidy_bp: u32, sub_mult: u64) -> (u128, u128) {
+    let pool = net.saturating_mul(u128::from(subsidy_bp)) / 10_000;
     let user = net
-        .saturating_mul(10_000u128.saturating_sub(subsidy_bp))
-        .saturating_mul(sub_mult)
+        .saturating_mul(u128::from(10_000u32.saturating_sub(subsidy_bp)))
+        .saturating_mul(u128::from(sub_mult))
         / 10_000
         / 10_000;
-    FeeOutcome::Charge { user, pool }
+    (user, pool)
+}
+
+pub const fn normal_subsidy_ceiling(hw: HardwareTier) -> u32 {
+    match hw {
+        HardwareTier::EmbeddedArm | HardwareTier::EmbeddedAI => 9_000,
+        HardwareTier::Portable => 7_500,
+        HardwareTier::Desktop => 2_500,
+        HardwareTier::Ultra => 0,
+    }
+}
+
+struct FeeDecision<BlockNumber> {
+    user: u128,
+    pool: u128,
+    subsidy_bp: u32,
+    sub_mult: u64,
+    usage: Option<crate::SubsidyUsage<BlockNumber>>,
+}
+
+fn decide<T: crate::Config>(
+    who: &T::AccountId,
+    action: ChainAction,
+    net: u128,
+    tip: u128,
+) -> Result<
+    Option<FeeDecision<frame_system::pallet_prelude::BlockNumberFor<T>>>,
+    TransactionValidityError,
+> {
+    let profile = crate::Pallet::<T>::tier_profile(who);
+    let nominal = subsidy_basis_points(profile.hw, action);
+    if nominal < 10_000 && !entitlement_unlocked(profile.sub, action) {
+        return Ok(None);
+    }
+    let mut subsidy_bp = nominal;
+    let mut usage = None;
+    if nominal == 10_000 && net != 0 {
+        usage = crate::Pallet::<T>::next_subsidy_use(who)
+            .map_err(|()| InvalidTransaction::Custom(SUBSIDY_STATE_INVALID_TX_CODE))?;
+        if usage.is_none() {
+            subsidy_bp = nominal.min(normal_subsidy_ceiling(profile.hw));
+        }
+    }
+    let sub_mult = profile.sub.multiplier_basis_points();
+    let (user, pool) = fee_parts(net, subsidy_bp, sub_mult);
+    Ok(Some(FeeDecision {
+        user: user.saturating_add(tip),
+        pool,
+        subsidy_bp,
+        sub_mult,
+        usage,
+    }))
+}
+
+pub(crate) fn quote_for_action<T: crate::Config>(
+    who: &T::AccountId,
+    action: ChainAction,
+    net: u128,
+) -> Result<FeeOutcome, TransactionValidityError> {
+    Ok(match decide::<T>(who, action, net, 0)? {
+        Some(d) => FeeOutcome::Charge {
+            user: d.user,
+            pool: d.pool,
+        },
+        None => FeeOutcome::Blocked,
+    })
 }
 
 /// Clasifica un `RuntimeCall` concreto → [`ChainAction`] (taxonomía OCAFB-2).
@@ -188,6 +256,40 @@ impl<AccountId, F: Balanced<AccountId>> Default for ChargeInfo<AccountId, F> {
 /// - `C`: clasificador call→ChainAction (impl en el runtime).
 pub struct OriginFeeAdapter<F, OU, C>(PhantomData<(F, OU, C)>);
 
+impl<F, OU, C> OriginFeeAdapter<F, OU, C> {
+    /// Cotiza el retiro inicial en la foto consultada. El resultado post-dispatch
+    /// puede variar según el peso real y el saldo del pool al incluir.
+    pub fn quote<T>(
+        who: &T::AccountId,
+        call: &T::RuntimeCall,
+        fee: u128,
+        tip: u128,
+    ) -> Result<FeeOutcome, TransactionValidityError>
+    where
+        T: crate::Config,
+        F: Balanced<T::AccountId, Balance = u128>,
+        C: ClassifyChainAction<T::RuntimeCall>,
+    {
+        Ok(
+            match decide::<T>(who, C::classify(call), fee.saturating_sub(tip), tip)? {
+                Some(d) => {
+                    let pool = if d.pool == 0 {
+                        0
+                    } else {
+                        d.pool.min(F::reducible_balance(
+                            &crate::Pallet::<T>::subsidy_account(),
+                            Preservation::Preserve,
+                            Fortitude::Polite,
+                        ))
+                    };
+                    FeeOutcome::Charge { user: d.user, pool }
+                }
+                None => FeeOutcome::Blocked,
+            },
+        )
+    }
+}
+
 impl<T, F, OU, C> OnChargeTransaction<T> for OriginFeeAdapter<F, OU, C>
 where
     T: pallet_transaction_payment::Config + crate::Config,
@@ -205,20 +307,11 @@ where
         fee: Self::Balance,
         tip: Self::Balance,
     ) -> Result<Self::LiquidityInfo, TransactionValidityError> {
-        // `fee` ya incluye el tip (contrato del trait). El tip pasa íntegro:
-        // ni se subsidia ni se multiplica.
-        let net = fee.saturating_sub(tip);
-        let profile = crate::Pallet::<T>::tier_profile(who);
         let action = C::classify(call);
-
-        let (user, pool) = match unified_fee(net, profile.hw, profile.sub, action) {
-            FeeOutcome::Blocked => {
-                return Err(InvalidTransaction::Custom(ENTITLEMENT_BLOCKED_TX_CODE).into())
-            }
-            FeeOutcome::Charge { user, pool } => (user, pool),
-        };
-
-        let user_total = user.saturating_add(tip);
+        let decision = decide::<T>(who, action, fee.saturating_sub(tip), tip)?
+            .ok_or(InvalidTransaction::Custom(ENTITLEMENT_BLOCKED_TX_CODE))?;
+        let user_total = decision.user;
+        let pool = decision.pool;
         let user_credit = if user_total.is_zero() {
             // Gotcha v43: fee 0 → NO tocar la cuenta (paridad FungibleAdapter).
             None
@@ -254,12 +347,16 @@ where
             .filter(|c| !c.peek().is_zero())
         };
 
+        if let Some(usage) = decision.usage {
+            crate::FreeSubsidyUsage::<T>::insert(who, usage);
+        }
+
         Ok(ChargeInfo {
             user_credit,
             pool_credit,
             action,
-            subsidy_bp: subsidy_basis_points(profile.hw, action),
-            sub_mult: profile.sub.multiplier_basis_points(),
+            subsidy_bp: decision.subsidy_bp,
+            sub_mult: decision.sub_mult,
         })
     }
 
@@ -270,27 +367,16 @@ where
         fee: Self::Balance,
         tip: Self::Balance,
     ) -> Result<(), TransactionValidityError> {
-        // MISMA transformación que withdraw_fee (gotcha v43: si el tx-pool
-        // chequea el fee sin subsidio, cuentas pobres serían rechazadas
-        // aunque puedan pagar el fee subsidiado).
-        let net = fee.saturating_sub(tip);
-        let profile = crate::Pallet::<T>::tier_profile(who);
-        let action = C::classify(call);
-
-        let user = match unified_fee(net, profile.hw, profile.sub, action) {
-            FeeOutcome::Blocked => {
-                return Err(InvalidTransaction::Custom(ENTITLEMENT_BLOCKED_TX_CODE).into())
-            }
-            FeeOutcome::Charge { user, .. } => user,
-        };
-
-        let user_total = user.saturating_add(tip);
+        let decision = decide::<T>(who, C::classify(call), fee.saturating_sub(tip), tip)?
+            .ok_or(InvalidTransaction::Custom(ENTITLEMENT_BLOCKED_TX_CODE))?;
+        let user_total = decision.user;
         if user_total.is_zero() {
             return Ok(());
         }
-        match F::can_withdraw(who, user_total) {
-            WithdrawConsequence::Success => Ok(()),
-            _ => Err(InvalidTransaction::Payment.into()),
+        if F::reducible_balance(who, Preservation::Preserve, Fortitude::Polite) >= user_total {
+            Ok(())
+        } else {
+            Err(InvalidTransaction::Payment.into())
         }
     }
 
@@ -313,19 +399,8 @@ where
         // Re-aplica la transformación con los factores transportados (el call
         // no está disponible aquí — gotcha v43 del trait). MISMA semántica que
         // unified_fee: pool sobre el costo base, user = fórmula vendor.
-        let corrected_net = corrected_fee.saturating_sub(tip);
-        let sub_mult_u128 = sub_mult as u128;
-        let subsidy_bp_u128 = subsidy_bp as u128;
-        let pool_target = corrected_net.saturating_mul(subsidy_bp_u128) / 10_000;
-        let user_target = if subsidy_bp >= 10_000 {
-            0
-        } else {
-            corrected_net
-                .saturating_mul(10_000u128.saturating_sub(subsidy_bp_u128))
-                .saturating_mul(sub_mult_u128)
-                / 10_000
-                / 10_000
-        };
+        let (user_target, pool_target) =
+            fee_parts(corrected_fee.saturating_sub(tip), subsidy_bp, sub_mult);
         let user_target_total = user_target.saturating_add(tip);
 
         let mut user_paid_final: u128 = 0;
@@ -418,6 +493,54 @@ mod tests {
         ChainAction::CallContract,
         ChainAction::UploadContractCode,
     ];
+
+    #[test]
+    fn l20_techos_son_el_maximo_parcial_y_conservan_el_orden_por_modo() {
+        for hw in ALL_HW {
+            assert_eq!(
+                normal_subsidy_ceiling(hw),
+                ALL_ACTION
+                    .into_iter()
+                    .map(|action| subsidy_basis_points(hw, action))
+                    .filter(|bp| *bp < 10_000)
+                    .max()
+                    .expect("cada tier tiene subsidios parciales"),
+            );
+        }
+        for sub in ALL_SUB {
+            for action in ALL_ACTION {
+                for agotado in [false, true] {
+                    let mut anterior = 0;
+                    for hw in ALL_HW {
+                        let nominal = subsidy_basis_points(hw, action);
+                        if nominal < 10_000 && !entitlement_unlocked(sub, action) {
+                            continue;
+                        }
+                        let effective = if agotado {
+                            nominal.min(normal_subsidy_ceiling(hw))
+                        } else {
+                            nominal
+                        };
+                        let (user, _) = fee_parts(10_000, effective, sub.multiplier_basis_points());
+                        assert!(anterior <= user, "{hw:?}/{action:?}/{sub:?}/{agotado}");
+                        anterior = user;
+                    }
+                }
+            }
+        }
+        // El cupo es individual. La Pi agotada paga y la Jetson aún dentro paga cero.
+        let (pi, _) = fee_parts(
+            10_000,
+            normal_subsidy_ceiling(HardwareTier::EmbeddedArm),
+            15_000,
+        );
+        let (jetson, _) = fee_parts(
+            10_000,
+            subsidy_basis_points(HardwareTier::EmbeddedAI, ChainAction::CallContract),
+            15_000,
+        );
+        assert_eq!((pi, jetson), (1_500, 0));
+    }
 
     /// Paridad grid EXACTA contra el vendor OCAFB-5 (Mathi ce4fafb): para todo
     /// (hw, sub, action) × bases representativas, `unified_fee.user` == vendor
