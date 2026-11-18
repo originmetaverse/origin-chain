@@ -1155,6 +1155,7 @@ dependencies = [
  "bitcoin_hashes 0.14.2",
  "serde",
  "unicode-normalization",
+ "zeroize",
 ]
 
 [[package]]
@@ -6353,6 +6354,31 @@ name = "origin-coin-tokenomics"
 version = "0.0.1"
 dependencies = [
  "origin-chain-types",
+]
+
+[[package]]
+name = "origin-identity-core"
+version = "0.0.1"
+dependencies = [
+ "blake3",
+ "curve25519-dalek",
+]
+
+[[package]]
+name = "origin-oit"
+version = "0.0.1"
+dependencies = [
+ "bip39",
+ "ed25519-dalek",
+ "hkdf",
+ "origin-identity-core",
+ "schnorrkel",
+ "serde_json",
+ "sha2 0.10.9",
+ "substrate-bip39",
+ "unicode-normalization",
+ "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]
