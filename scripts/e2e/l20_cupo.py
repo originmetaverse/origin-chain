@@ -79,6 +79,16 @@ def liquidacion(evs):
     return int(valores[1]), int(valores[2]), int(bruto[1])
 
 
+def comprobar_finalidad(rpc, numero, incluido):
+    final = rpc("chain_getFinalizedHead")
+    if int(rpc("chain_getHeader", [final])["number"], 16) < numero:
+        return None
+    canonico = rpc("chain_getBlockHash", [numero])
+    exigir(canonico == incluido,
+           f"la inclusión observada en {incluido} difiere del bloque finalizado {canonico} a altura {numero}")
+    return final
+
+
 def uso(rpc, publica, bloque):
     pre = ver.twox128("Fees") + ver.twox128("FreeSubsidyUsage")
     clave = "0x" + pre + hashlib.blake2b(publica, digest_size=16).hexdigest() + publica.hex()
@@ -167,13 +177,13 @@ def probar(url, tool, cuentas, sin_perfil, sin_tope):
     p, seed = pobre
     pobre_101 = firmar(llamada, p, seed, nonces[p] + 100)
     antes = cuenta(url, p, h)
-    desde = mejor()
+    desde_rechazo = mejor()
     try:
         rpc("author_submitExtrinsic", [pobre_101])
     except RuntimeError as error:
         exigir("Inability to pay some fees" in str(error) and "1010" in str(error), str(error))
     else:
-        n, _, evs = buscar_inclusiones(rpc, tool, desde, [pobre_101], 120)[pobre_101]
+        n, _, evs = buscar_inclusiones(rpc, tool, desde_rechazo, [pobre_101], 120)[pobre_101]
         raise AssertionError(f"L-20: la llamada 101 sin saldo gastable debía dar Payment; incluida en {n}, liquidación {liquidacion(evs)}")
     precio = cotizar_llamada(llamada, p, nonces[p] + 100, h)
     exigir(precio is not None and precio[0] > 0 and precio[1] > 0, "la 101 conserva admisión y cotiza subsidio parcial")
@@ -193,18 +203,16 @@ def probar(url, tool, cuentas, sin_perfil, sin_tope):
     exigir(cuenta(url, p2, padre)["libre"] - cuenta(url, p2, incluido)["libre"] == usuario, "el saldo no cuadra con el fee")
     exigir(uso(rpc, p2, incluido)[2] == 100, "la 101 pagada no debe consumir otro regalo")
 
-    def finalizado():
-        h = rpc("chain_getFinalizedHead")
-        return h if int(rpc("chain_getHeader", [h])["number"], 16) > numero else None
-
-    final = esperar(finalizado, "finalidad no pasó el bloque de las llamadas 101")
+    final = esperar(lambda: comprobar_finalidad(rpc, numero, incluido),
+                    "la inclusión de la llamada 101 pagada sigue pendiente de finalidad")
     exigir(cuenta(url, p, final) == antes and uso(rpc, p, final)[2] == 100, "avanzó el estado de la 101 rechazada")
-    for altura in range(numero - 1, int(rpc("chain_getHeader", [final])["number"], 16) + 1):
+    for altura in range(desde_rechazo, int(rpc("chain_getHeader", [final])["number"], 16) + 1):
         hash_bloque = rpc("chain_getBlockHash", [altura])
         exigir(pobre_101 not in rpc("chain_getBlock", [hash_bloque])["block"]["extrinsics"],
                "la 101 rechazada aparece en bloques finalizados")
     print(json.dumps({"spec": 25, "regalos_por_cuenta": 100, "sin_saldo": "Payment",
-                      "con_saldo": {"bloque": numero, "cotizada": precio, "usuario": usuario, "pool": pool},
+                      "con_saldo": {"bloque": numero, "hash_inclusion_finalizada": incluido,
+                                    "cotizada": precio, "usuario": usuario, "pool": pool},
                       "finalidad": final}), flush=True)
 
 
