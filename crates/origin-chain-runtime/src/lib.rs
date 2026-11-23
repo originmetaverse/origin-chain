@@ -634,8 +634,10 @@ mod runtime {
 /// Cotiza una plantilla V4 en la misma ruta de fees que la inclusión.
 fn quote_wallet_fee(
     extrinsic: &UncheckedExtrinsic,
-) -> Result<origin_chain_fees::FeeOutcome, sp_runtime::transaction_validity::TransactionValidityError>
-{
+) -> Result<
+    origin_chain_fees::EffectiveFeeQuote<BlockNumber>,
+    sp_runtime::transaction_validity::TransactionValidityError,
+> {
     use frame_support::dispatch::GetDispatchInfo;
     use parity_scale_codec::Encode;
     use sp_runtime::transaction_validity::InvalidTransaction;
@@ -860,7 +862,8 @@ impl_runtime_apis! {
 
     impl origin_chain_fees::EffectiveFeesApi<Block, UncheckedExtrinsic> for Runtime {
         fn quote_effective_fee(extrinsic: UncheckedExtrinsic) -> Result<
-            origin_chain_fees::FeeOutcome, sp_runtime::transaction_validity::TransactionValidityError,
+            origin_chain_fees::EffectiveFeeQuote<BlockNumber>,
+            sp_runtime::transaction_validity::TransactionValidityError,
         > {
             quote_wallet_fee(&extrinsic)
         }

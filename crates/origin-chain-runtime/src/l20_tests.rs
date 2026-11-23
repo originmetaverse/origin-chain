@@ -6,7 +6,8 @@ use frame_support::{
     traits::{fungible::Mutate, StorageVersion},
 };
 use origin_chain_fees::{
-    FeeOutcome, FreeSubsidyPolicy, FreeSubsidyUsage, HardwareTier, SubscriptionTier,
+    EffectiveFeeQuote, FeeOutcome, FreeSubsidyPolicy, FreeSubsidyUsage, HardwareTier,
+    SubscriptionTier,
 };
 use pallet_transaction_payment::OnChargeTransaction;
 use parity_scale_codec::Encode;
@@ -160,26 +161,35 @@ fn l20_quote_matches_charging_and_keeps_free_entitlement() {
             HardwareTier::EmbeddedArm,
             SubscriptionTier::Free
         ));
-        FreeSubsidyUsage::<Runtime>::insert(
-            &who,
-            origin_chain_fees::SubsidyUsage {
-                version: 1,
-                window: 0,
-                used: 99,
-            },
-        );
         let tip = 17;
         let xt = wallet(&pair, call_contract(H160::repeat_byte(4)), 0, tip);
         let info = xt.get_dispatch_info();
         let fee = TransactionPayment::compute_fee(xt.encoded_size() as u32, &info, tip);
         let net = fee - tip;
-        assert_eq!(
-            quote_wallet_fee(&xt),
-            Ok(FeeOutcome::Charge {
-                user: tip,
-                pool: net
-            })
-        );
+        for used in [1, 99] {
+            FreeSubsidyUsage::<Runtime>::insert(
+                &who,
+                origin_chain_fees::SubsidyUsage {
+                    version: 1,
+                    window: 0,
+                    used,
+                },
+            );
+            assert_eq!(
+                quote_wallet_fee(&xt),
+                Ok(EffectiveFeeQuote {
+                    outcome: FeeOutcome::Charge {
+                        user: tip,
+                        pool: net
+                    },
+                    cupo_restante: 100 - used,
+                    ventana_termina_en: Some(14_400),
+                    version_politica: 1,
+                    maximo: Some(net / 10 + tip),
+                })
+            );
+        }
+        let maximo_dentro_del_cupo = quote_wallet_fee(&xt).unwrap().maximo;
         assert_eq!(FreeSubsidyUsage::<Runtime>::get(&who).unwrap().used, 99);
 
         let credit = <Adapter as OnChargeTransaction<Runtime>>::withdraw_fee(
@@ -202,7 +212,7 @@ fn l20_quote_matches_charging_and_keeps_free_entitlement() {
         let user = net / 10 + tip;
         let subsidy = net * 9 / 10;
         assert_eq!(
-            quote_wallet_fee(&xt),
+            quote_wallet_fee(&xt).map(|quote| quote.outcome),
             Ok(FeeOutcome::Charge {
                 user,
                 pool: subsidy
@@ -223,6 +233,11 @@ fn l20_quote_matches_charging_and_keeps_free_entitlement() {
                 before.1 - Balances::free_balance(&pool)
             ),
             (user, subsidy)
+        );
+        assert_eq!(
+            maximo_dentro_del_cupo,
+            Some(before.0 - Balances::free_balance(&who)),
+            "el máximo dentro del cupo coincide con el retiro de la 101"
         );
         let corrected_net = 4_000;
         <Adapter as OnChargeTransaction<Runtime>>::correct_and_deposit_fee(
@@ -249,21 +264,42 @@ fn l20_quote_matches_charging_and_keeps_free_entitlement() {
             HardwareTier::Desktop,
             SubscriptionTier::Free
         ));
-        assert_eq!(quote_wallet_fee(&xt), Ok(FeeOutcome::Blocked));
+        assert_eq!(
+            quote_wallet_fee(&xt),
+            Ok(EffectiveFeeQuote {
+                outcome: FeeOutcome::Blocked,
+                cupo_restante: 0,
+                ventana_termina_en: Some(14_400),
+                version_politica: 1,
+                maximo: None,
+            })
+        );
         assert_ok!(Fees::set_tier_profile(
             RuntimeOrigin::root(),
             who.clone(),
             HardwareTier::EmbeddedAI,
             SubscriptionTier::Free
         ));
+        System::set_block_number(14_399);
+        assert_eq!(quote_wallet_fee(&xt).unwrap().cupo_restante, 0);
         System::set_block_number(14_400);
         assert_eq!(
             quote_wallet_fee(&xt),
-            Ok(FeeOutcome::Charge {
-                user: tip,
-                pool: net
+            Ok(EffectiveFeeQuote {
+                outcome: FeeOutcome::Charge {
+                    user: tip,
+                    pool: net
+                },
+                cupo_restante: 100,
+                ventana_termina_en: Some(28_800),
+                version_politica: 1,
+                maximo: Some(user),
             })
         );
+        System::set_block_number(u32::MAX);
+        let ultima_ventana = quote_wallet_fee(&xt).unwrap();
+        assert_eq!(ultima_ventana.ventana_termina_en, None);
+        assert_eq!(ultima_ventana.cupo_restante, 100);
         let key = FreeSubsidyUsage::<Runtime>::hashed_key_for(&who);
         sp_io::storage::set(&key, &[0xff]);
         assert!(quote_wallet_fee(&xt).is_err());
@@ -299,9 +335,15 @@ fn l20_quote_must_be_refreshed_after_policy_change_in_same_block() {
         let old = quote_wallet_fee(&xt).unwrap();
         assert_eq!(
             old,
-            FeeOutcome::Charge {
-                user: net / 10,
-                pool: net * 9 / 10
+            EffectiveFeeQuote {
+                outcome: FeeOutcome::Charge {
+                    user: net / 10,
+                    pool: net * 9 / 10,
+                },
+                cupo_restante: 0,
+                ventana_termina_en: Some(14_400),
+                version_politica: 1,
+                maximo: Some(net / 10),
             }
         );
         assert_eq!(FreeSubsidyPolicy::<Runtime>::get().unwrap().version, 1);
@@ -312,7 +354,6 @@ fn l20_quote_must_be_refreshed_after_policy_change_in_same_block() {
             (System::block_number(), policy.anchor, policy.version),
             (40, 40, 2)
         );
-        System::set_block_number(41);
         let fresh = quote_wallet_fee(&xt).unwrap();
         assert_ne!(
             old, fresh,
@@ -331,7 +372,16 @@ fn l20_quote_must_be_refreshed_after_policy_change_in_same_block() {
             user: before.0 - Balances::free_balance(&who),
             pool: before.1 - Balances::free_balance(&pool),
         };
-        assert_eq!(fresh, charged);
+        assert_eq!(fresh.outcome, charged);
+        assert_eq!(
+            (
+                fresh.cupo_restante,
+                fresh.ventana_termina_en,
+                fresh.version_politica,
+                fresh.maximo
+            ),
+            (4, Some(49), 2, old.maximo)
+        );
         assert_eq!(charged, FeeOutcome::Charge { user: 0, pool: net });
         let usage = FreeSubsidyUsage::<Runtime>::get(&who).unwrap();
         assert_eq!((usage.version, usage.window, usage.used), (2, 0, 1));

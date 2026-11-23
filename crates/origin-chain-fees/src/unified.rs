@@ -50,15 +50,17 @@
 
 use core::marker::PhantomData;
 
+use frame_support::pallet_prelude::BlockNumberFor;
 use frame_support::traits::fungible::{Balanced, Credit, Debt};
 use frame_support::traits::tokens::{Fortitude, Precision, Preservation};
 use frame_support::traits::{Imbalance, OnUnbalanced};
 use frame_support::unsigned::TransactionValidityError;
 use pallet_transaction_payment::OnChargeTransaction;
-use sp_runtime::traits::{DispatchInfoOf, PostDispatchInfoOf, Zero};
+use sp_runtime::traits::{CheckedAdd, DispatchInfoOf, PostDispatchInfoOf, Zero};
 use sp_runtime::transaction_validity::InvalidTransaction;
 
 use crate::fee_schedule::{entitlement_unlocked, subsidy_basis_points};
+use crate::{SubsidyUsage, TierProfile};
 use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 
 /// Código `InvalidTransaction::Custom` cuando el entitlement OCAFB-4 bloquea
@@ -93,6 +95,31 @@ pub enum FeeOutcome {
     },
     /// Entitlement bloqueado (paso 2 OCAFB-5, matriz OCAFB-4).
     Blocked,
+}
+
+/// Cotización y política de la cuenta en el bloque consultado.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    parity_scale_codec::Encode,
+    parity_scale_codec::Decode,
+    scale_info::TypeInfo,
+)]
+pub struct EffectiveFeeQuote<BlockNumber> {
+    /// Retiro inicial estimado, o acción bloqueada por el perfil.
+    pub outcome: FeeOutcome,
+    /// Oportunidades restantes antes de ejecutar la llamada.
+    pub cupo_restante: u32,
+    /// Primer bloque de la ventana siguiente, si cabe en BlockNumber.
+    pub ventana_termina_en: Option<BlockNumber>,
+    /// Versión de la política en el estado consultado.
+    pub version_politica: u32,
+    /// Retiro personal con cupo agotado, perfil actual y propina.
+    /// Una acción bloqueada carece de importe. Un cambio de perfil puede alterar este valor.
+    pub maximo: Option<u128>,
 }
 
 /// Fórmula OCAFB-5 en u128 con outcome tipado — la ÚNICA fuente de verdad del
@@ -157,7 +184,7 @@ struct FeeDecision<BlockNumber> {
     pool: u128,
     subsidy_bp: u32,
     sub_mult: u64,
-    usage: Option<crate::SubsidyUsage<BlockNumber>>,
+    usage: Option<SubsidyUsage<BlockNumber>>,
 }
 
 fn decide<T: crate::Config>(
@@ -165,11 +192,20 @@ fn decide<T: crate::Config>(
     action: ChainAction,
     net: u128,
     tip: u128,
-) -> Result<
-    Option<FeeDecision<frame_system::pallet_prelude::BlockNumberFor<T>>>,
-    TransactionValidityError,
-> {
+) -> Result<Option<FeeDecision<BlockNumberFor<T>>>, TransactionValidityError> {
     let profile = crate::Pallet::<T>::tier_profile(who);
+    decide_with_usage(profile, action, net, tip, || {
+        crate::Pallet::<T>::next_subsidy_use(who)
+    })
+}
+
+fn decide_with_usage<BlockNumber>(
+    profile: TierProfile,
+    action: ChainAction,
+    net: u128,
+    tip: u128,
+    next_use: impl FnOnce() -> Result<Option<SubsidyUsage<BlockNumber>>, ()>,
+) -> Result<Option<FeeDecision<BlockNumber>>, TransactionValidityError> {
     let nominal = subsidy_basis_points(profile.hw, action);
     if nominal < 10_000 && !entitlement_unlocked(profile.sub, action) {
         return Ok(None);
@@ -177,8 +213,8 @@ fn decide<T: crate::Config>(
     let mut subsidy_bp = nominal;
     let mut usage = None;
     if nominal == 10_000 && net != 0 {
-        usage = crate::Pallet::<T>::next_subsidy_use(who)
-            .map_err(|()| InvalidTransaction::Custom(SUBSIDY_STATE_INVALID_TX_CODE))?;
+        usage =
+            next_use().map_err(|()| InvalidTransaction::Custom(SUBSIDY_STATE_INVALID_TX_CODE))?;
         if usage.is_none() {
             subsidy_bp = nominal.min(normal_subsidy_ceiling(profile.hw));
         }
@@ -264,29 +300,45 @@ impl<F, OU, C> OriginFeeAdapter<F, OU, C> {
         call: &T::RuntimeCall,
         fee: u128,
         tip: u128,
-    ) -> Result<FeeOutcome, TransactionValidityError>
+    ) -> Result<EffectiveFeeQuote<BlockNumberFor<T>>, TransactionValidityError>
     where
         T: crate::Config,
         F: Balanced<T::AccountId, Balance = u128>,
         C: ClassifyChainAction<T::RuntimeCall>,
     {
-        Ok(
-            match decide::<T>(who, C::classify(call), fee.saturating_sub(tip), tip)? {
-                Some(d) => {
-                    let pool = if d.pool == 0 {
-                        0
-                    } else {
-                        d.pool.min(F::reducible_balance(
-                            &crate::Pallet::<T>::subsidy_account(),
-                            Preservation::Preserve,
-                            Fortitude::Polite,
-                        ))
-                    };
-                    FeeOutcome::Charge { user: d.user, pool }
-                }
-                None => FeeOutcome::Blocked,
-            },
-        )
+        let profile = crate::Pallet::<T>::tier_profile(who);
+        let action = C::classify(call);
+        let net = fee.saturating_sub(tip);
+        let window = crate::Pallet::<T>::read_subsidy_window(who)
+            .map_err(|()| InvalidTransaction::Custom(SUBSIDY_STATE_INVALID_TX_CODE))?;
+        let decision = decide_with_usage(profile, action, net, tip, || Ok(window.next_use()))?;
+        let outcome = match decision {
+            Some(d) => {
+                let pool = if d.pool == 0 {
+                    0
+                } else {
+                    d.pool.min(F::reducible_balance(
+                        &crate::Pallet::<T>::subsidy_account(),
+                        Preservation::Preserve,
+                        Fortitude::Polite,
+                    ))
+                };
+                FeeOutcome::Charge { user: d.user, pool }
+            }
+            None => FeeOutcome::Blocked,
+        };
+        let maximo =
+            decide_with_usage::<BlockNumberFor<T>>(profile, action, net, tip, || Ok(None))?
+                .map(|decision| decision.user);
+        let duration = window.policy.window_blocks;
+        let until_renewal = duration - window.elapsed % duration;
+        Ok(EffectiveFeeQuote {
+            outcome,
+            cupo_restante: window.policy.quota - window.used,
+            ventana_termina_en: window.now.checked_add(&until_renewal),
+            version_politica: window.policy.version,
+            maximo,
+        })
     }
 }
 

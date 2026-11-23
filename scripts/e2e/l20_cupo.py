@@ -37,10 +37,35 @@ def generar_firmante(tool, carpeta, nombre):
 
 def cotizar(rpc, xt, bloque):
     raw = bytes.fromhex(rpc("state_call", ["EffectiveFeesApi_quote_effective_fee", xt, bloque])[2:])
-    if raw == b"\x00\x01":
-        return None  # Result::Ok(FeeOutcome::Blocked)
-    exigir(len(raw) == 34 and raw[:2] == b"\x00\x00", f"cotización inválida: {raw.hex()}")
-    return int.from_bytes(raw[2:18], "little"), int.from_bytes(raw[18:], "little")
+    cursor = 0
+    error = f"cotización inválida: {raw.hex()}"
+
+    def entero(ancho):
+        nonlocal cursor
+        fin = cursor + ancho
+        exigir(fin <= len(raw), error)
+        valor = int.from_bytes(raw[cursor:fin], "little")
+        cursor = fin
+        return valor
+
+    def opcional(ancho):
+        tag = entero(1)
+        exigir(tag in (0, 1), error)
+        return entero(ancho) if tag == 1 else None
+
+    exigir(entero(1) == 0, error)  # Result::Ok
+    resultado = entero(1)
+    exigir(resultado in (0, 1), error)
+    cobro = (entero(16), entero(16)) if resultado == 0 else None
+    cotizacion = {
+        "cobro": cobro,
+        "cupo_restante": entero(4),
+        "ventana_termina_en": opcional(4),
+        "version_politica": entero(4),
+        "maximo": opcional(16),
+    }
+    exigir(cursor == len(raw) and (cobro is None) == (cotizacion["maximo"] is None), error)
+    return cotizacion
 
 
 def buscar_inclusiones(rpc, tool, desde, extrinsics, segundos=360):
@@ -147,9 +172,13 @@ def probar(url, tool, cuentas, sin_perfil, sin_tope):
            "el depósito de mapping debe dejar a la cuenta pobre exactamente en ED")
     # Control Blocked con un firmante Desktop+Free y la misma llamada.
     # Se cotiza con plantilla sin enviar nada.
-    exigir(cotizar_llamada(llamada, sin_perfil, 0, h) is None, "Desktop Free debe quedar Blocked")
+    bloqueada = cotizar_llamada(llamada, sin_perfil, 0, h)
+    exigir(bloqueada["cobro"] is None and bloqueada["maximo"] is None,
+           "Desktop Free debe quedar Blocked")
 
     nonces = {p: rpc("system_accountNextIndex", [gen.a_ss58(p)]) for p, _ in cuentas}
+    cotizaciones_100 = {}
+    cuota = 2**32 - 1 if sin_tope else 100
     for primero, ultimo in [(0, 99), (99, 100)]:
         desde = mejor()
         h = rpc("chain_getBlockHash", [desde])
@@ -159,8 +188,12 @@ def probar(url, tool, cuentas, sin_perfil, sin_tope):
                 xt = firmar(llamada, p, seed, nonces[p] + i)
                 if i == 99:
                     precio = cotizar_llamada(llamada, p, nonces[p] + i, h)
-                    exigir(precio is not None and precio[0] == 0 and precio[1] > 0, "la 100 se cotiza gratis")
+                    exigir(precio["cobro"] is not None and precio["cobro"][0] == 0
+                           and precio["cobro"][1] > 0, "la 100 se cotiza gratis")
+                    exigir(precio["cupo_restante"] == cuota - 99 and precio["maximo"] > 0,
+                           f"cupo o máximo antes de la 100: {precio}")
                     exigir(cotizar(rpc, xt, h) == precio, "la plantilla y la firma tienen distinta cotización")
+                    cotizaciones_100[p] = precio
                 rpc("author_submitExtrinsic", [xt])
                 lista.append(xt)
         consumidas = buscar_inclusiones(rpc, tool, desde, lista)
@@ -186,19 +219,30 @@ def probar(url, tool, cuentas, sin_perfil, sin_tope):
         n, _, evs = buscar_inclusiones(rpc, tool, desde_rechazo, [pobre_101], 120)[pobre_101]
         raise AssertionError(f"L-20: la llamada 101 sin saldo gastable debía dar Payment; incluida en {n}, liquidación {liquidacion(evs)}")
     precio = cotizar_llamada(llamada, p, nonces[p] + 100, h)
-    exigir(precio is not None and precio[0] > 0 and precio[1] > 0, "la 101 conserva admisión y cotiza subsidio parcial")
+    retiro = precio["cobro"]
+    exigir(retiro is not None and retiro[0] > 0 and retiro[1] > 0,
+           "la 101 conserva admisión y cotiza subsidio parcial")
 
     p2, seed2 = pagadora
     pagada_101 = firmar(llamada, p2, seed2, nonces[p2] + 100)
     precio = cotizar_llamada(llamada, p2, nonces[p2] + 100, h)
-    exigir(precio is not None and precio[0] > 0 and precio[1] > 0, "la 101 con fondos cotiza subsidio parcial")
+    retiro = precio["cobro"]
+    exigir(retiro is not None and retiro[0] > 0 and retiro[1] > 0,
+           "la 101 con fondos cotiza subsidio parcial")
+    anterior = cotizaciones_100[p2]
+    exigir(precio["cupo_restante"] == 0 and retiro[0] == precio["maximo"] == anterior["maximo"],
+           f"cupo o máximo de la 101: {anterior} -> {precio}")
+    exigir(precio["version_politica"] == anterior["version_politica"] == 1
+           and precio["ventana_termina_en"] == anterior["ventana_termina_en"] == 14_400,
+           f"la 100 y la 101 deben pertenecer a la primera ventana: {anterior} -> {precio}")
     exigir(cotizar(rpc, pagada_101, h) == precio, "la plantilla de la 101 discrepa de la firma")
     desde = mejor()
     rpc("author_submitExtrinsic", [pagada_101])
     numero, incluido, evs = buscar_inclusiones(rpc, tool, desde, [pagada_101], 120)[pagada_101]
     usuario, pool, bruto = liquidacion(evs)
     exigir((usuario, pool) == (bruto // 10, bruto * 9 // 10), f"liquidación 101 incorrecta: {(usuario, pool, bruto)}")
-    exigir(bruto > 0 and usuario <= precio[0] and pool <= precio[1], "la liquidación excede la cotización inicial")
+    exigir(bruto > 0 and usuario <= retiro[0] and pool <= retiro[1],
+           "la liquidación excede la cotización inicial")
     padre = rpc("chain_getBlockHash", [numero - 1])
     exigir(cuenta(url, p2, padre)["libre"] - cuenta(url, p2, incluido)["libre"] == usuario, "el saldo no cuadra con el fee")
     exigir(uso(rpc, p2, incluido)[2] == 100, "la 101 pagada no debe consumir otro regalo")

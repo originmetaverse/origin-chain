@@ -71,7 +71,7 @@ pub use fee_schedule::{
 };
 pub use origin_chain_types::{ChainAction, HardwareTier, SubscriptionTier};
 pub use unified::{
-    unified_fee, ChargeInfo, ClassifyChainAction, FeeOutcome, OriginFeeAdapter,
+    unified_fee, ChargeInfo, ClassifyChainAction, EffectiveFeeQuote, FeeOutcome, OriginFeeAdapter,
     ENTITLEMENT_BLOCKED_TX_CODE,
 };
 
@@ -100,7 +100,7 @@ sp_api::decl_runtime_apis! {
         /// La firma puede ser un placeholder del mismo tipo. La cotización usa su longitud
         /// codificada y peso completos. No valida la firma ni reserva saldo o cupo.
         fn quote_effective_fee(extrinsic: Extrinsic) -> Result<
-            crate::FeeOutcome,
+            crate::EffectiveFeeQuote<sp_runtime::traits::NumberFor<Block>>,
             sp_runtime::transaction_validity::TransactionValidityError,
         >;
     }
@@ -193,6 +193,24 @@ pub mod pallet {
         pub version: u32,
         pub window: BlockNumber,
         pub used: u32,
+    }
+
+    pub(crate) struct SubsidyWindow<BlockNumber> {
+        pub(crate) policy: SubsidyPolicy<BlockNumber>,
+        pub(crate) now: BlockNumber,
+        pub(crate) elapsed: BlockNumber,
+        window: BlockNumber,
+        pub(crate) used: u32,
+    }
+
+    impl<BlockNumber: Copy> SubsidyWindow<BlockNumber> {
+        pub(crate) fn next_use(&self) -> Option<SubsidyUsage<BlockNumber>> {
+            (self.used < self.policy.quota).then(|| SubsidyUsage {
+                version: self.policy.version,
+                window: self.window,
+                used: self.used + 1,
+            })
+        }
     }
 
     #[pallet::storage]
@@ -490,38 +508,46 @@ pub mod pallet {
         pub(crate) fn next_subsidy_use(
             who: &T::AccountId,
         ) -> Result<Option<SubsidyUsage<BlockNumberFor<T>>>, ()> {
+            Ok(Self::read_subsidy_window(who)?.next_use())
+        }
+
+        pub(crate) fn read_subsidy_window(
+            who: &T::AccountId,
+        ) -> Result<SubsidyWindow<BlockNumberFor<T>>, ()> {
             use parity_scale_codec::DecodeAll;
             use sp_runtime::traits::CheckedSub;
 
             let policy = Self::read_subsidy_policy()?;
             let now = frame_system::Pallet::<T>::block_number();
-            let window = now.checked_sub(&policy.anchor).ok_or(())? / policy.window_blocks;
-            if policy.quota == 0 {
-                return Ok(None);
-            }
+            let elapsed = now.checked_sub(&policy.anchor).ok_or(())?;
+            let window = elapsed / policy.window_blocks;
             let mut used = 0;
-            if let Some(raw) = frame_support::storage::unhashed::get_raw(
-                &FreeSubsidyUsage::<T>::hashed_key_for(who),
-            ) {
-                let old =
-                    SubsidyUsage::<BlockNumberFor<T>>::decode_all(&mut &raw[..]).map_err(|_| ())?;
-                if old.version == 0 || old.version > policy.version || old.used == 0 {
-                    return Err(());
-                }
-                if old.version == policy.version {
-                    if old.window > window || old.used > policy.quota {
+            if policy.quota != 0 {
+                if let Some(raw) = frame_support::storage::unhashed::get_raw(
+                    &FreeSubsidyUsage::<T>::hashed_key_for(who),
+                ) {
+                    let old = SubsidyUsage::<BlockNumberFor<T>>::decode_all(&mut &raw[..])
+                        .map_err(|_| ())?;
+                    if old.version == 0 || old.version > policy.version || old.used == 0 {
                         return Err(());
                     }
-                    if old.window == window {
-                        used = old.used;
+                    if old.version == policy.version {
+                        if old.window > window || old.used > policy.quota {
+                            return Err(());
+                        }
+                        if old.window == window {
+                            used = old.used;
+                        }
                     }
                 }
             }
-            Ok((used < policy.quota).then(|| SubsidyUsage {
-                version: policy.version,
+            Ok(SubsidyWindow {
+                policy,
+                now,
+                elapsed,
                 window,
-                used: used + 1,
-            }))
+                used,
+            })
         }
 
         /// Query fee canonical sin charge (read-only, no storage write).
