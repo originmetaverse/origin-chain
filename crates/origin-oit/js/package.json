@@ -1,0 +1,13 @@
+{
+  "name": "@origin/oit",
+  "version": "0.1.0-alpha.2",
+  "description": "Origin identity generation and public derivation via local WASM",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js" },
+    "./origin_oit.wasm": "./origin_oit.wasm"
+  },
+  "types": "./index.d.ts",
+  "files": ["index.js", "index.d.ts", "origin_oit.wasm", "provenance.json", "README.md"]
+}

@@ -1,0 +1,51 @@
+# @origin/oit
+
+Paquete ESM con tipos TypeScript para crear una frase de 24 palabras y derivar los tres identificadores públicos de una OIT. El paquete obtiene la entropía del Web Crypto local y llama al núcleo Rust compilado a WASM.
+
+```js
+import { loadOit, OitError } from "@origin/oit";
+
+const oit = await loadOit();
+try {
+  const mnemonic = oit.generateMnemonic();
+  // La ceremonia local gestiona la frase, su respaldo y el consentimiento.
+  const { portalAddress, birthDid, valueAccount } = oit.inspectMnemonic(mnemonic);
+} catch (error) {
+  if (error instanceof OitError && error.code === "entropy_unavailable") {
+    // Mostrar el fallo. La persona puede volver a intentar la operación.
+  } else {
+    throw error;
+  }
+}
+```
+
+Desde alfa.2, llama a `generateMnemonic()` sin argumentos. Si Web Crypto falla o entrega sólo ceros, la generación termina con `entropy_unavailable`. Sirve `origin_oit.wasm` al lado del ESM para conservar su URL. `loadOit({ wasm })` admite los bytes de la misma compilación para hosts que gestionen el recurso de forma explícita.
+
+El llamador decide cuánto vive la frase y evita registrarla, persistirla en claro o transmitirla. La biblioteca limpia los búferes temporales. Las cadenas JavaScript son inmutables y su vida depende del llamador y del recolector. La cuenta de valor corresponde al perfil base sin ruta.
+
+## Construcción y empaquetado
+
+Desde la raíz del repositorio, con Rust 1.88.0, el target de Rust `wasm32-unknown-unknown` y la caché Cargo del lock. Elige dos directorios nuevos en el disco de compilación.
+
+```sh
+node crates/origin-oit/js/build-wasm.mjs "$TARGET_A"
+node crates/origin-oit/js/build-wasm.mjs "$TARGET_B"
+wasm_a="$TARGET_A/wasm32-unknown-unknown/release/origin_oit.wasm"
+wasm_b="$TARGET_B/wasm32-unknown-unknown/release/origin_oit.wasm"
+cmp "$wasm_a" "$wasm_b"
+node crates/origin-oit/js/pack.mjs "$wasm_a" "$ENTREGAS"
+npm install --offline --ignore-scripts "$ENTREGAS/origin-oit-0.1.0-alpha.2.tgz"
+```
+
+Para fijar una versión nueva, registra en `provenance.json` el tamaño y SHA-256 después de comparar las dos construcciones. El empaquetador coteja ambos valores con `provenance.json`. La única ABI del paquete es `cabi` en `crates/origin-oit/src/cabi.rs`. El feature Rust `wasm` conserva la interfaz de wasm-bindgen para experimentos fuera del paquete.
+
+## Verificación en navegador
+
+Instala el tarball en un consumidor vacío y ejecuta la prueba con una copia local del prototipo de Irhis. Playwright, Chromium y el oráculo BLAKE3 son herramientas de prueba.
+
+```sh
+node crates/origin-oit/js/tests/browser.mjs "$IRHIS_LAB" "$CONSUMIDOR/node_modules/@origin/oit" \
+  "$PLAYWRIGHT_ESM" "$BROWSER" "$NOBLE_BLAKE3"
+```
+
+La suite coteja el corpus dorado y reproduce los dos recorridos de alta y los fallos de Web Crypto. Con `OIT_MUTATE_PORTAL=1` debe fallar en el vector de Irhis-1.

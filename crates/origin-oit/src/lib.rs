@@ -1,4 +1,8 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+#![cfg_attr(
+    not(all(feature = "cabi", target_arch = "wasm32")),
+    forbid(unsafe_code)
+)]
 
 use bip39::{Language, Mnemonic};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
@@ -9,7 +13,10 @@ use sha2::Sha512;
 use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroizing;
 
-#[cfg(all(feature = "wasm", target_arch = "wasm32"))]
+#[cfg(all(feature = "cabi", target_arch = "wasm32"))]
+mod cabi;
+
+#[cfg(all(feature = "wasm", not(feature = "cabi"), target_arch = "wasm32"))]
 mod wasm;
 
 const OIT_INFO: &[u8] = b"origin-bang/ed25519/v1";
