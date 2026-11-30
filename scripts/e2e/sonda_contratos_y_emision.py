@@ -67,7 +67,9 @@ def libres(h):
 def main():
     cabeza = best()
     h_ahora = rpc("chain_getBlockHash", [cabeza])["result"]
-    h_antes = rpc("chain_getBlockHash", [cabeza - DISTANCIA])["result"]
+    # Una cadena recién nacida (un ensayo local) tiene menos bloques que DISTANCIA: se mira desde el 1.
+    atras = max(1, cabeza - DISTANCIA)
+    h_antes = rpc("chain_getBlockHash", [atras])["result"]
     print(f"red {rpc('system_chain')['result']} · spec {rpc('state_getRuntimeVersion')['result']['specVersion']}"
           f" · cabeza #{cabeza}")
 
@@ -91,7 +93,7 @@ def main():
     print(f"  EmissionPaused: {valor('Emission', 'EmissionPaused', h_ahora) == '0x01'}")
     a, b = libres(h_antes), libres(h_ahora)
     cambios = [c for c in b if a.get(c) != b[c]]
-    print(f"  saldos libres que cambiaron entre #{cabeza - DISTANCIA} y #{cabeza}: {len(cambios)}")
+    print(f"  saldos libres que cambiaron entre #{atras} y #{cabeza}: {len(cambios)}")
     for c in cambios:
         print(f"    {nombre(c)}: {a.get(c)} → {b[c]}")
 
