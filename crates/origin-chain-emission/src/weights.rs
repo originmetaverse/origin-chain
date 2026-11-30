@@ -8,23 +8,46 @@
 // invisible. Los numeros CANONICOS de mainnet salen del banco de referencia
 // (Pi 5, governor y aislamiento declarados), no de la maquina de quien compila.
 
+// PROVISIONAL Y CONSERVADOR. NO ES LA MEDIDA DE SANTUARIO.
+// Medido por Charon ⚓ el 2026-11-30, 13:07-13:08, por delegación de Laurha (Palace, diario e49c1ee8),
+// en la Pi de referencia PERO CON LA CI TRABAJANDO:
+//   CyberDeckRP1 · Raspberry Pi 5 · kernel 6.18.34+rpt-rpi-2712.
+//   Núcleo 3 por taskset, SIN aislar; governor ondemand a 2,4 GHz; gitea-runner activo y con
+//   trabajos durante las cinco tandas; throttled 0x0; 66-67 °C. Tiempo ajeno en el núcleo 3: del
+//   1,5 al 3,3 %.
+//   frame-omni-bencher 0.15.0 · wasm sha256 1ca2e1c7…7526e3 (spec 24, rama pesos-hook-emision, e2f5ed9).
+//   steps 50 · repeat 20 · taskset -c 3 · 5 PROCESOS, y se cobra el MÁXIMO de los 5
+//   (scripts/bench/max-de-n.py). Entre tandas, el base weight se separa hasta un 144 %.
+//   Evidencia en la rp1: ~/charon/bench/salidas/spec24-emision-CON-CARGA-20261130-130718
+//   (SHA256SUMS b5c23887…; guion scripts/bench/banco-sin-parar-ci.sh con ACEPTA_CARGA=1).
+// LO QUE ES EXACTO: el proof, las lecturas y las escrituras de cada camino. Son los mismos en la Pi
+//   y en el Mac (scripts/bench/forma.py), en las cinco tandas y en el máximo.
+// LO QUE COBRA DE MÁS: el tiempo. Control negativo con dos extrinsics cuyo código no cambia:
+//   set_emission_paused, 23,5 µs en el certificado de santuario de Laurha y 50,3 µs aquí (2,1 veces);
+//   fees::set_tier_profile, 23,1 frente a 55,6 (2,4 veces).
+// POR QUÉ SE ACEPTA ASÍ: decisión de David (30-nov-2026): «Activamos con los conservadores si mañana
+//   no hay medida limpia». Nadie paga estos pesos: el hook corre solo en cada bloque y
+//   set_emission_paused es de Root. Cobrar de más sólo reserva menos de un milisegundo de cada bloque.
+//   Se sustituyen por la medida de santuario en la spec siguiente.
+// FIRMA DE LAURHA: pendiente (petición b8ca8a0b). Sin ella, este fichero no entra en main.
+
 //! Weights AUTOGENERADOS para `origin_chain_emission` — NO editar a mano.
 //!
 //! Regenerar: `scripts/bench/regen-weights.sh` (ver ese script para el
 //! procedimiento completo y el hardware al que hay que creerle).
 //!
 //! GENERADO POR SUBSTRATE BENCHMARK CLI VERSION 51.0.0
-//! FECHA: 2026-11-16, STEPS: `50`, REPEAT: `20`
-//! HOSTNAME: `MacBookProM3Max.local`, CPU: `<UNKNOWN>`
+//! FECHA: 2026-11-30, STEPS: `50`, REPEAT: `20`
+//! HOSTNAME: `CyberDeckRP1`, CPU: `<UNKNOWN>`
 //! WASM-EXECUTION: `Compiled`, DB CACHE: 1024
 
 // Comando ejecutado:
-// frame-omni-bencher
+// /home/davidherran/.cargo/bin/frame-omni-bencher
 // v1
 // benchmark
 // pallet
 // --runtime
-// /Volumes/MacOSBukup/originTargets/charon/target-bench/release/wbuild/origin-chain-runtime/origin_chain_runtime.compact.compressed.wasm
+// /home/davidherran/charon/bench/origin_chain_runtime_spec24_e2f5ed9_bench.compact.compressed.wasm
 // --genesis-builder-preset
 // development
 // --pallet
@@ -36,11 +59,13 @@
 // --repeat
 // 20
 // --template
-// scripts/bench/origin-weights-template.hbs
+// /home/davidherran/charon/bench/origin-weights-template.hbs
 // --header
-// scripts/bench/HEADER.txt
+// /home/davidherran/charon/bench/HEADER.txt
+// --json-file
+// /home/davidherran/charon/bench/salidas/spec24-emision-CON-CARGA-20261130-130718/intentos/i1/origin_chain_emission.json
 // --output
-// /Volumes/MacOSBukup/originTargets/charon/spec24/hook-bench/weights-mac-smoke-2.rs
+// /home/davidherran/charon/bench/salidas/spec24-emision-CON-CARGA-20261130-130718/intentos/i1/origin_chain_emission.rs
 
 #![cfg_attr(rustfmt, rustfmt_skip)]
 #![allow(unused_parens)]
@@ -51,6 +76,10 @@ use core::marker::PhantomData;
 use frame_support::{traits::Get, weights::constants::RocksDbWeight, weights::Weight};
 
 /// Trait de weights para los extrinsics de `origin_chain_emission`.
+// MAXIMO DE N = 5 PROCESOS (scripts/bench/max-de-n.py): cada coeficiente
+// de tiempo y de proof es el maximo de los N; reads/writes iguales en los N.
+// Entradas (sha256[:12]): bb3ac0afa961 d9f994b06398 cd60c748753c b8cd445d1679 1c2d2c6f2b57
+
 pub trait WeightInfo {
 	/// Peso de `set_emission_paused` — MEDIDO sobre el WASM, no estimado a mano.
 	fn set_emission_paused() -> Weight;
@@ -89,8 +118,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `62`
 		//  Estimado:  `1547`
-		// Tiempo minimo de ejecucion: 8_000_000 picosegundos.
-		Weight::from_parts(10_000_000, 0)
+		// Tiempo minimo de ejecucion: 26_185_000 picosegundos.
+		Weight::from_parts(50_315_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(T::DbWeight::get().reads(5_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -101,8 +130,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `66`
 		//  Estimado:  `1486`
-		// Tiempo minimo de ejecucion: 3_000_000 picosegundos.
-		Weight::from_parts(4_000_000, 0)
+		// Tiempo minimo de ejecucion: 11_000_000 picosegundos.
+		Weight::from_parts(20_149_000, 0)
 			.saturating_add(Weight::from_parts(0, 1486))
 			.saturating_add(T::DbWeight::get().reads(1_u64))
 	}
@@ -114,8 +143,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `42`
 		//  Estimado:  `1527`
-		// Tiempo minimo de ejecucion: 2_000_000 picosegundos.
-		Weight::from_parts(3_000_000, 0)
+		// Tiempo minimo de ejecucion: 10_241_000 picosegundos.
+		Weight::from_parts(19_056_000, 0)
 			.saturating_add(Weight::from_parts(0, 1527))
 			.saturating_add(T::DbWeight::get().reads(2_u64))
 	}
@@ -145,8 +174,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 84_000_000 picosegundos.
-		Weight::from_parts(89_000_000, 0)
+		// Tiempo minimo de ejecucion: 242_704_000 picosegundos.
+		Weight::from_parts(356_297_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(14_u64))
 			.saturating_add(T::DbWeight::get().writes(7_u64))
@@ -177,8 +206,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 82_000_000 picosegundos.
-		Weight::from_parts(85_000_000, 0)
+		// Tiempo minimo de ejecucion: 237_834_000 picosegundos.
+		Weight::from_parts(503_501_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(14_u64))
 			.saturating_add(T::DbWeight::get().writes(7_u64))
@@ -211,8 +240,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 93_000_000 picosegundos.
-		Weight::from_parts(95_000_000, 0)
+		// Tiempo minimo de ejecucion: 280_778_000 picosegundos.
+		Weight::from_parts(412_594_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(8_u64))
@@ -245,8 +274,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 76_000_000 picosegundos.
-		Weight::from_parts(78_000_000, 0)
+		// Tiempo minimo de ejecucion: 229_575_000 picosegundos.
+		Weight::from_parts(396_353_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(6_u64))
@@ -279,8 +308,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1621`
 		//  Estimado:  `11402`
-		// Tiempo minimo de ejecucion: 65_000_000 picosegundos.
-		Weight::from_parts(66_000_000, 0)
+		// Tiempo minimo de ejecucion: 165_631_000 picosegundos.
+		Weight::from_parts(283_760_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(T::DbWeight::get().reads(15_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -311,8 +340,8 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		// Proof size en bytes:
 		//  Medido:    `1372`
 		//  Estimado:  `3593`
-		// Tiempo minimo de ejecucion: 17_000_000 picosegundos.
-		Weight::from_parts(18_000_000, 0)
+		// Tiempo minimo de ejecucion: 47_704_000 picosegundos.
+		Weight::from_parts(119_389_000, 0)
 			.saturating_add(Weight::from_parts(0, 3593))
 			.saturating_add(T::DbWeight::get().reads(11_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -322,53 +351,53 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn set_emission_paused() -> Weight {
-		Weight::from_parts(10_000_000, 0)
+		Weight::from_parts(50_315_000, 0)
 			.saturating_add(Weight::from_parts(0, 1547))
 			.saturating_add(RocksDbWeight::get().reads(5_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn on_initialize_pausado() -> Weight {
-		Weight::from_parts(4_000_000, 0)
+		Weight::from_parts(20_149_000, 0)
 			.saturating_add(Weight::from_parts(0, 1486))
 			.saturating_add(RocksDbWeight::get().reads(1_u64))
 	}
 	fn on_initialize_sin_autor() -> Weight {
-		Weight::from_parts(3_000_000, 0)
+		Weight::from_parts(19_056_000, 0)
 			.saturating_add(Weight::from_parts(0, 1527))
 			.saturating_add(RocksDbWeight::get().reads(2_u64))
 	}
 	fn on_initialize_normal() -> Weight {
-		Weight::from_parts(89_000_000, 0)
+		Weight::from_parts(356_297_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(14_u64))
 			.saturating_add(RocksDbWeight::get().writes(7_u64))
 	}
 	fn on_initialize_cola() -> Weight {
-		Weight::from_parts(85_000_000, 0)
+		Weight::from_parts(503_501_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(14_u64))
 			.saturating_add(RocksDbWeight::get().writes(7_u64))
 	}
 	fn on_initialize_agota() -> Weight {
-		Weight::from_parts(95_000_000, 0)
+		Weight::from_parts(412_594_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(8_u64))
 	}
 	fn on_initialize_devolucion() -> Weight {
-		Weight::from_parts(78_000_000, 0)
+		Weight::from_parts(396_353_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(6_u64))
 	}
 	fn on_initialize_rollback() -> Weight {
-		Weight::from_parts(66_000_000, 0)
+		Weight::from_parts(283_760_000, 0)
 			.saturating_add(Weight::from_parts(0, 11402))
 			.saturating_add(RocksDbWeight::get().reads(15_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
 	}
 	fn on_initialize_pool_vacio() -> Weight {
-		Weight::from_parts(18_000_000, 0)
+		Weight::from_parts(119_389_000, 0)
 			.saturating_add(Weight::from_parts(0, 3593))
 			.saturating_add(RocksDbWeight::get().reads(11_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
