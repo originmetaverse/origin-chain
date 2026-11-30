@@ -323,6 +323,7 @@ fn print_info() {
     println!("  • origin_chain_fees::FeesApi                    (query_fee_for_action RPC) [Phase 2.4 COMPLETE v0.0.23]");
     println!("  • origin_chain_agent_identity::AgentIdentityApi (query_identity RPC) [Phase 2.7 COMPLETE v0.0.27]");
     println!("  • origin_chain_agent_identity::AgentKeyApi      (current_key RPC: DID → llave vigente) [RV14]");
+    println!("  • origin_chain_agent_identity::AgentKeyStateApi (current_key_and_generation: DID → llave vigente y generación)");
     println!("  • origin_chain_governance::GovernanceApi        (query_proposal + Council + Advisor + Treasury RPCs) [Phase 5 FULLY COMPLETE v0.0.34]");
     println!();
     println!("Genesis presets canonical (3):");

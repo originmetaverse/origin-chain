@@ -908,6 +908,12 @@ impl_runtime_apis! {
         }
     }
 
+    impl origin_chain_agent_identity::AgentKeyStateApi<Block> for Runtime {
+        fn current_key_and_generation(did: origin_chain_types::Did) -> Option<([u8; 32], u32)> {
+            AgentIdentity::current_key_and_generation_of(&did)
+        }
+    }
+
     impl origin_chain_agent_identity::AgentIdentityApi<Block> for Runtime {
         fn query_identity(
             account: origin_chain_types::AccountId,

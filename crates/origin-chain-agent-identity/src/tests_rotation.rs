@@ -306,6 +306,78 @@ fn el_nonce_avanza_con_cada_rotacion() {
     });
 }
 
+#[test]
+fn la_llave_y_la_generacion_salen_juntas_y_del_mismo_estado() {
+    new_test_ext().execute_with(|| {
+        let did = derive_did(&alice_pubkey());
+        // Un DID sin registrar no tiene ni llave ni generación: no es «(algo, 0)».
+        assert_eq!(Pallet::current_key_and_generation_of(&did), None);
+
+        registrar_alice();
+        assert_eq!(
+            Pallet::current_key_and_generation_of(&did),
+            Some((alice_pubkey(), 0))
+        );
+
+        rotar_alice(&alice_pair(), &dave_pair());
+        assert_eq!(
+            Pallet::current_key_and_generation_of(&did),
+            Some((dave_pair().public().0, 1))
+        );
+
+        rotar_alice(&dave_pair(), &eve_pair());
+        let (llave, generacion) = Pallet::current_key_and_generation_of(&did).unwrap();
+        assert_eq!((llave, generacion), (eve_pair().public().0, 2));
+        // La misma respuesta que las dos lecturas sueltas, que es lo que promete.
+        assert_eq!(Pallet::current_key_of(&did), Some(llave));
+        assert_eq!(RotationNonce::<Test>::get(did), generacion);
+    });
+}
+
+#[test]
+fn una_rotacion_rechazada_no_mueve_ni_la_llave_ni_la_generacion() {
+    new_test_ext().execute_with(|| {
+        registrar_alice();
+        rotar_alice(&alice_pair(), &dave_pair());
+        let did = derive_did(&alice_pubkey());
+        let antes = Pallet::current_key_and_generation_of(&did);
+        assert_eq!(antes, Some((dave_pair().public().0, 1)));
+
+        // La llave vieja (alice) intenta rotar otra vez: ya no manda.
+        let d = *did.as_bytes();
+        let (k_act, k_new) = (alice_pubkey(), eve_pair().public().0);
+        let s_act = sign_rotation(&alice_pair(), &d, &k_act, &k_new, 1, &alice_account());
+        let s_new = sign_rotation(&eve_pair(), &d, &k_act, &k_new, 1, &alice_account());
+        assert!(Pallet::rotate_agent_key(alice_origin(), k_new, s_act, s_new).is_err());
+        assert_eq!(Pallet::current_key_and_generation_of(&did), antes);
+    });
+}
+
+#[test]
+fn la_generacion_de_un_did_no_se_mezcla_con_la_de_otro() {
+    new_test_ext().execute_with(|| {
+        registrar_alice();
+        let sig = sign_registration(&bob_pair(), &bob_account());
+        assert_ok!(Pallet::register_agent_did(
+            bob_origin(),
+            bob_pubkey(),
+            AgentKind::AGI,
+            alloc::vec::Vec::new(),
+            sig,
+        ));
+        rotar_alice(&alice_pair(), &dave_pair());
+
+        assert_eq!(
+            Pallet::current_key_and_generation_of(&derive_did(&alice_pubkey())),
+            Some((dave_pair().public().0, 1))
+        );
+        assert_eq!(
+            Pallet::current_key_and_generation_of(&derive_did(&bob_pubkey())),
+            Some((bob_pubkey(), 0))
+        );
+    });
+}
+
 /// Imprime y FIJA los vectores dorados que usa el benchmark de `rotate_agent_key`.
 ///
 /// El benchmark corre en `no_std` y no puede firmar, así que lleva las firmas

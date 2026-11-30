@@ -267,6 +267,25 @@ sp_api::decl_runtime_apis! {
     }
 }
 
+sp_api::decl_runtime_apis! {
+    /// Resolución DID → llave vigente Y generación, del mismo estado.
+    ///
+    /// Trait aparte de [`AgentKeyApi`] por la misma razón que aquél lo es de
+    /// `AgentIdentityApi`: una API nueva no toca a quien ya consume la publicada.
+    ///
+    /// Valen las tres reglas de `AgentKeyApi` (responde «ahora»; verifica con reglas
+    /// estrictas; separa dominios), y una cuarta:
+    /// 4. **Llave y generación van juntas.** Una prueba dice «firmé con esta llave, en
+    ///    esta generación». Quien la acepte comprueba las dos contra UNA respuesta de
+    ///    esta API, pedida en un bloque finalizado, y guarda el hash de ese bloque.
+    pub trait AgentKeyStateApi {
+        /// `(llave Ed25519 vigente, generación)` de `did`, o `None` si el DID no está
+        /// registrado. La generación es el número de rotaciones: 0 con la llave de
+        /// nacimiento.
+        fn current_key_and_generation(did: origin_chain_types::Did) -> Option<([u8; 32], u32)>;
+    }
+}
+
 #[frame_support::pallet]
 pub mod pallet {
     use alloc::vec::Vec;
@@ -706,6 +725,19 @@ pub mod pallet {
             }
             let account = DidToAccount::<T>::get(did)?;
             Identities::<T>::get(account).map(|id| id.creator.0)
+        }
+
+        /// Llave vigente Y generación de `did`, leídas del mismo estado. `None` si el
+        /// DID no está registrado.
+        ///
+        /// La generación es el número de rotaciones que lleva el DID
+        /// ([`RotationNonce`]): 0 mientras manda la llave de nacimiento, y sube en 1
+        /// con cada rotación. Es la `generation` de los perfiles de la OIT
+        /// (`origin-oit/entrar/v1` y los que le siguen): quien verifica una prueba
+        /// firmada por una AGI comprueba que la llave Y la generación que dice son las
+        /// de aquí. Leerlas por separado, en dos llamadas, puede mezclar dos estados.
+        pub fn current_key_and_generation_of(did: &Did) -> Option<([u8; 32], u32)> {
+            Self::current_key_of(did).map(|llave| (llave, RotationNonce::<T>::get(did)))
         }
     }
 }
