@@ -99,6 +99,11 @@ sp_api::decl_runtime_apis! {
         /// Recibe una plantilla de extrinsic firmado con llamada, cuenta, nonce, era y tip.
         /// La firma puede ser un placeholder del mismo tipo. La cotización usa su longitud
         /// codificada y peso completos. No valida la firma ni reserva saldo o cupo.
+        ///
+        /// Wallet guarda el hash y el número del bloque consultado junto con la respuesta.
+        /// Antes de firmar vuelve a cotizar si han pasado 64 bloques, si alcanzó
+        /// `ventana_termina_en` o si detecta un cambio de `version_politica` o de versión
+        /// del runtime. `maximo` se calcula con el perfil de la cuenta en ese bloque.
         fn quote_effective_fee(extrinsic: Extrinsic) -> Result<
             crate::EffectiveFeeQuote<sp_runtime::traits::NumberFor<Block>>,
             sp_runtime::transaction_validity::TransactionValidityError,

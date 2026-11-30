@@ -50,11 +50,11 @@
 
 use core::marker::PhantomData;
 
-use frame_support::pallet_prelude::BlockNumberFor;
 use frame_support::traits::fungible::{Balanced, Credit, Debt};
 use frame_support::traits::tokens::{Fortitude, Precision, Preservation};
 use frame_support::traits::{Imbalance, OnUnbalanced};
 use frame_support::unsigned::TransactionValidityError;
+use frame_system::pallet_prelude::BlockNumberFor;
 use pallet_transaction_payment::OnChargeTransaction;
 use sp_runtime::traits::{CheckedAdd, DispatchInfoOf, PostDispatchInfoOf, Zero};
 use sp_runtime::transaction_validity::InvalidTransaction;
