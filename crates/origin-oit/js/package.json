@@ -1,6 +1,6 @@
 {
   "name": "@origin/oit",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "Origin identity generation and public derivation via local WASM",
   "license": "MIT OR Apache-2.0",
   "type": "module",

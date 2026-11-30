@@ -10,10 +10,26 @@ if (!targetDirectory) throw new Error("Uso: node build-wasm.mjs <directorio de c
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const target = resolve(targetDirectory);
 const cargoHome = resolve(process.env.CARGO_HOME ?? resolve(homedir(), ".cargo"));
+
+// La biblioteca estándar genérica se instancia dentro de este crate. Con el componente
+// rust-src instalado, sus mensajes de pánico llevan la ruta local del toolchain, que
+// incluye el directorio personal de quien compila. Se sustituye por la ruta virtual
+// que usa el propio rustc (/rustc/<commit>), igual en cualquier máquina.
+const rustc = (...args) => {
+  const salida = spawnSync("rustc", args, { cwd: repo, encoding: "utf8" });
+  if (salida.error) throw salida.error;
+  if (salida.status !== 0) throw new Error(`rustc ${args.join(" ")} terminó con estado ${salida.status}`);
+  return salida.stdout;
+};
+const sysroot = rustc("--print", "sysroot").trim();
+const commit = /^commit-hash: ([0-9a-f]{40})$/m.exec(rustc("-vV"))?.[1];
+if (!sysroot || !commit) throw new Error("No puedo leer el sysroot o el commit de rustc");
+
 const rustflags = [
   `--remap-path-prefix=${repo.replace(/\/$/, "")}=/origin-chain`,
   `--remap-path-prefix=${cargoHome}=/cargo`,
   `--remap-path-prefix=${target}=/target`,
+  `--remap-path-prefix=${sysroot}/lib/rustlib/src/rust=/rustc/${commit}`,
   "-Cstrip=debuginfo",
 ];
 

@@ -34,10 +34,20 @@ wasm_a="$TARGET_A/wasm32-unknown-unknown/release/origin_oit.wasm"
 wasm_b="$TARGET_B/wasm32-unknown-unknown/release/origin_oit.wasm"
 cmp "$wasm_a" "$wasm_b"
 node crates/origin-oit/js/pack.mjs "$wasm_a" "$ENTREGAS"
-npm install --offline --ignore-scripts "$ENTREGAS/origin-oit-0.1.0-alpha.2.tgz"
+npm install --offline --ignore-scripts "$ENTREGAS/origin-oit-0.1.0-alpha.3.tgz"
 ```
 
 Para fijar una versión nueva, registra en `provenance.json` el tamaño y SHA-256 después de comparar las dos construcciones. El empaquetador coteja ambos valores con `provenance.json`. La única ABI del paquete es `cabi` en `crates/origin-oit/src/cabi.rs`. El feature Rust `wasm` conserva la interfaz de wasm-bindgen para experimentos fuera del paquete.
+
+## Verificación de la puerta, sin navegador
+
+```sh
+node crates/origin-oit/js/tests/node.mjs "$wasm_a" "$CONSUMIDOR/node_modules/@origin/oit"
+```
+
+Comprueba que el módulo no importa nada y exporta sólo la C ABI, que el binario no lleva rutas de la máquina que lo compiló, el corpus histórico a través de `index.js`, los códigos de error de la puerta, los fallos de entropía, y que después de cada llamada no queda ni la frase ni la entropía en la memoria lineal. Es la única prueba que ve `cabi.rs`: la suite nativa no lo compila. Para comprobar que sabe fallar, altera `cabi.rs` (por ejemplo, vacía `oit_clear`), reconstruye en un directorio aparte y ejecútala con `OIT_MUTANTE=1`.
+
+Desde alfa.3, `build-wasm.mjs` sustituye también la ruta local del toolchain por `/rustc/<commit>`. El WASM de alfa.2 llevaba siete veces el directorio personal de quien lo compiló.
 
 ## Verificación en navegador
 
