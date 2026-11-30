@@ -1,12 +1,13 @@
 {
-  "source_base": "35985bf",
+  "source_base": "4f4946aa495e0413ca2e5f882d08fcdff92979a6",
   "source": "crates/origin-oit/src/cabi.rs",
   "wasm_abi": "origin-oit/cabi",
   "build": "node crates/origin-oit/js/build-wasm.mjs <target-directory>",
   "rustc": "1.88.0 (6b00bc388 2025-06-23)",
   "target": "wasm32-unknown-unknown",
   "cargo_lock_sha256": "3bbbaef58a447803d79de9e68634b2d844b8a051f2e69151d8e96e8686602138",
-  "wasm_bytes": null,
-  "wasm_sha256": null,
-  "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3"
+  "wasm_bytes": 341477,
+  "wasm_sha256": "d527b8eaf51e0db914826f8de2d7b45ca946292178aca68e6d797376e04926c8",
+  "corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
+  "cabi_source_sha256": "c81e8ba0a917d5cad82db1952b6041eeb52140ebd6d5c518382c636f6c33c2b7"
 }
