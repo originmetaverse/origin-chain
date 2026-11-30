@@ -1,0 +1,26 @@
+{
+  "base_corpus_sha256": "4ba6beba97c72bd156f4247030b5a57f8791485295151d342b472a6e4e8b81d3",
+  "additions": [
+    {
+      "domain": "origin-chain/agent-did-register/v1",
+      "profile": "historical",
+      "separator_hex": null,
+      "payload_after_domain": "SCALE(who)",
+      "source": "crates/origin-chain-agent-identity/src/lib.rs:116"
+    },
+    {
+      "domain": "origin-oit/avatar-autoria/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00",
+      "payload_after_domain": "UTF8(JCS(cuerpo))",
+      "source": "docs/oit/CIERRE_SECCIONES_8_A_10_PROPUESTA.md"
+    },
+    {
+      "domain": "origin-oit/vincular-agi/v1",
+      "profile": "new_candidate",
+      "separator_hex": "00",
+      "payload_after_domain": "UTF8(JCS(cuerpo))",
+      "source": "docs/oit/CIERRE_SECCIONES_8_A_10_PROPUESTA.md"
+    }
+  ]
+}
