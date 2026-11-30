@@ -8,7 +8,7 @@
 
 use crate::mock::*;
 use crate::pallet::TierProfile;
-use crate::ENTITLEMENT_BLOCKED_TX_CODE;
+use crate::{FreeSubsidyUsage, SubsidyUsage, ENTITLEMENT_BLOCKED_TX_CODE};
 use frame_support::dispatch::{DispatchInfo, PostDispatchInfo};
 use frame_support::traits::fungible::Inspect;
 use frame_support::{assert_noop, assert_ok};
@@ -402,6 +402,49 @@ fn fee_cero_no_toca_la_cuenta() {
 
 extern crate alloc;
 
+#[test]
+fn l20_el_retiro_aplica_el_techo_y_la_devolucion_lo_conserva() {
+    new_funded_ext(100_000).execute_with(|| {
+        let who = alice_account();
+        let pool = Fees::subsidy_account();
+        set_profile(
+            who.clone(),
+            HardwareTier::EmbeddedArm,
+            SubscriptionTier::Free,
+        );
+        let tip = 17;
+        let net_and_corrected = (10_000, 4_000);
+        let split_at_ceiling = ((1_000, 9_000), (400, 3_600));
+        let cases = [
+            (compute_call(), 100, net_and_corrected, split_at_ceiling),
+            (transfer_call(), 100, net_and_corrected, split_at_ceiling),
+            (transfer_call(), 99, net_and_corrected, split_at_ceiling),
+            (compute_call(), 99, (0, 0), ((0, 0), (0, 0))),
+        ];
+        for (call, used, (net, corrected_net), (initial, final_fee)) in cases {
+            let usage = SubsidyUsage {
+                version: 1,
+                window: 0u64,
+                used,
+            };
+            FreeSubsidyUsage::<Test>::insert(&who, usage);
+            let before = (balance_of(&who), balance_of(&pool));
+            assert_ok!(can_withdraw(&who, &call, net + tip, tip));
+            let credit = withdraw(&who, &call, net + tip, tip).expect("retiro admitido");
+            assert_eq!(
+                (before.0 - balance_of(&who), before.1 - balance_of(&pool)),
+                (initial.0 + tip, initial.1),
+                "L-20 aplica el techo y preserva el subsidio parcial"
+            );
+            assert_ok!(settle(&who, corrected_net + tip, tip, credit));
+            assert_eq!(
+                (before.0 - balance_of(&who), before.1 - balance_of(&pool)),
+                (final_fee.0 + tip, final_fee.1)
+            );
+            assert_eq!(FreeSubsidyUsage::<Test>::get(&who).unwrap().used, used);
+        }
+    });
+}
 
 #[test]
 fn temis_validar_repetidamente_no_cobra_ni_escribe_storage() {
