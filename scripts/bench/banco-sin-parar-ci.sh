@@ -8,9 +8,10 @@
 #   - cada proceso del bencher va atado al núcleo 3 (taskset -c 3);
 #   - sólo empieza con el runner de la CI activo y OCIOSO (un solo proceso de gitea-runner,
 #     el demonio) durante 10 s seguidos;
-#   - una tanda se DESCARTA y se declara si entra un trabajo de CI mientras mide, o si el
-#     núcleo 3 trabajó para otro más de AJENO_MAX_PCT % del tiempo (jiffies ocupados del
-#     núcleo 3 menos el tiempo de CPU del propio bencher);
+#   - una tanda se DESCARTA y se declara si entra un trabajo de CI mientras mide, si el
+#     runner TOMÓ UNA TAREA desde MARGEN_S segundos antes de empezar hasta que acaba (lo dice
+#     su journal), o si el núcleo 3 trabajó para otro más de AJENO_MAX_PCT % del tiempo
+#     (jiffies ocupados del núcleo 3 menos el tiempo de CPU del propio bencher);
 #   - se cobra el MÁXIMO de N tandas aceptadas (max-de-n.py): el ruido sólo puede subir un peso;
 #   - en cada tanda se apuntan temperatura, throttling, governor, frecuencia y carga.
 # Diferencias con el santuario de Laurha (origin-banco): el núcleo 3 NO está aislado por el
@@ -18,8 +19,15 @@
 #
 # PARA sin cobrar nada si la FORMA (proof, lecturas y escrituras de cada camino) no es la
 # medida en el Mac: eso no depende del hardware.
+#
+# Por qué el journal (Laurha, 1-dic-2026, diario 5fa4f401): contar procesos del usuario
+# gitea-runner no ve el trabajo que el demonio hace dentro de sí. En la medida limpia de la
+# spec 24 el runner tomó la tarea 5965 ocho segundos antes de la tanda 1, y dos antes había
+# desalojado 844 MiB de su caché, sin un solo proceso nuevo. El journal lo dice: se lee sin sudo
+# (grupo adm). Si no se puede leer, el guion NO MIDE: un journal mudo diría «ninguna tarea».
 set -u
 N=${N:-5}; PLAZO_S=${PLAZO_S:-14400}; MAX_INTENTOS=${MAX_INTENTOS:-40}; AJENO_MAX_PCT=${AJENO_MAX_PCT:-5}
+MARGEN_S=${MARGEN_S:-30}
 K=$HOME/charon/bench
 AQUI=$(cd "$(dirname "$0")" && pwd)
 B=$HOME/.cargo/bin/frame-omni-bencher
@@ -40,6 +48,12 @@ grep -q 'Raspberry Pi 5' /proc/device-tree/model || { echo "NO MIDO: esto no es 
 [ -s "$FORMA" ] && [ -s "$AQUI/forma.py" ] || { echo "NO MIDO: falta forma.py o la forma esperada"; exit 1; }
 cp "$0" "$AQUI/forma.py" "$D/kit/"; cp "$FORMA" "$D/kit/forma-esperada.txt"
 
+# Las tareas que el runner tomó entre dos instantes (segundos Unix), según su journal.
+tareas() { journalctl -u gitea-runner --since "@$1" --until "@$2" --no-pager -o cat 2>/dev/null | grep -oE 'task [0-9]+ repo is [^ ]+'; }
+# Control positivo: si no veo ninguna tarea en siete días, no sé leer el journal y no mido.
+[ "$(tareas $(( $(date +%s) - 604800 )) "$(date +%s)" | wc -l)" -gt 0 ] \
+  || { echo "NO MIDO: no leo tareas en el journal de gitea-runner (¿grupo adm?); sin él no veo lo que hace el demonio"; exit 1; }
+
 ci() { pgrep -u gitea-runner | wc -l; }
 ocupado3() { awk '$1=="cpu3"{print $2+$3+$4+$7+$8+$9}' /proc/stat; }
 perfil() {
@@ -55,7 +69,7 @@ espera_ociosa() {
   return 1
 }
 
-echo "INICIO $(date '+%F %T %z') · $N tandas limpias · plazo $PLAZO_S s · hasta $MAX_INTENTOS intentos · ajeno máximo $AJENO_MAX_PCT %"
+echo "INICIO $(date '+%F %T %z') · $N tandas limpias · plazo $PLAZO_S s · hasta $MAX_INTENTOS intentos · ajeno máximo $AJENO_MAX_PCT % · sin tareas del runner desde $MARGEN_S s antes de cada tanda"
 echo "host: $(hostname) · kernel $(uname -r) · $(tr -d '\0' < /proc/device-tree/model) · núcleos $(nproc)"
 echo "aislados por el kernel: [$(cat /sys/fs/cgroup/cpuset.cpus.isolated 2>/dev/null)] (vacío = el núcleo 3 NO está aislado; el banco va por taskset)"
 echo "governor: $(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort | uniq -c | tr -s ' ' | tr '\n' ' ')· frecuencia máxima cpu3 $(cat /sys/devices/system/cpu/cpu3/cpufreq/cpuinfo_max_freq) kHz"
@@ -76,6 +90,7 @@ while [ "$buenas" -lt "$N" ]; do
   echo "--- intento $intento · antes:   $(perfil)"
   ( while :; do c=$(ci); [ "$c" -gt 1 ] && echo "$(date +%T) gitea-runner: $c procesos" >> "$I/ci-entro"; sleep 1; done ) &
   VIGIA=$!
+  j0=$(date +%s)
   o0=$(ocupado3)
   TIMEFORMAT='%U %S %R'
   { time taskset -c 3 "$B" v1 benchmark pallet --runtime "$W" --genesis-builder-preset development \
@@ -85,9 +100,11 @@ while [ "$buenas" -lt "$N" ]; do
   rc=$?
   o1=$(ocupado3)
   kill "$VIGIA" 2>/dev/null; wait "$VIGIA" 2>/dev/null
+  j1=$(date +%s)
+  tareas $(( j0 - MARGEN_S )) $(( j1 + 1 )) > "$I/tareas-ci"
   read -r u s r < "$I/tiempos.txt"
   ajeno=$(awk -v o0="$o0" -v o1="$o1" -v u="$u" -v s="$s" -v r="$r" 'BEGIN{a=(o1-o0)/100.0-(u+s); if(a<0)a=0; printf "%.1f", (r>0 ? 100*a/r : 0)}')
-  echo "    después: $(perfil) · rc=$rc · bencher $u+$s s de CPU en $r s · ajeno en el núcleo 3: $ajeno %"
+  echo "    después: $(perfil) · rc=$rc · bencher $u+$s s de CPU en $r s · ajeno en el núcleo 3: $ajeno % · tareas del runner desde $MARGEN_S s antes: $(wc -l < "$I/tareas-ci")"
   [ "$rc" -ne 0 ] && { echo "PARO: el bencher falló (rc=$rc) en el intento $intento:"; tail -5 "$I/$P.log"; exit 5; }
   python3 "$AQUI/forma.py" "$I/$P.rs" > "$I/forma.txt" || { echo "PARO: no puedo leer la forma del intento $intento"; exit 6; }
   if ! diff -u "$FORMA" "$I/forma.txt" > "$I/forma.diff"; then
@@ -96,6 +113,7 @@ while [ "$buenas" -lt "$N" ]; do
   fi
   motivo=""
   [ -s "$I/ci-entro" ] && motivo="entró un trabajo de CI ($(wc -l < "$I/ci-entro") muestras de 1 s)"
+  [ -s "$I/tareas-ci" ] && motivo="${motivo:+$motivo; }el runner tomó $(paste -sd, "$I/tareas-ci" | sed 's/ repo is /=/g')"
   if awk -v a="$ajeno" -v m="$AJENO_MAX_PCT" 'BEGIN{exit !(a>m)}'; then motivo="${motivo:+$motivo; }el núcleo 3 trabajó para otro el $ajeno % (> $AJENO_MAX_PCT %)"; fi
   if [ -n "$motivo" ] && [ "$CARGA" != 1 ]; then
     echo "    DESCARTADA: $motivo"; echo "intento $intento DESCARTADA · $motivo" >> "$D/tandas.txt"; continue
