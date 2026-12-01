@@ -29,7 +29,7 @@
 //   no hay medida limpia». Nadie paga estos pesos: el hook corre solo en cada bloque y
 //   set_emission_paused es de Root. Cobrar de más sólo reserva menos de un milisegundo de cada bloque.
 //   Se sustituyen por la medida de santuario en la spec siguiente.
-// FIRMA DE LAURHA: pendiente (petición b8ca8a0b). Sin ella, este fichero no entra en main.
+// FIRMA DE LAURHA: 30-nov-2026, 15:45 Bogotá, como certificado PROVISIONAL Y CONSERVADOR (Palace, petición b8ca8a0b).
 
 //! Weights AUTOGENERADOS para `origin_chain_emission` — NO editar a mano.
 //!
