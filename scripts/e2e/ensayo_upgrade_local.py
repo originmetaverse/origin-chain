@@ -4,7 +4,7 @@
     ORIGIN_NODO_BASE=<nodo cuya génesis --dev trae la spec de partida> \\
     ORIGIN_FIRMADOR=<firmar_como_wallet> \\
     python3 scripts/e2e/ensayo_upgrade_local.py <carpeta de logs> <wasm>:<spec> [<wasm>:<spec> ...] \\
-        [--hook <weights.rs de emission> <lecturas de antes> <escrituras de antes>]
+        [--hook <weights.rs de emission> <lecturas de antes> <escrituras de antes>] [--despues <sonda.py> ...]
 
 Ejemplo, el de la spec 24 (la rp1 está en la 23 y el nodo de partida trae la 22):
     ... ensayo_upgrade_local.py logs/ spec23.wasm:23 spec24.wasm:24 \\
@@ -87,6 +87,11 @@ def main():
         i = args.index("--hook")
         hook = (args[i + 1], int(args[i + 2]), int(args[i + 3]))
         args = args[:i] + args[i + 4:]
+    despues = []  # --despues <guion.py>, repetible: sondas propias de la spec, tras el último upgrade
+    while "--despues" in args:
+        i = args.index("--despues")
+        despues.append(args[i + 1])
+        args = args[:i] + args[i + 2:]
     if len(args) < 2:
         sys.exit(__doc__)
     carpeta, pasos = args[0], [a.rsplit(":", 1) for a in args[1:]]
@@ -132,6 +137,9 @@ def main():
         spec = pasos[-1][1]
         correr(f"sonda después de la spec {spec}", [sys.executable, os.path.join(AQUI, "sonda_contratos_y_emision.py")],
                os.path.join(carpeta, f"sonda-despues-spec{spec}.log"), entorno)
+        for guion in despues:
+            correr(f"{os.path.basename(guion)} tras la spec {spec}", [sys.executable, guion],
+                   os.path.join(carpeta, f"{os.path.splitext(os.path.basename(guion))[0]}-spec{spec}.log"), entorno)
         orden = [sys.executable, os.path.join(AQUI, "peso_de_bloque.py"), str(antes - 1), str(cabeza())]
         if hook:
             ref, proof = peso_del_hook(hook[0])
