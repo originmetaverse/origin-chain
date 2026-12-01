@@ -21,8 +21,9 @@
 //   WASM de banco 851e0a6: 3250d6468ead50fcb4674cda9fcb04abbbd2ba3854c2835466d129c66d250328.
 //   SHA256SUMS 2c462bb66607508ee5e837c347be1c9d74a57de27c7c0791b2fa517a885f8c01 (65/65).
 //   fundidos/origin_chain_fees.rs: a4d8d3b949da3705614cd3cbe56ad19e540f25370b21f4780a6e52809b13523f.
-//   set_tier_profile fue el control: 23,148 µs. Conserva los 23,111 µs del certificado
-//   de Laurha en santuario del 24-oct (spec 16, main 3cd1068, evidencia d930c5e1…).
+//   set_tier_profile fue el control: 23,148 µs aquí y 23,111 µs en el certificado de Laurha en
+//   santuario del 24-oct (spec 16, main 3cd1068, evidencia d930c5e1…). Es el mismo código, así que
+//   cobra el máximo de los dos, como manda scripts/bench/ensamblar-pesos.py: 23,148 µs (Charon, 1-dic).
 //   Los cuatro métodos nuevos reproducen el máximo de las cinco tandas. El tiempo
 //   incluye ambas consultas del contador; DbWeight suma las tres claves distintas.
 //   El setter ejecuta el cambio y el evento; su peso incluye 5 lecturas y 3 escrituras.
@@ -107,7 +108,7 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 		//  Medido:    `20`
 		//  Estimado:  `1505`
 		// Tiempo minimo de ejecucion: 21_574_000 picosegundos.
-		Weight::from_parts(23_111_000, 0)
+		Weight::from_parts(23_148_000, 0)
 			.saturating_add(Weight::from_parts(0, 1505))
 			.saturating_add(T::DbWeight::get().reads(4_u64))
 			.saturating_add(T::DbWeight::get().writes(3_u64))
@@ -184,7 +185,7 @@ impl<T: frame_system::Config> WeightInfo for SubstrateWeight<T> {
 /// Impl para mocks y tests — `RocksDbWeight` directo, sin necesitar `T`.
 impl WeightInfo for () {
 	fn set_tier_profile() -> Weight {
-		Weight::from_parts(23_111_000, 0)
+		Weight::from_parts(23_148_000, 0)
 			.saturating_add(Weight::from_parts(0, 1505))
 			.saturating_add(RocksDbWeight::get().reads(4_u64))
 			.saturating_add(RocksDbWeight::get().writes(3_u64))
