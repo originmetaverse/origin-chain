@@ -74,6 +74,30 @@ fn call_contract(dest: H160) -> RuntimeCall {
 }
 
 #[test]
+fn l20_uses_certified_weights_for_payment_and_policy() {
+    use frame_support::weights::Weight;
+    use pallet_transaction_payment::WeightInfo;
+
+    let base =
+        pallet_transaction_payment::weights::SubstrateWeight::<Runtime>::charge_transaction_payment(
+        );
+    // La última oportunidad es el camino más caro tras contar DB: 27,666 + 3×25 + 100 µs.
+    assert_eq!(
+        configs::OriginPaymentWeight::charge_transaction_payment(),
+        base.saturating_add(Weight::from_parts(202_666_000, 3_525))
+    );
+    let setter = RuntimeCall::Fees(origin_chain_fees::Call::set_subsidy_policy {
+        quota: 100,
+        window_blocks: 14_400,
+    });
+    // Incluye la política y el evento: 29,241 + 5×25 + 3×100 µs.
+    assert_eq!(
+        setter.get_dispatch_info().call_weight,
+        Weight::from_parts(454_241_000, 1_654)
+    );
+}
+
+#[test]
 fn l20_policy_upgrade_and_immediate_root_reset() {
     dev_state().execute_with(|| {
         System::set_block_number(39);

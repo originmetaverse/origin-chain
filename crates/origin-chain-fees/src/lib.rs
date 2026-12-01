@@ -445,7 +445,7 @@ pub mod pallet {
 
         /// Cada cambio real abre una ventana global nueva en el bloque del cambio.
         #[pallet::call_index(1)]
-        #[pallet::weight(Weight::from_parts(25_000_000, 3_600).saturating_add(T::DbWeight::get().reads_writes(2, 1)))]
+        #[pallet::weight(T::WeightInfo::set_subsidy_policy())]
         pub fn set_subsidy_policy(
             origin: OriginFor<T>,
             quota: u32,

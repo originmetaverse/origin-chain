@@ -268,16 +268,22 @@ impl origin_chain_fees::ClassifyChainAction<crate::RuntimeCall> for OriginCallCl
 pub(crate) type OriginTransactionFees =
     origin_chain_fees::OriginFeeAdapter<crate::Balances, (), OriginCallClassifier>;
 
-/// Peso de la extensión de pago con presupuesto provisional para el cupo L-20.
+/// Peso de la extensión de pago y del camino más costoso del cupo L-20.
 pub struct OriginPaymentWeight;
 impl pallet_transaction_payment::WeightInfo for OriginPaymentWeight {
     fn charge_transaction_payment() -> Weight {
         type Base = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
-        // L-20: política, altura y uso en validate/prepare, escritura en prepare.
-        // Presupuesto provisional para ensayos, pendiente de medición Pi 5.
+        use origin_chain_fees::WeightInfo;
+        type Quota = origin_chain_fees::weights::SubstrateWeight<Runtime>;
+
+        // Cada caso mide el cupo por separado, con validate y prepare.
+        // Los pesos generados incluyen DbWeight. Comparamos después de añadirlo
+        // porque sólo el alta y el último regalo escriben el contador.
+        let quota = Quota::quota_new_account()
+            .max(Quota::quota_last_gift())
+            .max(Quota::quota_exhausted());
         <Base as pallet_transaction_payment::WeightInfo>::charge_transaction_payment()
-            .saturating_add(Weight::from_parts(50_000_000, 8_000))
-            .saturating_add(<Runtime as frame_system::Config>::DbWeight::get().reads_writes(6, 1))
+            .saturating_add(quota)
     }
 }
 
