@@ -11,11 +11,14 @@
 // MEDIDA LIMPIA, SIN SANTUARIO. Sustituye, antes de activarse, a la tanda con carga que Laurha
 // firmó como reserva (scripts/bench/certificados/2026-11-30-spec24-emision-con-carga-provisional.rs).
 // Medido por Charon ⚓ el 2026-12-01, 00:21-00:23, por delegación de Laurha (Palace, diario e49c1ee8),
-// en la Pi de referencia y CON LA CI OCIOSA, pero sin el santuario de Laurha:
+// en la Pi de referencia, sin procesos de la CI a la vista durante las tandas y sin el santuario de Laurha:
 //   CyberDeckRP1 · Raspberry Pi 5 · kernel 6.18.34+rpt-rpi-2712.
-//   Núcleo 3 por taskset, SIN aislar por el kernel; governor ondemand a 2,4 GHz; gitea-runner sin
-//   trabajos antes y después de cada tanda (sólo su demonio); throttled 0x0; 56-61 °C.
-//   Tiempo ajeno en el núcleo 3: del 0,1 al 0,3 %. Cinco tandas aceptadas de cinco intentos.
+//   Núcleo 3 por taskset, SIN aislar por el kernel; governor ondemand a 2,4 GHz; throttled 0x0;
+//   56-61 °C. Tiempo ajeno en el núcleo 3: del 0,1 al 0,3 %. Cinco tandas aceptadas de cinco intentos.
+//   gitea-runner: tomó la tarea 5965 a las 00:21:48, 8 s antes de la tanda 1, y la siguiente a las
+//   00:23:49; ningún proceso suyo salvo el demonio durante las tandas (vigía de 1 s) ni en las cinco
+//   muestras seguidas, una cada 2 s, que el guion exige antes de cada una. El vigía no ve el trabajo
+//   dentro del demonio; la carga subió en r4 y r5, y r5 es la tanda del 28,04.
 //   frame-omni-bencher 0.15.0 · wasm sha256 1ca2e1c7…7526e3 (spec 24, rama pesos-hook-emision, e2f5ed9).
 //   steps 50 · repeat 20 · taskset -c 3 · 5 PROCESOS, y se cobra el MÁXIMO de los 5
 //   (scripts/bench/max-de-n.py). Entre tandas, el base weight de los ocho caminos del hook se
@@ -30,7 +33,10 @@
 //   certificados y aquí de 22,70 a 23,15. Con carga daban 2,1 y 2,4 veces el santuario.
 // LO QUE NO ES: el núcleo 3 no está aislado y el governor no es performance. La medida de
 //   santuario (origin-banco, con la CI parada) queda para la spec siguiente.
-// FIRMA DE LAURHA: pendiente. Sin ella, este fichero no entra en main.
+// FIRMA DE LAURHA (request:277779ae, 2026-12-01): certifico esta medida como LIMPIA, SIN SANTUARIO.
+//   Leí la evidencia en la rp1 (SHA256SUMS 32230dec…, 58/58; registro a9c4e244…), recalculé el
+//   máximo de 5 sin max-de-n.py, y el control negativo reproduce el santuario (23,5 y 23,1).
+//   No certifico la reproducibilidad del WASM, la migración del primer bloque ni la economía.
 
 //! Weights AUTOGENERADOS para `origin_chain_emission` — NO editar a mano.
 //!
