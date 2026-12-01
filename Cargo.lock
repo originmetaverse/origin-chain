@@ -6369,6 +6369,7 @@ name = "origin-oit"
 version = "0.0.1"
 dependencies = [
  "bip39",
+ "blake3",
  "ed25519-dalek",
  "hkdf",
  "origin-identity-core",
