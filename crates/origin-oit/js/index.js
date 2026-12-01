@@ -1,3 +1,5 @@
+import { avatarInput } from "./avatar-authorship.js";
+
 const phrases = new TextDecoder("utf-8", { fatal: true });
 const utf8 = new TextEncoder();
 const portalSize = 66;
@@ -10,6 +12,12 @@ export class OitError extends Error {
       invalid_mnemonic: "Invalid mnemonic",
       invalid_derived_key: "Invalid derived key",
       entropy_unavailable: "Unable to obtain secure OIT entropy",
+      invalid_avatar_request: "Invalid avatar authorship request",
+      avatar_audience: "Avatar authorship audience does not match the approved origin",
+      avatar_window: "Avatar authorship challenge is outside its validity window",
+      avatar_authority: "Avatar authorship requires the current identity authority",
+      avatar_report_format: "Invalid canonical avatar report or version",
+      avatar_report_hash: "Avatar report does not match the approved challenge",
       wasm_abi: "Unexpected OIT WebAssembly ABI or output",
     }[code]);
     this.name = "OitError";
@@ -26,21 +34,42 @@ export async function loadOit({ wasm } = {}) {
   const { instance } = await WebAssembly.instantiate(wasm, {});
   const {
     memory, oit_prepare: prepare, oit_clear: clear,
-    oit_generate: generate, oit_inspect: inspect,
+    oit_generate: generate, oit_inspect: inspect, oit_sign_avatar: signAvatar,
   } = instance.exports;
   if (!(memory instanceof WebAssembly.Memory) ||
-      [prepare, clear, generate, inspect].some((entry) => typeof entry !== "function")) {
+      [prepare, clear, generate, inspect, signAvatar].some((entry) => typeof entry !== "function")) {
     throw new OitError("wasm_abi");
   }
 
+  let usable = true;
+  function discardInstance() {
+    usable = false;
+    new Uint8Array(memory.buffer).fill(0);
+  }
+
   function withBuffer(input, run, decode) {
-    const pointer = prepare(input.byteLength);
-    if (!pointer) throw new OitError("wasm_abi");
+    if (!usable) throw new OitError("wasm_abi");
+    let pointer;
     try {
+      pointer = prepare(input.byteLength);
+      if (!pointer) throw new OitError("wasm_abi");
       new Uint8Array(memory.buffer, pointer, input.byteLength).set(input);
       return decode(run(), pointer);
+    } catch (error) {
+      if (error instanceof WebAssembly.RuntimeError) {
+        discardInstance();
+        throw new OitError("wasm_abi");
+      }
+      throw error;
     } finally {
-      clear();
+      if (usable && pointer) {
+        try {
+          clear();
+        } catch (error) {
+          discardInstance();
+          throw new OitError("wasm_abi");
+        }
+      }
     }
   }
 
@@ -82,6 +111,29 @@ export async function loadOit({ wasm } = {}) {
             birthDid: output.slice(portalSize, portalSize + keySize),
             valueAccount: output.slice(portalSize + keySize),
           };
+        });
+      } finally {
+        input.fill(0);
+      }
+    },
+
+    signAvatarAuthorship(mnemonic, challenge, report, context) {
+      const input = avatarInput(mnemonic, challenge, report, context, OitError);
+      try {
+        return withBuffer(input, signAvatar, (length, pointer) => {
+          const error = {
+            [-1]: "invalid_mnemonic",
+            [-2]: "invalid_derived_key",
+            [-4]: "invalid_avatar_request",
+            [-5]: "avatar_audience",
+            [-6]: "avatar_window",
+            [-7]: "avatar_authority",
+            [-8]: "avatar_report_format",
+            [-9]: "avatar_report_hash",
+          }[length];
+          if (error) throw new OitError(error);
+          if (length !== 64) throw new OitError("wasm_abi");
+          return new Uint8Array(memory.buffer, pointer, length).slice();
         });
       } finally {
         input.fill(0);

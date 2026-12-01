@@ -1,7 +1,7 @@
 {
   "name": "@origin/oit",
-  "version": "0.1.0-alpha.3",
-  "description": "Origin identity generation and public derivation via local WASM",
+  "version": "0.1.0-alpha.4",
+  "description": "Origin identity and avatar authorship via local WASM",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "exports": {
@@ -9,5 +9,5 @@
     "./origin_oit.wasm": "./origin_oit.wasm"
   },
   "types": "./index.d.ts",
-  "files": ["index.js", "index.d.ts", "origin_oit.wasm", "provenance.json", "README.md"]
+  "files": ["index.js", "avatar-authorship.js", "index.d.ts", "origin_oit.wasm", "provenance.json", "README.md"]
 }

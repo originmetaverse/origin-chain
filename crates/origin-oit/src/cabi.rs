@@ -11,6 +11,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::{import_mnemonic, new_mnemonic, ImportError};
 
+mod avatar;
+
 const ENTROPY_SIZE: usize = 32;
 const RESULT_CAPACITY: usize = 512;
 const INVALID_MNEMONIC: i32 = -1;
@@ -21,7 +23,7 @@ thread_local! {
     static BUFFER: RefCell<Zeroizing<Vec<u8>>> = RefCell::new(Zeroizing::new(Vec::new()));
 }
 
-// SAFETY: These four symbols are unique to this wasm32 ABI in the final module.
+// SAFETY: These five symbols are unique to this wasm32 ABI in the final module.
 // Only the export attributes need the unsafe-code exemption.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
@@ -77,6 +79,22 @@ extern "C" fn oit_inspect() -> i32 {
         buffer.extend_from_slice(public.birth_did.as_bytes());
         buffer.extend_from_slice(public.value_account.as_bytes());
         buffer.len() as i32
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "C" fn oit_sign_avatar() -> i32 {
+    BUFFER.with_borrow_mut(|buffer| {
+        let result = avatar::sign_avatar(buffer.as_slice());
+        buffer.zeroize();
+        match result {
+            Ok(signature) => {
+                buffer.extend_from_slice(&signature);
+                signature.len() as i32
+            }
+            Err(code) => code,
+        }
     })
 }
 

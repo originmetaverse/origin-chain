@@ -16,7 +16,7 @@
 // Con OIT_MUTANTE=1 no exige la huella de provenance.json: sirve para comprobar que una
 // puerta alterada a propósito hace fallar esta prueba (los contrafactuales del LEEME).
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,7 +51,7 @@ assert.deepEqual(WebAssembly.Module.imports(modulo), [], "el módulo importa del
 assert.deepEqual(
   WebAssembly.Module.exports(modulo).map((e) => `${e.kind}:${e.name}`).sort(),
   [
-    "function:oit_clear", "function:oit_generate", "function:oit_inspect", "function:oit_prepare",
+    "function:oit_clear", "function:oit_generate", "function:oit_inspect", "function:oit_prepare", "function:oit_sign_avatar",
     "global:__data_end", "global:__heap_base", "memory:memory",
   ],
   "la lista de exports cambió",
@@ -173,6 +173,60 @@ const a = oit.generateMnemonic(), b = oit.generateMnemonic();
 assert.equal(a.split(" ").length, 24);
 assert.notEqual(a, b, "dos generaciones iguales");
 assert.equal(oit.inspectMnemonic(a).portalAddress.length, 66);
+
+// Autoría desde la entrada normal del paquete con una frase pública del corpus.
+const avatarRoot = new URL("../../../../docs/vectores/oit-v1/avatar-autoria-v1/", import.meta.url);
+const avatarVector = JSON.parse(await readFile(new URL("avatar-autoria-v1.json", avatarRoot), "utf8"));
+const report = await readFile(new URL("informe-galatea.jcs", avatarRoot));
+const avatarPhrase = corpus.cases[0].mnemonic_public_test_only;
+const current = { did: hex(canonico.birthDid), signer: canonico.portalAddress.slice(2), generation: 7 };
+const challenge = { ...avatarVector.body, ...current };
+const signingContext = { approvedOrigin: challenge.aud, now: challenge.iat, authority: current };
+const signature = oit.signAvatarAuthorship(avatarPhrase, challenge, report, signingContext);
+const jcs = JSON.stringify(Object.fromEntries(Object.entries(challenge).sort()));
+const signedBytes = Buffer.concat([Buffer.from("origin-oit/avatar-autoria/v1"), Buffer.from([0]), Buffer.from(jcs)]);
+const signer = createPublicKey({
+  key: Buffer.from("302a300506032b6570032100" + current.signer, "hex"),
+  format: "der",
+  type: "spki",
+});
+assert.equal(signature.length, 64);
+assert(verify(null, signedBytes, signer, signature), "la firma no cubre los bytes del perfil");
+for (const [patch, bytes, context, code] of [
+  [{}, report, { ...signingContext, now: challenge.exp }, "avatar_window"],
+  [{}, report, { ...signingContext, approvedOrigin: "https://otro.example.invalid" }, "avatar_audience"],
+  [{}, report, { ...signingContext, authority: { ...current, generation: 8 } }, "avatar_authority"],
+  [{ avatar_hash: "00".repeat(32) }, report, signingContext, "avatar_report_hash"],
+  [{}, Buffer.concat([report, Buffer.from(" ")]), signingContext, "avatar_report_format"],
+]) {
+  assert.throws(() => oit.signAvatarAuthorship(avatarPhrase, { ...challenge, ...patch }, bytes, context),
+    (error) => error instanceof OitError && error.code === code, code);
+  for (const aguja of agujasDe(avatarPhrase)) assert(!queda(aguja), "la frase queda tras autoría");
+}
+escribir(Uint8Array.of(0xff));
+assert.equal(abi.oit_sign_avatar(), -4, "la puerta aceptó una solicitud truncada");
+
+// Simula un trap mientras el manejador contiene una frase. La envoltura
+// debe limpiar la memoria lineal y dejar de usar esa instancia.
+let memoriaRota;
+WebAssembly.instantiate = async (...args) => {
+  const { instance } = await instanciar(...args);
+  memoriaRota = instance.exports.memory;
+  return { instance: { exports: {
+    ...instance.exports,
+    oit_sign_avatar() { throw new WebAssembly.RuntimeError("trap de prueba"); },
+  } } };
+};
+let roto;
+try {
+  roto = await loadOit({ wasm });
+} finally {
+  WebAssembly.instantiate = instanciar;
+}
+const trapError = (error) => error instanceof OitError && error.code === "wasm_abi";
+assert.throws(() => roto.signAvatarAuthorship(avatarPhrase, challenge, report, signingContext), trapError);
+assert(new Uint8Array(memoriaRota.buffer).every((byte) => byte === 0));
+assert.throws(() => roto.inspectMnemonic(avatarPhrase), trapError);
 
 console.log(JSON.stringify({
   wasm_sha256: sha256(wasm), wasm_bytes: wasm.length, imports: 0,

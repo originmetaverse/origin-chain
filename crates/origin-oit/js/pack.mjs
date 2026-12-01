@@ -23,7 +23,7 @@ const output = resolve(outputPath);
 await mkdir(output, { recursive: true });
 const stage = await mkdtemp(join(tmpdir(), "origin-oit-pack-"));
 try {
-  for (const file of ["package.json", "README.md", "index.js", "index.d.ts", "provenance.json"]) {
+  for (const file of ["package.json", "README.md", "index.js", "avatar-authorship.js", "index.d.ts", "provenance.json"]) {
     await copyFile(new URL(file, root), join(stage, file));
   }
   await writeFile(join(stage, "origin_oit.wasm"), wasm);

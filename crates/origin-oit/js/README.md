@@ -23,6 +23,19 @@ Desde alfa.2, llama a `generateMnemonic()` sin argumentos. Si Web Crypto falla o
 
 El llamador decide cuánto vive la frase y evita registrarla, persistirla en claro o transmitirla. La biblioteca limpia los búferes temporales. Las cadenas JavaScript son inmutables y su vida depende del llamador y del recolector. La cuenta de valor corresponde al perfil base sin ruta.
 
+## Firma de autoría
+
+La ceremonia obtiene el informe canónico de Galatea, comprueba el origen real
+del solicitante, resuelve la autoridad OIT vigente y pide confirmación del
+informe exacto. Tras desbloquear localmente la frase, llama a
+signAvatarAuthorship(mnemonic, challenge, reportBytes, context). El reto es
+el cuerpo del perfil origin-oit/avatar-autoria/v1. El contexto aporta el
+origen aprobado, el reloj en segundos y el DID, llave y generación vigentes
+obtenidos de forma independiente del reto. Se devuelve una firma Ed25519 de
+64 bytes. La API puede firmar si la frase aún deriva la autoridad vigente.
+El portal vuelve a comprobar la actualidad, verifica la firma y consume el
+reto en la transacción que registra la declaración.
+
 ## Construcción y empaquetado
 
 Desde la raíz del repositorio, con Rust 1.88.0, el target de Rust `wasm32-unknown-unknown` y la caché Cargo del lock. Elige dos directorios nuevos en el disco de compilación.
@@ -34,7 +47,7 @@ wasm_a="$TARGET_A/wasm32-unknown-unknown/release/origin_oit.wasm"
 wasm_b="$TARGET_B/wasm32-unknown-unknown/release/origin_oit.wasm"
 cmp "$wasm_a" "$wasm_b"
 node crates/origin-oit/js/pack.mjs "$wasm_a" "$ENTREGAS"
-npm install --offline --ignore-scripts "$ENTREGAS/origin-oit-0.1.0-alpha.3.tgz"
+npm install --offline --ignore-scripts "$ENTREGAS/origin-oit-0.1.0-alpha.4.tgz"
 ```
 
 Para fijar una versión nueva, registra en `provenance.json` el tamaño y SHA-256 después de comparar las dos construcciones. El empaquetador coteja ambos valores con `provenance.json`. La única ABI del paquete es `cabi` en `crates/origin-oit/src/cabi.rs`. El feature Rust `wasm` conserva la interfaz de wasm-bindgen para experimentos fuera del paquete.

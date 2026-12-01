@@ -13,6 +13,12 @@ use sha2::Sha512;
 use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroizing;
 
+mod avatar_authorship;
+
+pub use avatar_authorship::{
+    AvatarAuthority, AvatarAuthorshipChallenge, AvatarAuthorshipError, AvatarSigningContext,
+};
+
 #[cfg(all(feature = "cabi", target_arch = "wasm32"))]
 mod cabi;
 
@@ -69,6 +75,11 @@ impl OitPublicKey {
 }
 
 impl BirthDid {
+    /// Reconstruye un identificador leído de una fuente de identidad.
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
     pub fn from_birth_key(key: OitPublicKey) -> Self {
         Self(derive_birth_did(key.as_bytes()))
     }
