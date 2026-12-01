@@ -91,18 +91,61 @@ def comprobar_version(wasm, esperada):
     return spec
 
 
+def rutas_normalizadas(objetivo):
+    """Los --remap-path-prefix que quitan del WASM las rutas de la máquina que compila.
+
+    Por qué (Charon, 1-dic-2026): el WASM de la spec 24 que corre en la rp1 (bf8038f9…) lleva 399 rutas
+    absolutas del Mac que lo compiló (/Users/<usuario>/.cargo/registry/…, /Users/<usuario>/.rustup/…, el
+    repo). Rust las escribe en los mensajes de pánico. Así ninguna otra máquina puede reproducir el WASM byte
+    a byte (L-15), y el nombre de usuario viaja en el código de la cadena. Es lo mismo que se arregló en la
+    alfa.3 de origin-oit.
+    Se normalizan cinco prefijos: el repo, el registro y los checkouts git de cargo, las fuentes de la
+    librería estándar (como hace rustc con /rustc/<commit>) y la carpeta de compilación. ORIGIN_WASM_SIN_REMAP=1
+    construye como antes, para reproducir un WASM viejo en la misma máquina."""
+    if os.environ.get("ORIGIN_WASM_SIN_REMAP") == "1":
+        return []
+    rustc = lambda *a: subprocess.run(["rustc", *a], cwd=RAIZ, capture_output=True, text=True,
+                                      check=True).stdout
+    sysroot = rustc("--print", "sysroot").strip()
+    commit = re.search(r"^commit-hash: ([0-9a-f]{40})$", rustc("-vV"), re.M).group(1)
+    cargo = os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+    pares = [(RAIZ, "/build"), (os.path.join(cargo, "registry", "src"), "/cargo/registry/src"),
+             (os.path.join(cargo, "git", "checkouts"), "/cargo/git/checkouts"),
+             (os.path.join(sysroot, "lib", "rustlib", "src", "rust"), f"/rustc/{commit}"),
+             (os.path.abspath(objetivo), "/target")]
+    pares = [(os.path.realpath(o), d) for o, d in pares]
+    for origen, _ in pares:
+        if " " in origen:
+            raise Viejo(f"una ruta con espacios no cabe en WASM_BUILD_RUSTFLAGS: {origen}")
+    # Dentro del contenedor de rutas fijas (wasm.Containerfile) el repo YA es /build y cargo YA es /cargo: esos
+    # pares no cambian nada y su ruta no es de la máquina. Sólo cuenta como fuga una ruta que se renombra.
+    return [(f"--remap-path-prefix={o}={d}", o if o != d else None) for o, d in pares]
+
+
 def main(salida):
     objetivo = os.environ.get("CARGO_TARGET_DIR") or os.path.join(RAIZ, "target")
     # Un segundo de margen hacia atrás: la fecha de un fichero se redondea según el sistema de ficheros.
     desde = time.time() - 1
-    env = dict(os.environ, WASM_BUILD_STD="0", WASM_BUILD_WORKSPACE_HINT=RAIZ, FORCE_WASM_BUILD=repr(desde),
-               CC_wasm32v1_none=f"{LLVM}/clang", AR_wasm32v1_none=f"{LLVM}/llvm-ar")
+    env = dict(os.environ, WASM_BUILD_STD="0", WASM_BUILD_WORKSPACE_HINT=RAIZ, FORCE_WASM_BUILD=repr(desde))
+    remap = rutas_normalizadas(objetivo)
+    if remap:
+        env["WASM_BUILD_RUSTFLAGS"] = " ".join(filter(None, [os.environ.get("WASM_BUILD_RUSTFLAGS", ""),
+                                                            *(bandera for bandera, _ in remap)]))
+    # En el Mac, el clang de Apple no tiene el destino wasm: se usa el de Homebrew. En Linux, el del sistema.
+    if os.path.isdir(LLVM):
+        env.update(CC_wasm32v1_none=f"{LLVM}/clang", AR_wasm32v1_none=f"{LLVM}/llvm-ar")
     subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "-p", "origin-chain-runtime",
                     "--features", "wasm-build"], cwd=RAIZ, env=env, check=True)
     wb = os.path.join(objetivo, "release", "wbuild", "origin-chain-runtime")
     plano = os.path.join(wb, "origin_chain_runtime.compact.wasm")
     comprimido = os.path.join(wb, "origin_chain_runtime.compact.compressed.wasm")
     spec = comprobar((plano, comprimido), spec_declarada(), desde)
+    # La guarda de rutas va ANTES de entregar nada: un WASM con rutas de la máquina no sale de aquí.
+    plano_bytes = open(plano, "rb").read()
+    fugas = sorted({m.decode() for m in re.findall(rb"/(?:Users|home)/[A-Za-z0-9._-]+/", plano_bytes)}
+                   | {origen for _, origen in remap if origen and origen.encode() in plano_bytes})
+    if remap and fugas:
+        raise Viejo(f"el WASM aún lleva rutas de esta máquina: {', '.join(fugas)}")
     commit = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=RAIZ, capture_output=True,
                             text=True, check=True).stdout.strip()
     sucio = subprocess.run(["git", "status", "--porcelain", "--", "crates", "Cargo.lock"], cwd=RAIZ,
@@ -114,7 +157,8 @@ def main(salida):
     h = hashlib.sha256(open(destino, "rb").read()).hexdigest()
     with open(os.path.join(salida, "SHA256SUMS"), "a") as f:
         f.write(f"{h}  {os.path.basename(destino)}\n")
-    print(f"✅ spec {spec} · {destino}\n   sha256 {h}")
+    print(f"✅ spec {spec} · {destino}\n   sha256 {h}"
+          f"\n   rutas: {'normalizadas, ninguna de la máquina' if remap else 'SIN normalizar (ORIGIN_WASM_SIN_REMAP=1)'}")
 
 
 if __name__ == "__main__":
