@@ -279,6 +279,43 @@ fn llamada(nombre: &str) -> RuntimeCall {
                 proof: vec![],
             })
         }
+        // Registro de un DID de agente: la llave Ed25519 de nacimiento firma
+        // AGENT_DID_REGISTER_DOMAIN || cuenta que envía (FIX-3). La semilla es de ENSAYO.
+        otra if otra.starts_with("registrar_agente:") => {
+            let par = par_ed25519(&otra["registrar_agente:".len()..]);
+            let quien = cuenta_firmante().encode();
+            let firma = par.sign(&origin_chain_agent_identity::agent_did_register_message(&quien));
+            RuntimeCall::AgentIdentity(origin_chain_agent_identity::Call::register_agent_did {
+                public_key: par.public().0,
+                kind: origin_chain_types::AgentKind::AGI,
+                co_authors_raw: vec![],
+                signature: firma.0,
+            })
+        }
+        // Rotación: la llave vigente y la nueva firman el mismo mensaje
+        // (dominio || génesis || did || vigente || nueva || generación || cuenta que envía).
+        otra if otra.starts_with("rotar_agente:") => {
+            let partes: Vec<&str> = otra["rotar_agente:".len()..].split(':').collect();
+            let [vigente, nueva, did, generacion, genesis] = partes[..] else {
+                panic!("rotar_agente:<semilla vigente>:<semilla nueva>:<did>:<generación>:<génesis>")
+            };
+            let (vigente, nueva) = (par_ed25519(vigente), par_ed25519(nueva));
+            let did: [u8; 32] = hex(did).try_into().expect("el DID son 32 bytes");
+            let genesis: [u8; 32] = hex(genesis).try_into().expect("la génesis son 32 bytes");
+            let mensaje = origin_chain_agent_identity::agent_key_rotate_message(
+                &genesis,
+                &did,
+                &vigente.public().0,
+                &nueva.public().0,
+                generacion.parse().expect("generación"),
+                &cuenta_firmante().encode(),
+            );
+            RuntimeCall::AgentIdentity(origin_chain_agent_identity::Call::rotate_agent_key {
+                new_public_key: nueva.public().0,
+                current_key_signature: vigente.sign(&mensaje).0,
+                new_key_signature: nueva.sign(&mensaje).0,
+            })
+        }
         otra if otra.starts_with("transferir:") => {
             let (dest, monto) = otra["transferir:".len()..]
                 .split_once(':')
@@ -341,8 +378,9 @@ fn extensiones(nonce: u32, tip: u128) -> TxExtension {
     )
 }
 
-fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
-    // El firmante: //Alice salvo que ORIGIN_FIRMANTE diga otra derivación de desarrollo.
+/// La llave del firmante: //Alice salvo que ORIGIN_FIRMANTE diga otra derivación de desarrollo, u
+/// ORIGIN_FIRMANTE_FICHERO una semilla de `generar_cuenta`.
+fn par_firmante() -> sr25519::Pair {
     let uri = match std::env::var("ORIGIN_FIRMANTE_FICHERO") {
         Ok(ruta) => std::fs::read_to_string(&ruta)
             .expect("ORIGIN_FIRMANTE_FICHERO ilegible")
@@ -350,7 +388,21 @@ fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> U
             .to_string(),
         Err(_) => std::env::var("ORIGIN_FIRMANTE").unwrap_or_else(|_| "//Alice".into()),
     };
-    let alice = sr25519::Pair::from_string(&uri, None).expect("ORIGIN_FIRMANTE inválido");
+    sr25519::Pair::from_string(&uri, None).expect("ORIGIN_FIRMANTE inválido")
+}
+
+fn cuenta_firmante() -> sp_runtime::AccountId32 {
+    par_firmante().public().into()
+}
+
+/// Una llave Ed25519 de ENSAYO desde 32 bytes de semilla en hex. Nunca una llave de verdad.
+fn par_ed25519(semilla: &str) -> sp_core::ed25519::Pair {
+    let semilla: [u8; 32] = hex(semilla).try_into().expect("la semilla son 32 bytes");
+    sp_core::ed25519::Pair::from_seed(&semilla)
+}
+
+fn firmar(call: RuntimeCall, nonce: u32, genesis: H256, spec: u32, tx: u32) -> UncheckedExtrinsic {
+    let alice = par_firmante();
     let tx_ext = extensiones(nonce, 0);
     // Lo que pone el wallet: la versión que anuncia el RPC, no la que crea el storage.
     let implicito = ((), spec, tx, genesis, genesis, (), (), (), None, ());
@@ -473,6 +525,16 @@ fn main() {
             println!("bytes  {}", c.len());
             println!("keccak 0x{}", sp_core::hexdisplay::HexDisplay::from(&sp_core::keccak_256(&c)));
             println!("hex    {}", sp_core::bytes::to_hex(&c, false));
+        }
+        // La llave pública Ed25519 y el DID de nacimiento de una semilla de ENSAYO (32 bytes en hex).
+        "agente" => {
+            let par = par_ed25519(&args[2]);
+            let llave = par.public().0;
+            println!("ed25519 publica 0x{}", sp_core::hexdisplay::HexDisplay::from(&llave));
+            println!(
+                "did 0x{}",
+                sp_core::hexdisplay::HexDisplay::from(&origin_chain_agent_identity::derive_did(&llave).0)
+            );
         }
         "cuenta" => {
             use sp_core::crypto::Ss58Codec;
