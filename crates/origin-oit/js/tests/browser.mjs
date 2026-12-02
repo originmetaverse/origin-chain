@@ -15,6 +15,10 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 assert.equal(digest(corpusBytes), provenance.corpus_sha256);
 assert.equal(digest(await readFile(resolve(installed, "origin_oit.wasm"))), provenance.wasm_sha256);
 const corpus = JSON.parse(corpusBytes);
+const avatarFolder = new URL("../../../../docs/vectores/oit-v1/avatar-autoria-v1/", import.meta.url);
+const avatarVector = JSON.parse(await readFile(new URL("avatar-autoria-v1.json", avatarFolder), "utf8"));
+const avatarReport = await readFile(new URL("informe-galatea.jcs", avatarFolder));
+assert.equal(digest(avatarReport), avatarVector.report_sha256);
 const didContext = new TextEncoder().encode("origin/identity/v1");
 const fixtures = corpus.cases.map((row) => {
   const value = corpus.value_cases.find((item) => !item.derivation &&
@@ -92,6 +96,13 @@ const server = createServer(async (request, response) => {
       const source = body.toString();
       assert(source.includes("phrases.decode(output.subarray(0, portalSize))"));
       body = source.replace("phrases.decode(output.subarray(0, portalSize))", '"0x" + "f".repeat(64)');
+    }
+    if (pathname === "/paquete/index.js" && process.env.OIT_MUTATE_AVATAR === "1") {
+      const source = body.toString();
+      const copySignature = "return new Uint8Array(memory.buffer, pointer, length).slice();";
+      assert(source.includes(copySignature));
+      body = source.replace(copySignature,
+        "const sig = new Uint8Array(memory.buffer, pointer, length).slice(); sig[0] ^= 1; return sig;");
     }
     response.writeHead(200, { "Content-Type": mime[extname(file)] || "application/octet-stream" });
     response.end(body);
@@ -219,6 +230,47 @@ try {
     }
     return { derivations: fixtures.length, accepted, rejected, generation: true };
   }, { fixtures, imports: corpus.import_cases });
+  const avatarResult = await vectorContext.page.evaluate(async ({ vector, report, signerFixture, wrongPhrase }) => {
+    const { loadOit, OitError } = await import("/paquete/index.js");
+    const oit = await loadOit();
+    const bytes = Uint8Array.from(report);
+    const authority = { did: signerFixture.birthDid, signer: signerFixture.portalAddress.slice(2), generation: 7 };
+    const challenge = { ...vector.body, ...authority };
+    const context = { approvedOrigin: challenge.aud, now: challenge.iat, authority };
+    const signature = oit.signAvatarAuthorship(signerFixture.phrase, challenge, bytes, context);
+    const keyBytes = Uint8Array.from(authority.signer.match(/../g), (part) => Number.parseInt(part, 16));
+    const key = await crypto.subtle.importKey("raw", keyBytes, "Ed25519", false, ["verify"]);
+    const signingBytes = (body) => new TextEncoder().encode(
+      vector.profile + String.fromCharCode(0) + JSON.stringify(Object.fromEntries(Object.entries(body).sort())),
+    );
+    if (signature.length !== 64 || !await crypto.subtle.verify("Ed25519", key, signature, signingBytes(challenge))) {
+      throw new Error("autoría: firma no verifica en Web Crypto");
+    }
+    if (await crypto.subtle.verify("Ed25519", key, signature, signingBytes({ ...challenge, generation: 8 }))) {
+      throw new Error("autoría: la firma sobrevivió al cambio de generación");
+    }
+    const rejected = [
+      [signerFixture.phrase, challenge, bytes, { ...context, now: challenge.exp }, "avatar_window"],
+      [signerFixture.phrase, challenge, bytes, { ...context, approvedOrigin: "https://otro.example.invalid" }, "avatar_audience"],
+      [signerFixture.phrase, challenge, bytes, { ...context, authority: { ...authority, generation: 8 } }, "avatar_authority"],
+      [wrongPhrase, challenge, bytes, context, "avatar_authority"],
+      [signerFixture.phrase, { ...challenge, avatar_hash: "00".repeat(32) }, bytes, context, "avatar_report_hash"],
+      [signerFixture.phrase, challenge, Uint8Array.of(...bytes, 32), context, "avatar_report_format"],
+    ];
+    for (const [phrase, body, reportBytes, ctx, expected] of rejected) {
+      try { oit.signAvatarAuthorship(phrase, body, reportBytes, ctx); }
+      catch (error) {
+        if (error instanceof OitError && error.code === expected) continue;
+        throw error;
+      }
+      throw new Error("autoría: faltó rechazo " + expected);
+    }
+    return { signature_bytes: 64, verified_by: "Web Crypto Ed25519", rejects: rejected.length };
+  }, {
+    vector: avatarVector, report: Array.from(avatarReport),
+    signerFixture: fixtures[0], wrongPhrase: fixtures[1].phrase,
+  });
+  assert.equal((await localData(vectorContext.page)).receipt, null);
   await vectorContext.context.close();
 
   const imported = await isolatedContext();
@@ -311,6 +363,7 @@ try {
     corpus_sha256: provenance.corpus_sha256,
     wasm_sha256: provenance.wasm_sha256,
     ...vectorResult,
+    avatar_authorship: avatarResult,
     imported: "rechazo sin recibo, importación pública y regreso",
     generated: "24 palabras, desafío de tres, recibo público y regreso",
     storage: "sin la frase; campos y lista vaciados",
