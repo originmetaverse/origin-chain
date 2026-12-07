@@ -31,3 +31,4 @@ contracts/*/Cargo.lock
 
 # Blob de benchmarks (runtime-benchmarks): NUNCA se despliega. Ver scripts/bench/regen-weights.sh
 /target-bench
+__pycache__/

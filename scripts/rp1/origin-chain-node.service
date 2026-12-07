@@ -1,0 +1,66 @@
+# Origin Chain: el validador de la testnet de la casa, como servicio del sistema en la rp1.
+#
+# PLANTILLA. instalar-servicio.sh cambia @USUARIO@ y @BASE@ y la deja en
+# /etc/systemd/system/origin-chain-node.service. No se copia a mano.
+#
+# Por qué existe (medido el 7-dic-2026). Al nodo lo arrancaba cron: vivía en el cgroup de
+# cron.service, con oom_score_adj 0 y sin protección ninguna. Cuatro veces en tres semanas una
+# tarea de CI dejó la Pi sin memoria. El nodo acabó en el swap (su RSS bajó de 458 a 187 MB con
+# load 50) y dejó de producir entre 5 y 25 minutos; dos de esas veces la Pi se reinició sola.
+# El día que se midió, su oom_score (722) estaba por encima del de los rustc de la CI (694).
+#
+# Qué protege y qué no:
+# - OOMScoreAdjust: si falta memoria, el núcleo mata antes a casi cualquier otro proceso.
+# - Restart: si el nodo muere, vuelve a los 5 s (el vigilante de cron tardaba hasta 5 min).
+# - CPUWeight: su cgroup pesa 10 veces lo que el de la CI. El controlador de CPU ya estaba
+#   encendido y el nodo gasta menos del 1 % de un núcleo: a la CI no le quita nada medible.
+# - MemoryMin: reserva 1 GiB que el núcleo no puede mandar al swap. SÓLO tiene efecto con el
+#   controlador de memoria encendido, y la Pi arranca con cgroup_disable=memory (lo inyecta el
+#   firmware). Hasta que no se añada cgroup_enable=memory a /boot/firmware/cmdline.txt y se
+#   reinicie, esta línea no hace nada. comprobar_servicio.py dice cuál de los dos casos es.
+# - Lo que evita de verdad el episodio es que la CI no se coma la memoria: el tope al runner es
+#   de quien lleva los runners, no de esta unidad.
+
+[Unit]
+Description=Origin Chain: validador de la testnet de la casa
+After=network-online.target
+Wants=network-online.target
+# Sin tope de reintentos: un validador parado «por demasiados fallos» es peor que uno que insiste.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=@USUARIO@
+WorkingDirectory=@BASE@
+# La orden del nodo vive en arrancar.sh, una sola vez para cron y para el servicio. Con
+# --servicio hace exec del nodo: el MainPID de esta unidad es el nodo mismo.
+ExecStart=@BASE@/arrancar.sh --servicio
+Restart=always
+RestartSec=5
+# El nodo cierra RocksDB al recibir SIGTERM; si en 90 s no ha salido, systemd lo mata.
+TimeoutStopSec=90
+# El mismo límite de ficheros que tenía bajo cron (medido en /proc/<pid>/limits).
+LimitNOFILE=524288
+
+# El núcleo 3 es el santuario de origin-banco: el nodo no lo toca nunca.
+CPUAffinity=0-2
+CPUWeight=1000
+OOMScoreAdjust=-900
+MemoryMin=1G
+
+# Lo mínimo para que un fallo del nodo no salga de su carpeta. Sin filtros de llamadas al sistema
+# ni MemoryDenyWriteExecute: el ejecutor de WASM compila en memoria y los necesita.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@BASE@
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
