@@ -141,7 +141,7 @@ fi
 echo "unidad arrancada; espero a que el nodo quede protegido y produciendo (hasta 3 min)"
 for intento in $(seq 9); do
   sleep 10
-  if como python3 "$BASE/comprobar_servicio.py" >"$TMP/sonda.txt" 2>&1; then
+  if como python3 "$BASE/comprobar_servicio.py" --espera 10 >"$TMP/sonda.txt" 2>&1; then
     cat "$TMP/sonda.txt"
     echo "HECHO: el validador corre como $UNIDAD. Volver atrás: sudo $0 --quitar"
     exit 0

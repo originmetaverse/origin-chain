@@ -55,7 +55,9 @@ fi
 # nodo.pid es viejo y su número puede tenerlo otro proceso, y entonces `kill -0` acierta y el nodo
 # no arrancaría nunca.
 vivo() {
-  [ -f "$PIDF" ] && tr '\0' ' ' <"/proc/$(cat "$PIDF")/cmdline" 2>/dev/null | grep -q "origin-chain-node run"
+  # 2>/dev/null va ANTES de la redirección de entrada: bash las aplica en orden, y con el pid muerto el
+  # «No such file» de abrir /proc/<pid>/cmdline salía al journal en cada arranque del servicio.
+  [ -f "$PIDF" ] && tr '\0' ' ' 2>/dev/null <"/proc/$(cat "$PIDF")/cmdline" | grep -q "origin-chain-node run"
 }
 
 if [ "$ENSAYO" = 0 ]; then
