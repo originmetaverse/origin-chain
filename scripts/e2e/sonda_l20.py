@@ -37,8 +37,17 @@ def exigir(cond, texto):
 
 
 def spec_en(n):
+    """(spec, hash) del bloque n; spec es None si el nodo ya podó el estado de ese bloque."""
     h = rpc("chain_getBlockHash", [n])["result"]
-    return rpc("state_getRuntimeVersion", [h])["result"]["specVersion"], h
+    r = rpc("state_getRuntimeVersion", [h])
+    return (r["result"]["specVersion"] if "result" in r else None), h
+
+
+def cambia_el_codigo(n):
+    """El bloque n cambió `:code`: su cabecera lleva RuntimeEnvironmentUpdated (el digest 0x08).
+    Se lee de la cabecera, que ningún nodo poda, y no del estado."""
+    h = rpc("chain_getHeader", [rpc("chain_getBlockHash", [n])["result"]])["result"]
+    return "0x08" in h["digest"]["logs"]
 
 
 cabeza = best()
@@ -48,19 +57,28 @@ exigir(spec >= 25, f"la cabeza corre la spec 25 o posterior (corre la {spec})")
 
 primero = None
 if spec >= 25:
-    # Búsqueda binaria del primer bloque con spec >= 25 (las specs sólo suben).
+    # Búsqueda binaria del primer bloque con spec >= 25 (las specs sólo suben). Un nodo con poda sólo guarda
+    # el estado de los últimos bloques (256 en la rp1): un bloque podado cuenta como «anterior a la 25» y la
+    # búsqueda converge al primero con estado. Por eso lo que salga se confirma después con la cabecera.
+    # (El 7-dic, en vivo, la búsqueda desde el bloque 0 reventó aquí: en el ensayo local la cadena era corta
+    # y ningún estado estaba podado.)
     lo, hi = 0, cabeza
     while lo < hi:
         mid = (lo + hi) // 2
-        if spec_en(mid)[0] >= 25:
+        if (spec_en(mid)[0] or 0) >= 25:
             hi = mid
         else:
             lo = mid + 1
     # El estado del bloque del set_code (N) ya trae el código nuevo y «dice» 25, pero ese bloque lo ejecutó el
     # runtime viejo: el primero que ejecuta la spec 25, y en el que corre on_runtime_upgrade, es N + 1.
     # (En vivo, el 1-dic: #450410 trajo CodeUpdated y cobró el peso viejo; la 24 corrió desde #450411.)
-    primero = lo + 1
-    print(f"set_code en #{lo}; primer bloque que ejecuta la spec 25: #{primero}")
+    if cambia_el_codigo(lo) and spec_en(lo - 1)[0] is not None:
+        primero = lo + 1
+        print(f"set_code en #{lo} (su cabecera lleva el cambio de código y el estado de #{lo - 1} dice spec "
+              f"{spec_en(lo - 1)[0]}); primer bloque que ejecuta la spec 25: #{primero}")
+    else:
+        print(f"  el set_code quedó fuera de los estados que guarda este nodo (el más viejo con spec 25 es #{lo}): "
+              "el ancla se comprueba sólo con la cabecera")
 
 crudo = rpc("state_getStorage", [POLITICA, hash_cabeza])["result"]
 if crudo is None:
@@ -71,7 +89,11 @@ else:
     version, cupo, ventana, ancla = (int.from_bytes(b[i:i + 4], "little") for i in range(0, 16, 4))
     print(f"  política: versión {version} · cupo {cupo} · ventana {ventana} · ancla #{ancla}")
     exigir((version, cupo, ventana) == (1, 100, 14_400), "es la política inicial (1, 100, 14 400)")
-    exigir(primero is not None and ancla == primero, f"el ancla es el primer bloque de la spec 25 (#{primero})")
+    # Vale en cualquier nodo y para siempre: el bloque anterior al ancla tiene que ser un cambio de código.
+    exigir(cambia_el_codigo(ancla - 1) and not cambia_el_codigo(ancla),
+           f"el ancla (#{ancla}) es el bloque siguiente a un cambio de código (#{ancla - 1})")
+    if primero is not None:
+        exigir(ancla == primero, f"el ancla es el primer bloque de la spec 25 (#{primero})")
 
 v = rpc("state_getStorage", [VERSION_FEES, hash_cabeza])["result"]
 version_fees = int.from_bytes(bytes.fromhex(v[2:]), "little") if v else 0
